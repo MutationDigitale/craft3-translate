@@ -154,7 +154,7 @@ describe('the translations list', () => {
     const sent = clone(store.state.modifiedMessages);
     await textarea(wrapper, 'Item 001', 'fr').setValue('Sent, then changed');
 
-    emitter.emit('translations-saved', sent);
+    emitter.emit('translations-saved', { messages: sent, loadCount: store.state.loadCount });
 
     expect(store.state.originalSourceMessages[0].languages.fr).toBe('Sent');
     expect(store.state.modifiedMessages).toEqual({ fr: { 1: 'Sent, then changed' } });
@@ -165,9 +165,50 @@ describe('the translations list', () => {
     await textarea(wrapper, 'Item 003', 'fr').setValue('Trois');
     await store.dispatch('removeSourceMessages', [1]);
 
-    emitter.emit('translations-saved', { fr: { 3: 'Trois' } });
+    emitter.emit('translations-saved', { messages: { fr: { 3: 'Trois' } }, loadCount: store.state.loadCount });
 
     expect(store.state.originalSourceMessages.find(s => s.id === 3).languages.fr).toBe('Trois');
+    expect(store.state.modifiedMessages).toEqual({});
+  });
+
+  it('shows the saved translations when the category was loaded again before the save was complete', async () => {
+    const { wrapper, emitter } = await mountList(items(2));
+    const loadCount = store.state.loadCount;
+    await textarea(wrapper, 'Item 001', 'fr').setValue('Saved');
+    await textarea(wrapper, 'Item 002', 'fr').setValue('Saved too');
+    const sent = clone(store.state.modifiedMessages);
+
+    // Left and back: loaded with the values before the save
+    sendActionRequest.mockResolvedValue({ data: { languages: structuredClone(languages), sourceMessages: items(2) } });
+    store.commit('setCategory', 'other');
+    store.commit('setCategory', 'site');
+    await flushPromises();
+    // Changed after the load
+    await textarea(wrapper, 'Item 002', 'fr').setValue('Changed after');
+
+    emitter.emit('translations-saved', { messages: sent, loadCount });
+    await flushPromises();
+
+    expect(textarea(wrapper, 'Item 001', 'fr').element.value).toBe('Saved');
+    expect(textarea(wrapper, 'Item 002', 'fr').element.value, 'The change made after the load is kept').toBe('Changed after');
+    expect(store.state.modifiedMessages).toEqual({ fr: { 2: 'Changed after' } });
+  });
+
+  it('keeps the messages added or pasted while the category was loading', async () => {
+    const { wrapper } = await mountList(items(1));
+    let respond;
+    sendActionRequest.mockReturnValue(new Promise(resolve => { respond = resolve; }));
+    store.commit('setCategory', 'other');
+    await flushPromises();
+
+    // Added before the response, which doesn't have it (the request was handled before the message was added)
+    await store.dispatch('addSourceMessages', [sourceMessage(5, 'Pasted', { fr: 'Collé' })]);
+    respond({ data: { languages: structuredClone(languages), sourceMessages: [sourceMessage(4, 'Other')] } });
+    await flushPromises();
+
+    expect(displayedKeys(wrapper)).toEqual(['Other', 'Pasted']);
+    expect(store.state.originalSourceMessages.map(s => s.id)).toEqual([4, 5]);
+    await input(textarea(wrapper, 'Pasted', 'fr'), 'Collé');
     expect(store.state.modifiedMessages).toEqual({});
   });
 

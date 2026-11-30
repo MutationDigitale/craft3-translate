@@ -9,7 +9,7 @@
 - Add the French translations of the plugin, and make the remaining interface labels translatable
 - Add an "Add missing translations from templates only" setting (disabled by default), so the names Craft translates itself in the `site` category (e.g. sites, sections and fields) aren't added as missing translations ([#75](https://github.com/MutationDigitale/craft3-translate/issues/75))
 - Add a confirmation before deleting all translations in the Utilities page
-- Add a warning before leaving the page or changing category with unsaved changes
+- Add a warning before leaving the page or changing category with unsaved changes. Changing category doesn't warn about the changes being saved, and canceling a Back or Forward keeps the browser history
 - Add an error on the messages page when the translations can't be loaded
 - Add an "Empty in …" filter for each language, to find the messages that aren't translated in a specific language. The "Empty" filter is renamed "Empty in any displayed language"
 - Add a "GraphQL cache invalidation" setting (`gqlCacheInvalidation`), to clear only the cached `staticMessages` results instead of every GraphQL result when the translations change ([#111](https://github.com/MutationDigitale/craft3-translate/issues/111))
@@ -27,7 +27,7 @@
 - The source language can be left empty in the settings, to follow the primary site language
 - The `afterSaveMessages` and `afterDeleteMessages` events are also triggered by the imports and the "Delete all" utility
 - The console commands return an error exit code on failure, and the PHP translations import and export errors are logged
-- The messages page uses Craft's Ctrl+S shortcut (Cmd+S on a Mac)
+- The messages page uses Craft's Ctrl+S shortcut (Cmd+S on a Mac), also while the filter or Columns menu is open
 
 ### Deprecated
 - Deprecate `MessagesService::saveMessages()`, use `saveTranslations()` instead
@@ -55,6 +55,8 @@
 - Fix the "Parse templates" utility failing on template paths that don't exist
 - Fix unsaved changes being lost or shown as saved: the changes made while saving, the ones made before adding, pasting or deleting messages, and the ones that only add or remove spaces
 - Fix the messages of the previous category being shown after a quick category change
+- Fix the messages added or pasted while a category was loading disappearing from the list, and a deletion completed after changing category clearing the selection of the new category
+- Fix the translations saved before leaving the category and coming back being shown with their previous values, which saving again would restore
 - Fix the actions failing after changing category without clean URLs
 - Fix pasting saving the empty translations as the text `null`, and the `0` translations as empty
 - Fix copying unsaved changes that were then discarded
@@ -71,7 +73,7 @@
 - Fix the PHP translations import failing on an invalid file, or adding keys for the values that aren't text (e.g. arrays)
 - Fix the messages without translation rows in the database (e.g. added by a migration) missing from the messages page and the exports
 - Fix the "Export DB translations to PHP" utility writing files for the languages of removed sites
-- Fix the GraphQL caches not being cleared by the imports, utilities and console commands
+- Fix the GraphQL caches not being cleared by the imports, utilities and console commands, and the cached `staticMessages` results not listing the missing translations added when the pages are visited or by the "Parse templates" utility (only these results are cleared then, since the new messages have no translation yet)
 - Fix the "Add missing translations" setting ignoring the `0` message
 - Fix the category URLs treating the category as a regular expression (e.g. `site.forms` also matching `site-forms`)
 - Fix the "Excluded messages" setting excluding everything with an empty row

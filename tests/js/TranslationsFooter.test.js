@@ -140,4 +140,31 @@ describe('the footer', () => {
     expect(store.state.page).toBe(2);
     expect(wrapper.find('.page-info').text()).toContain('41-50');
   });
+
+  it('tells the displayed messages in one translatable text', () => {
+    setSourceMessages(items(45));
+    const { craft } = mountComponent(TranslationsFooter, permissions);
+
+    expect(craft.t).toHaveBeenCalledWith('translations-admin', '{first}-{last} of {total, plural, =1{# translation} other{# translations}}', { first: 1, last: 40, total: 45 });
+  });
+
+  it('keeps the selection of another category when a deletion completes after changing category', async () => {
+    store.commit('setCategory', 'site');
+    setSourceMessages(items(2));
+    store.commit('setCheckedSourceMessages', [1]);
+    let respond;
+    sendActionRequest.mockReturnValue(new Promise(resolve => { respond = resolve; }));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { wrapper } = mountComponent(TranslationsFooter, permissions);
+
+    await button(wrapper, 'Delete').trigger('click');
+    store.commit('setCategory', 'other');
+    setSourceMessages([sourceMessage(1, 'Same ID in the store'), sourceMessage(7, 'Other')]);
+    store.commit('setCheckedSourceMessages', [7]);
+    respond({ data: { success: true } });
+    await flushPromises();
+
+    expect(store.state.checkedSourceMessages).toEqual([7]);
+    expect(store.state.sourceMessages.map(s => s.id)).toEqual([1, 7]);
+  });
 });

@@ -131,7 +131,7 @@ const ariaChecked = computed(() => {
 
 function changeCategory () {
   store.commit('setLanguages', []);
-  store.commit('setSourceMessages', []);
+  store.dispatch('updateSourceMessages', []);
   store.commit('setFilteredSourceMessages', []);
   store.commit('setEmptyMessages', false);
   store.commit('setCheckedSourceMessages', []);
@@ -157,7 +157,7 @@ function loadSourceMessages () {
         return { ...language, checked: localStorageLanguage ? localStorageLanguage.checked : index < 5 };
       });
       store.dispatch('updateLanguages', loadedLanguages);
-      store.dispatch('updateSourceMessages', response.data.sourceMessages);
+      store.dispatch('loadSourceMessages', response.data.sourceMessages);
     })
     .catch(() => {
       if (request === loadRequest) {
@@ -308,12 +308,21 @@ watch(page, () => {
     document.documentElement.scrollTop;
 });
 
-function onTranslationsSaved (savedMessages) {
+// The saved translations and the number of loads when they were sent
+function onTranslationsSaved ({ messages: savedMessages, loadCount }) {
+  // Loaded again during the request (e.g. after leaving the category and coming back): the loaded values can be the ones
+  // before the save
+  const reloaded = loadCount !== store.state.loadCount;
+
   // Only the sent translations are saved, the ones changed during the request stay modified
   for (const sourceMessage of sourceMessages.value) {
     for (const languageId in savedMessages) {
       if (sourceMessage.id in savedMessages[languageId]) {
-        originalSourceMessagesById.value.get(sourceMessage.id).languages[languageId] = savedMessages[languageId][sourceMessage.id];
+        const savedTranslation = savedMessages[languageId][sourceMessage.id];
+        if (reloaded && !(sourceMessage.id in (modifiedMessages.value[languageId] ?? {}))) {
+          sourceMessage.languages[languageId] = savedTranslation;
+        }
+        originalSourceMessagesById.value.get(sourceMessage.id).languages[languageId] = savedTranslation;
         change(sourceMessage, { id: languageId });
       }
     }

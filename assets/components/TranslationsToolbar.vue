@@ -4,7 +4,7 @@
       <button ref="filterButton" type="button" class="btn menubtn statusmenubtn" :aria-label="t('Filter: {filter}', { filter: filterLabel })"><span class="status" :class="{'disabled': emptyMessages, 'all': !emptyMessages}"></span>{{
           filterLabel
         }}</button>
-      <div class="menu">
+      <div class="menu translations-menu">
         <ul class="padded">
           <li>
             <a :class="{'sel': !emptyMessages}"
@@ -36,7 +36,7 @@
     </div>
     <div>
       <button type="button" class="btn menubtn" data-icon="sliders" :aria-label="t('Columns')">{{ t('Columns') }}</button>
-      <div class="menu">
+      <div class="menu translations-menu">
         <ul class="padded checkbox-menu">
           <li v-for="language in languages" :key="language.id" class="checkbox-menu-item">
             <input :id="`language-checkbox-${language.id}`"

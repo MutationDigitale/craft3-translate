@@ -366,13 +366,26 @@ class MessagesService extends Component
     public function invalidateCaches()
     {
         if (Translate::getInstance()->settings->gqlCacheInvalidation === Settings::GQL_CACHE_INVALIDATION_STATIC_MESSAGES) {
-            // Only the results with a `staticMessages` query, tagged by its resolver
-            TagDependency::invalidate(Craft::$app->getCache(), StaticMessageResolver::CACHE_TAG);
+            $this->invalidateStaticMessagesCaches();
             return;
         }
 
         // Every result: the other queries can also output translations (e.g. a Twig template rendered by a field)
         Craft::$app->getGql()->invalidateCaches();
+    }
+
+    /**
+     * Invalidates only the cached GraphQL results with a `staticMessages` query, whatever the `gqlCacheInvalidation` setting.
+     *
+     * For the messages added without a translation (e.g. the missing translations added when the pages are visited): they
+     * translate to the message itself like before, so only the `staticMessages` results change (they list the new key).
+     *
+     * @internal
+     */
+    public function invalidateStaticMessagesCaches(): void
+    {
+        // Tagged by the resolver
+        TagDependency::invalidate(Craft::$app->getCache(), StaticMessageResolver::CACHE_TAG);
     }
 
     private function delete(?array $condition)

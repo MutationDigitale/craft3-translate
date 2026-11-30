@@ -375,6 +375,42 @@ class CsvTest extends TestCase
         $this->assertSame($before, $this->snapshot());
     }
 
+    /**
+     * @dataProvider unclosedQuotesAfterSpacesProvider
+     */
+    public function testUnclosedQuotesAfterSpacesOrOtherDelimitersAreRejected(string $content, int $line): void
+    {
+        $before = $this->snapshot();
+
+        try {
+            $this->import($content);
+            $this->fail('The file was imported');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringStartsWith("The quote on line {$line} of the file isn’t closed.", $e->getMessage());
+        }
+
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    public static function unclosedQuotesAfterSpacesProvider(): array
+    {
+        return [
+            'space after the delimiter' => ["Key,fr-CA\nQA ok,ok\nQA unclosed, \"x\nQA after,ok\n", 3],
+            'tab after the delimiter' => ["Key,fr-CA\nQA unclosed,\t\"x\nQA after,ok\n", 2],
+            'spaces at the start of a line' => ["Key,fr-CA\nQA ok,ok\n  \"QA unclosed,x\nQA after,ok\n", 3],
+            'pipe delimiter' => ["Key|fr-CA\nQA ok|ok\nQA unclosed|\"x\nQA after|ok\nQA last|ok\n", 3],
+        ];
+    }
+
+    public function testClosedQuotesAfterSpaces(): void
+    {
+        $result = $this->import("Key,fr-CA\nQA spaced, \"Dis \"\"salut\"\"\"\nQA after,ok\n");
+
+        $this->assertSame(2, $result['created']);
+        $this->assertSame('Dis "salut"', $this->storedTranslation('QA spaced', 'fr-CA'));
+        $this->assertSame('ok', $this->storedTranslation('QA after', 'fr-CA'));
+    }
+
     public function testQuotesInValues(): void
     {
         $result = $this->import(self::BOM . "Key,fr-CA\nScreen,Écran 5\" et 7\"\n\"Say \"\"hi\"\"\",\"Dis \"\"salut\"\"\"\n\"Multi\nline\",x\n");

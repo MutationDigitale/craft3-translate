@@ -33,8 +33,7 @@
       </button>
 
       <div class="page-info">
-        {{ firstDisplayed }}-{{ lastDisplayed }} {{ t('of') }}
-        {{ filteredSourceMessages.length }} {{ t('translations') }}
+        {{ pageInfo }}
       </div>
     </div>
   </div>
@@ -106,6 +105,12 @@ const displayedSourceMessages = computed(() => store.getters.displayedSourceMess
 // The positions of the first and last displayed messages (e.g. 41-80 on the second page)
 const firstDisplayed = computed(() => displayedSourceMessages.value.length > 0 ? (page.value - 1) * perPage.value + 1 : 0);
 const lastDisplayed = computed(() => (page.value - 1) * perPage.value + displayedSourceMessages.value.length);
+// One text, so translators can change the word order (e.g. "41-80 of 100 translations")
+const pageInfo = computed(() => t('{first}-{last} of {total, plural, =1{# translation} other{# translations}}', {
+  first: firstDisplayed.value,
+  last: lastDisplayed.value,
+  total: filteredSourceMessages.value.length,
+}));
 const pageCount = computed(() => Math.ceil(filteredSourceMessages.value.length / perPage.value));
 // The first page is shown even when no message matches the filters
 const lastPage = computed(() => Math.max(pageCount.value, 1));
@@ -138,15 +143,19 @@ function deleteMessages () {
   }
 
   store.commit('setIsDeleting', true);
+  const deleteCategory = category.value;
 
   postAction(craft, 'translations-admin/messages/delete', { sourceMessageId: sourceMessageIds })
     .then((response) => {
       if (response.data.success) {
         craft.cp.displaySuccess(t('{count, plural, =1{Translation deleted} other{# translations deleted}}', { count: sourceMessageIds.length }));
-        store.dispatch('removeSourceMessages', sourceMessageIds);
-        // The changes of the deleted messages can't be saved anymore
-        store.dispatch('forgetModifiedMessages', { sourceMessageIds });
-        store.commit('setCheckedSourceMessages', []);
+        // Not the list and selection of another category, if it was changed during the request
+        if (deleteCategory === category.value) {
+          store.dispatch('removeSourceMessages', sourceMessageIds);
+          // The changes of the deleted messages can't be saved anymore
+          store.dispatch('forgetModifiedMessages', { sourceMessageIds });
+          store.commit('setCheckedSourceMessages', []);
+        }
       } else {
         craft.cp.displayError(t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
       }

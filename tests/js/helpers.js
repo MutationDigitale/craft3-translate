@@ -36,11 +36,34 @@ export function createCraft () {
 // The parts of window.Garnish used by the components: the shortcuts of the UI layers, matched like Garnish (Ctrl is Cmd on a Mac)
 export function createGarnish () {
   const shortcuts = [];
+  const addLayerHandlers = [];
   return {
     S_KEY: 83,
     uiLayerManager: {
       layer: 0,
       shortcuts,
+      on: vi.fn((event, handler) => event === 'addLayer' && addLayerHandlers.push(handler)),
+      off: vi.fn((event, handler) => {
+        const index = addLayerHandlers.indexOf(handler);
+        if (index !== -1) {
+          addLayerHandlers.splice(index, 1);
+        }
+      }),
+      // Like a menu or modal opened on top of the page: a new layer, whose shortcuts are the only ones triggered
+      addLayer (element) {
+        this.layer++;
+        for (const handler of [...addLayerHandlers]) {
+          handler({ layer: this.layer, $container: { hasClass: className => element.classList.contains(className) } });
+        }
+      },
+      removeLayer () {
+        for (let i = shortcuts.length - 1; i >= 0; i--) {
+          if (shortcuts[i].layer === this.layer) {
+            shortcuts.splice(i, 1);
+          }
+        }
+        this.layer--;
+      },
       registerShortcut: vi.fn((shortcut, callback, layer) => shortcuts.push({ shortcut, callback, layer })),
       unregisterShortcut: vi.fn((shortcut, layer) => {
         const index = shortcuts.findIndex(s => s.layer === layer && JSON.stringify(s.shortcut) === JSON.stringify(shortcut));
@@ -50,7 +73,7 @@ export function createGarnish () {
       }),
       // Like a keydown on the page: the shortcut with this key and the same modifiers
       press ({ keyCode, ctrl = false, shift = false, alt = false }) {
-        shortcuts.find(({ shortcut }) => shortcut.keyCode === keyCode && !!shortcut.ctrl === ctrl && !!shortcut.shift === shift && !!shortcut.alt === alt)?.callback();
+        shortcuts.find(({ shortcut, layer }) => layer === this.layer && shortcut.keyCode === keyCode && !!shortcut.ctrl === ctrl && !!shortcut.shift === shift && !!shortcut.alt === alt)?.callback();
       },
     },
   };

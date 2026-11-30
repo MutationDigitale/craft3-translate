@@ -100,6 +100,8 @@ class ImportService extends Component
             throw new InvalidArgumentException(Craft::t('translations-admin', 'The file couldn’t be read as a CSV file.'), 0, $e);
         }
 
+        $this->checkUnclosedQuotes($path, (string)$reader->getDelimiter());
+
         $headers = array_map(fn($header) => trim((string)$header), array_shift($rows) ?? []);
         $languageNames = $this->getLanguageNames();
 
@@ -157,10 +159,21 @@ class ImportService extends Component
         if (!$isUtf16 && preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $contents)) {
             throw new InvalidArgumentException(Craft::t('translations-admin', 'The file isn’t a CSV file. Save it as CSV in your spreadsheet app (e.g. “CSV UTF-8” in Excel).'));
         }
+    }
 
-        // A quote that isn't closed makes the reader take the rest of the file as one value (e.g. a key with all the next rows)
+    /**
+     * Rejects the files with a quote that isn't closed: the reader takes the rest of the file as one value (e.g. a key with
+     * all the next rows).
+     *
+     * @param string $delimiter The delimiter detected by the reader
+     */
+    private function checkUnclosedQuotes(string $path, string $delimiter): void
+    {
+        $contents = (string)@file_get_contents($path);
+        $isUtf16 = str_starts_with($contents, "\xFF\xFE") || str_starts_with($contents, "\xFE\xFF");
         $text = $isUtf16 ? mb_convert_encoding($contents, 'UTF-8', 'UTF-16') : $contents;
-        $line = $this->getUnclosedQuoteLine($text);
+
+        $line = $this->getUnclosedQuoteLine($text, $delimiter);
         if ($line !== null) {
             throw new InvalidArgumentException(Craft::t('translations-admin', 'The quote on line {line} of the file isn’t closed. The values with quotes must be enclosed in quotes, with their quotes doubled (e.g. "Say ""hello""").', [
                 'line' => $line,
@@ -170,9 +183,10 @@ class ImportService extends Component
 
     /**
      * Returns the line of the quote that isn't closed, if any. Like the reader, a quote at the start of a value (after a
-     * delimiter or a line break) opens a quoted value, a doubled quote in it is a quote, and the other quotes are characters.
+     * delimiter or a line break, and the spaces or tabs the reader skips) opens a quoted value, a doubled quote in it is a
+     * quote, and the other quotes are characters.
      */
-    private function getUnclosedQuoteLine(string $text): ?int
+    private function getUnclosedQuoteLine(string $text, string $delimiter): ?int
     {
         $text = str_starts_with($text, "\xEF\xBB\xBF") ? substr($text, 3) : $text;
         $openedAt = null;
@@ -180,8 +194,7 @@ class ImportService extends Component
 
         while (($position = strpos($text, '"', $position)) !== false) {
             if ($openedAt === null) {
-                // The delimiter is detected by the reader: any of them can start a value
-                if ($position === 0 || str_contains(",;\t\r\n", $text[$position - 1])) {
+                if ($this->isAtValueStart($text, $position, $delimiter)) {
                     $openedAt = $position;
                 }
             } elseif (($text[$position + 1] ?? '') === '"') {
@@ -193,6 +206,20 @@ class ImportService extends Component
         }
 
         return $openedAt === null ? null : substr_count($text, "\n", 0, $openedAt) + 1;
+    }
+
+    /**
+     * Returns whether a position is at the start of a value: after a delimiter or a line break, skipping the spaces and tabs
+     * before it like the reader (unless they're the delimiter).
+     */
+    private function isAtValueStart(string $text, int $position, string $delimiter): bool
+    {
+        $before = $position - 1;
+        while ($before >= 0 && ($text[$before] === ' ' || $text[$before] === "\t") && $text[$before] !== $delimiter) {
+            $before--;
+        }
+
+        return $before < 0 || $text[$before] === $delimiter || $text[$before] === "\n" || $text[$before] === "\r";
     }
 
     /**

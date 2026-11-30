@@ -69,6 +69,36 @@ class GraphqlCacheTest extends TestCase
         }
     }
 
+    public function testAddingMissingTranslationsOnlyClearsTheStaticMessagesResults(): void
+    {
+        $settings = $this->plugin()->settings;
+        $this->assertSame(Settings::GQL_CACHE_INVALIDATION_ALL, $settings->gqlCacheInvalidation);
+        $addMissingTranslations = $settings->addMissingTranslations;
+        $addMissingSiteRequestOnly = $settings->addMissingSiteRequestOnly;
+        $settings->addMissingTranslations = true;
+        $settings->addMissingSiteRequestOnly = false;
+        $gql = Craft::$app->getGql();
+
+        try {
+            // Added without a translation: it translates to the message like before, only the `staticMessages` results change
+            $changes = [
+                'visit' => fn() => $this->translateInTemplate('Cache missing', 'fr-CA'),
+                'parse templates' => fn() => $this->plugin()->template->parseTemplates(),
+            ];
+            foreach ($changes as $change => $callback) {
+                $this->cacheResults();
+                $callback();
+
+                $this->assertNull($gql->getCachedResult('translations'), $change);
+                $this->assertSame(['data' => 'entries'], $gql->getCachedResult('entries'), "$change: the other results stay cached");
+            }
+            $this->assertCount(1, $this->sourceMessageIds('Cache missing'));
+        } finally {
+            $settings->addMissingTranslations = $addMissingTranslations;
+            $settings->addMissingSiteRequestOnly = $addMissingSiteRequestOnly;
+        }
+    }
+
     public function testCachedQueriesWithCraft(): void
     {
         $this->plugin()->settings->gqlCacheInvalidation = Settings::GQL_CACHE_INVALIDATION_STATIC_MESSAGES;

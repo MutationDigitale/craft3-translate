@@ -58,7 +58,6 @@ return [
     'Next Page' => 'Page suivante',
     'No column of the file is a language of the sites. The first row must be the headers: the key, then the language names (e.g. “{name}”) or IDs (e.g. “{id}”).' => 'Aucune colonne du fichier n’est une langue des sites. La première ligne doit contenir les en-têtes : la clé, puis le nom des langues (p. ex. « {name} ») ou leur identifiant (p. ex. « {id} »).',
     'No csv file uploaded.' => 'Aucun fichier CSV n’a été téléversé.',
-    'of' => 'sur',
     'One column for the key and one column for each language is needed' => 'Une colonne pour la clé et une colonne pour chaque langue sont nécessaires',
     'Only the staticMessages queries' => 'Seulement les requêtes staticMessages',
     'Parse' => 'Analyser',
@@ -84,7 +83,6 @@ return [
     'This message already exists in the category.' => 'Ce message existe déjà dans la catégorie.',
     'Translation added' => 'Traduction ajoutée',
     'Translation not added' => 'La traduction n’a pas été ajoutée',
-    'translations' => 'traductions',
     'Translations admin' => 'Administration des traductions',
     'Translations copied' => 'Traductions copiées',
     'Translations could not be exported' => 'Les traductions n’ont pas pu être exportées',
@@ -110,4 +108,5 @@ return [
     '{count} translation(s) imported to the database.' => '{count} traduction(s) importée(s) dans la base de données.',
     '{count} translation(s) imported.' => '{count} traduction(s) importée(s).',
     '{created, plural, =1{# key} other{# keys}} created.' => '{created, plural, one{# clé créée} other{# clés créées}}.',
+    '{first}-{last} of {total, plural, =1{# translation} other{# translations}}' => '{first}-{last} sur {total, plural, =1{# traduction} other{# traductions}}',
 ];

@@ -27,7 +27,7 @@ describe('the save button', () => {
       'translations-admin/messages/save',
       { data: { translations: { fr: { 1: 'Ligne 1\nLigne 2' } } } }
     );
-    expect(saved).toHaveBeenCalledWith({ fr: { 1: 'Ligne 1\nLigne 2' } });
+    expect(saved).toHaveBeenCalledWith({ messages: { fr: { 1: 'Ligne 1\nLigne 2' } }, loadCount: 0 });
     // The success style of the notifications of Craft
     expect(craft.cp.displaySuccess).toHaveBeenCalledWith('Translations saved');
   });
@@ -49,6 +49,45 @@ describe('the save button', () => {
     expect(sendActionRequest).toHaveBeenCalledTimes(1);
   });
 
+  it('saves with Ctrl+S while the Filter or Columns menu is open, but not another layer', async () => {
+    sendActionRequest.mockReturnValue(new Promise(() => {}));
+    const { garnish } = await mountSave({ fr: { 1: 'x' } });
+    const menu = document.createElement('div');
+    menu.className = 'menu translations-menu';
+
+    garnish.uiLayerManager.addLayer(document.createElement('div'));
+    garnish.uiLayerManager.press({ keyCode: 83, ctrl: true });
+    expect(sendActionRequest, 'A modal of Craft').not.toHaveBeenCalled();
+    garnish.uiLayerManager.removeLayer();
+
+    garnish.uiLayerManager.addLayer(menu);
+    garnish.uiLayerManager.press({ keyCode: 83, ctrl: true });
+    expect(sendActionRequest).toHaveBeenCalledTimes(1);
+
+    // Removed with the menu's layer
+    garnish.uiLayerManager.removeLayer();
+    expect(garnish.uiLayerManager.shortcuts).toHaveLength(1);
+  });
+
+  it('marks the translations as being saved during the request: changing category doesn\'t lose them', async () => {
+    let respond;
+    sendActionRequest.mockReturnValue(new Promise(resolve => { respond = resolve; }));
+    const { wrapper } = await mountSave({ fr: { 1: 'x' } });
+
+    expect(store.getters.hasUnsavedChanges).toBe(true);
+    await wrapper.find('button').trigger('click');
+    expect(store.getters.hasUnsavedChanges).toBe(false);
+    expect(store.getters.isModified, 'Still modified until the response').toBe(true);
+
+    // Changed again during the request
+    await store.dispatch('updateModifiedMessages', { fr: { 1: 'y' } });
+    expect(store.getters.hasUnsavedChanges).toBe(true);
+
+    respond({ data: { success: true } });
+    await flushPromises();
+    expect(store.state.savingMessages).toEqual({});
+  });
+
   it('does not save without changes, and removes the shortcut when it is unmounted', async () => {
     const { wrapper, garnish } = await mountSave({});
 
@@ -57,6 +96,7 @@ describe('the save button', () => {
 
     wrapper.unmount();
     expect(garnish.uiLayerManager.shortcuts).toEqual([]);
+    expect(garnish.uiLayerManager.off).toHaveBeenCalledWith('addLayer', expect.any(Function));
   });
 
 

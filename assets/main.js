@@ -23,7 +23,7 @@ const app = createApp({
       }
     }
 
-    // Warn before leaving the page with unsaved changes
+    // Warn before leaving the page with unsaved changes, also while they're being saved: the browser can cancel the request
     window.addEventListener('beforeunload', (event) => {
       if (store.getters.isModified) {
         event.preventDefault();

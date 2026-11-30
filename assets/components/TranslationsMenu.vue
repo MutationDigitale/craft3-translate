@@ -15,7 +15,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { useStore } from 'vuex';
 import { useCraft } from '../helpers';
 
@@ -33,12 +33,17 @@ function categoryUrl (cat) {
   return craft.getCpUrl(`translations-admin/${cat.split('/').map(encodeURIComponent).join('/')}`);
 }
 
+// The position of the current history entry, to go back to it when a Back or Forward is canceled
+let historyIndex = 0;
+
 function pushCategoryState (cat) {
-  window.history.pushState({ translationsCategory: cat }, '', categoryUrl(cat));
+  historyIndex++;
+  window.history.pushState({ translationsCategory: cat, translationsIndex: historyIndex }, '', categoryUrl(cat));
 }
 
 function confirmLeave () {
-  return !store.getters.isModified ||
+  // The changes being saved aren't lost: the request goes on in the page
+  return !store.getters.hasUnsavedChanges ||
     confirm(t('You have unsaved changes. Are you sure you want to leave?'));
 }
 
@@ -60,22 +65,35 @@ function onCategoryClick (event, cat) {
   }
 }
 
+// Back or Forward to the entry of a category
+function onPopState (event) {
+  const cat = event.state?.translationsCategory;
+  if (!cat) {
+    return;
+  }
+  const index = event.state.translationsIndex;
+  if (cat !== category.value && !confirmLeave()) {
+    // Go back to the entry of the current category, keeping the next entries (a new entry would remove the Forward ones)
+    if (Number.isInteger(index) && index !== historyIndex) {
+      window.history.go(historyIndex - index);
+    } else {
+      pushCategoryState(category.value);
+    }
+    return;
+  }
+  if (Number.isInteger(index)) {
+    historyIndex = index;
+  }
+  changeCategory(cat, false);
+}
+
 onMounted(() => {
   // The category is kept in the history state, the URL format depends on the site config (e.g. without clean URLs)
-  window.history.replaceState({ ...window.history.state, translationsCategory: category.value }, '');
+  historyIndex = window.history.state?.translationsIndex ?? 0;
+  window.history.replaceState({ ...window.history.state, translationsCategory: category.value, translationsIndex: historyIndex }, '');
 
-  window.addEventListener('popstate', (event) => {
-    const cat = event.state?.translationsCategory;
-    if (!cat) {
-      return;
-    }
-    if (cat !== category.value && !confirmLeave()) {
-      // Restore the URL of the current category
-      pushCategoryState(category.value);
-      return;
-    }
-    changeCategory(cat, false);
-  });
+  window.addEventListener('popstate', onPopState);
 });
+onBeforeUnmount(() => window.removeEventListener('popstate', onPopState));
 </script>
 

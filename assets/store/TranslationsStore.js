@@ -21,6 +21,10 @@ export const store = createStore({
     perPage: 40,
     checkedSourceMessages: [],
     modifiedMessages: {},
+    // The translations being saved, indexed by language and source message ID (the request isn't complete yet)
+    savingMessages: {},
+    // Incremented each time the messages of a category are loaded
+    loadCount: 0,
     search: '',
     // false (all the messages), true (empty in a displayed language) or a language ID (empty in that language)
     emptyMessages: false,
@@ -30,6 +34,10 @@ export const store = createStore({
   getters: {
     // Whether there are unsaved changes
     isModified: state => Object.keys(state.modifiedMessages).length > 0,
+    // Whether there are unsaved changes that would be lost by leaving the page: not the ones being saved
+    hasUnsavedChanges: state => Object.entries(state.modifiedMessages).some(([languageId, messages]) =>
+      Object.entries(messages).some(([sourceMessageId, translation]) => state.savingMessages[languageId]?.[sourceMessageId] !== translation)
+    ),
     // The messages matching the search and filters, in the displayed order
     sortedSourceMessages: state => {
       // Sort a copy, getters must not mutate the state
@@ -83,6 +91,12 @@ export const store = createStore({
     setModifiedMessages (state, value) {
       state.modifiedMessages = value;
     },
+    setSavingMessages (state, value) {
+      state.savingMessages = value;
+    },
+    incrementLoadCount (state) {
+      state.loadCount++;
+    },
     setSearch (state, value) {
       state.search = value;
     },
@@ -113,15 +127,30 @@ export const store = createStore({
       commit('setSourceMessages', newSourceMessages);
       commit('setOriginalSourceMessages', clone(newSourceMessages));
     },
+    // The messages of a category, once loaded. The messages added or pasted during the load (the list was emptied when the
+    // category changed) are kept, with their unsaved changes, whether the response has them or not
+    loadSourceMessages ({ commit, state }, loadedSourceMessages) {
+      const current = new Map(state.sourceMessages.map(sourceMessage => [sourceMessage.id, sourceMessage]));
+      const currentOriginals = new Map(state.originalSourceMessages.map(sourceMessage => [sourceMessage.id, sourceMessage]));
+      const loadedIds = new Set(loadedSourceMessages.map(sourceMessage => sourceMessage.id));
+      const added = state.sourceMessages.filter(sourceMessage => !loadedIds.has(sourceMessage.id));
+
+      commit('setSourceMessages', [...loadedSourceMessages.map(sourceMessage => current.get(sourceMessage.id) ?? sourceMessage), ...added]);
+      commit('setOriginalSourceMessages', [
+        ...loadedSourceMessages.map(sourceMessage => currentOriginals.get(sourceMessage.id) ?? clone(sourceMessage)),
+        ...added.map(sourceMessage => currentOriginals.get(sourceMessage.id) ?? clone(sourceMessage)),
+      ]);
+      commit('incrementLoadCount');
+    },
     // Unlike updateSourceMessages, the other messages keep their unsaved changes
     addSourceMessages ({ commit, state }, addedSourceMessages) {
       commit('setSourceMessages', [...state.sourceMessages, ...addedSourceMessages]);
       commit('setOriginalSourceMessages', [...state.originalSourceMessages, ...clone(addedSourceMessages)]);
     },
     removeSourceMessages ({ commit, state }, sourceMessageIds) {
-      const kept = state.sourceMessages.map(sourceMessage => !sourceMessageIds.includes(sourceMessage.id));
-      commit('setSourceMessages', state.sourceMessages.filter((sourceMessage, index) => kept[index]));
-      commit('setOriginalSourceMessages', state.originalSourceMessages.filter((sourceMessage, index) => kept[index]));
+      const removed = new Set(sourceMessageIds);
+      commit('setSourceMessages', state.sourceMessages.filter(sourceMessage => !removed.has(sourceMessage.id)));
+      commit('setOriginalSourceMessages', state.originalSourceMessages.filter(sourceMessage => !removed.has(sourceMessage.id)));
     },
     updateModifiedMessages ({ commit }, newModifiedMessages) {
       commit('setModifiedMessages', newModifiedMessages);

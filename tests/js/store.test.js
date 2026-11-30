@@ -47,6 +47,16 @@ describe('the store', () => {
     expect(store.state.originalSourceMessages[1].languages.fr).toBe('Élément 3');
   });
 
+  it('removes the messages by ID, even when the saved ones are in another order', async () => {
+    setSourceMessages(items(3));
+    store.commit('setOriginalSourceMessages', [...store.state.originalSourceMessages].reverse());
+
+    await store.dispatch('removeSourceMessages', [1]);
+
+    expect(store.state.sourceMessages.map(s => s.id)).toEqual([2, 3]);
+    expect(store.state.originalSourceMessages.map(s => s.id)).toEqual([3, 2]);
+  });
+
   it('forgets the changes of messages in one language or all of them', async () => {
     await store.dispatch('updateModifiedMessages', { en: { 1: 'a', 2: 'b' }, fr: { 1: 'c' } });
 

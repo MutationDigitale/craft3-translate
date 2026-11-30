@@ -260,8 +260,9 @@ class Translate extends Plugin
 
                 $this->sourceMessage->getOrCreateSourceMessageId($event->category, $event->message, $created);
 
+                // Added without a translation: the other GraphQL results don't change (and visits can add many messages)
                 if ($created) {
-                    $this->messages->invalidateCaches();
+                    $this->messages->invalidateStaticMessagesCaches();
                 }
             }
         );

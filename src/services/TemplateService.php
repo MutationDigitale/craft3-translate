@@ -69,8 +69,9 @@ class TemplateService extends Component
             }
         }
 
+        // Added without a translation: the other GraphQL results don't change
         if ($count > 0) {
-            Translate::getInstance()->messages->invalidateCaches();
+            Translate::getInstance()->messages->invalidateStaticMessagesCaches();
         }
 
         return $count;
