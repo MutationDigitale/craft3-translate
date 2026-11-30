@@ -67,6 +67,22 @@ describe('the store', () => {
     expect(store.state.modifiedMessages).toEqual({});
     expect(store.getters.isModified).toBe(false);
   });
+
+  it('has pending changes while they are being saved, also after changing category', async () => {
+    expect(store.getters.hasPendingChanges).toBe(false);
+
+    await store.dispatch('updateModifiedMessages', { fr: { 1: 'a' } });
+    expect(store.getters.hasPendingChanges).toBe(true);
+
+    store.commit('setSavingMessages', { fr: { 1: 'a' } });
+    // Changing category forgets the changes, the save request is still running
+    await store.dispatch('updateModifiedMessages', {});
+    expect(store.getters.hasUnsavedChanges).toBe(false);
+    expect(store.getters.hasPendingChanges, 'The browser can still cancel the save').toBe(true);
+
+    store.commit('setSavingMessages', {});
+    expect(store.getters.hasPendingChanges).toBe(false);
+  });
 });
 
 describe('the preferences', () => {

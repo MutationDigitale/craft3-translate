@@ -34,7 +34,10 @@ export const store = createStore({
   getters: {
     // Whether there are unsaved changes
     isModified: state => Object.keys(state.modifiedMessages).length > 0,
-    // Whether there are unsaved changes that would be lost by leaving the page: not the ones being saved
+    // Whether changes would be lost by closing the page: the unsaved ones, and the ones being saved (the browser can cancel
+    // the request), also after changing category
+    hasPendingChanges: state => Object.keys(state.modifiedMessages).length > 0 || Object.keys(state.savingMessages).length > 0,
+    // Whether there are unsaved changes that would be lost by changing category: not the ones being saved
     hasUnsavedChanges: state => Object.entries(state.modifiedMessages).some(([languageId, messages]) =>
       Object.entries(messages).some(([sourceMessageId, translation]) => state.savingMessages[languageId]?.[sourceMessageId] !== translation)
     ),
