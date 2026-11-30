@@ -9,15 +9,11 @@ use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\models\Message;
 use mutation\translate\models\SourceMessage;
 use yii\base\Component;
+use yii\db\Exception as DbException;
+use yii\db\IntegrityException;
 
 class SourceMessageService extends Component
 {
-    /**
-     * @var int How many seconds to wait for another request adding the same message
-     * @internal
-     */
-    public int $lockTimeout = 15;
-
     public function getSourceMessagesArrayByCategory($category)
     {
         $sourceMessages = $this->getSourceMessagesWithTranslations(['s.category' => $category]);
@@ -133,8 +129,9 @@ class SourceMessageService extends Component
     /**
      * Creates a source message, with a translation row for each site locale (null when it isn't in the languages).
      *
-     * Returns null if it couldn't be saved or if it already exists. The message is locked while it's checked and saved, so
-     * concurrent requests can't add it twice (until the current transaction is complete).
+     * Returns null if it couldn't be saved or if it already exists. The database refuses a message already in the category
+     * (unique hash), including one added meanwhile by another request: it waits for that request's transaction if it's not
+     * complete yet.
      *
      * @param array<string, string|null>|null $languages The translations, indexed by language (the ones of other languages are ignored)
      *
@@ -146,30 +143,50 @@ class SourceMessageService extends Component
             return null;
         }
 
+        if ($this->getSourceMessageId($category, $message) !== null) {
+            return null;
+        }
+
         $sourceMessage = new SourceMessage();
         $sourceMessage->category = $category;
         $sourceMessage->message = $message;
         // Saved by the model, the other languages are ignored
         $sourceMessage->languages = array_intersect_key(array_merge($sourceMessage->languages, $languages ?? []), $sourceMessage->languages);
 
-        $mutex = Craft::$app->getMutex();
-        $lockName = 'translations-admin:message:' . SourceMessage::hash($category . "\0" . $message);
-        if (!$mutex->acquire($lockName, $this->lockTimeout)) {
+        $db = Craft::$app->getDb();
+        $inTransaction = $db->getTransaction() !== null;
+
+        try {
+            // In a transaction (or a savepoint), so the current transaction can go on after a refused insert on PostgreSQL
+            $saved = $db->transaction(fn() => $sourceMessage->save());
+        } catch (IntegrityException $e) {
+            // Added meanwhile by another request
+            Craft::info("The \"{$message}\" message of the \"{$category}\" category was added by another request: {$e->getMessage()}", __METHOD__);
+            return null;
+        } catch (DbException $e) {
+            // Waited too long for another request adding it (e.g. in a long transaction), or a deadlock: it's added by a later
+            // request. Not in a transaction: a deadlock rolls back the whole transaction on MySQL, so it can't go on
+            if ($inTransaction || !$this->isLockError($e)) {
+                throw $e;
+            }
+            Craft::warning("The \"{$message}\" message of the \"{$category}\" category wasn't added because of a database deadlock or lock wait timeout with another request adding it. It will be added by a later request: {$e->getMessage()}", __METHOD__);
             return null;
         }
 
-        try {
-            if ($this->getSourceMessageId($category, $message) !== null) {
-                return null;
-            }
-
-            $saved = Craft::$app->getDb()->transaction(fn() => $sourceMessage->save());
-        } finally {
-            // Released once the current transaction is complete, if any
-            $mutex->release($lockName);
-        }
-
         return $saved ? $sourceMessage : null;
+    }
+
+    /**
+     * Returns whether a database error is a deadlock or a lock wait timeout.
+     */
+    private function isLockError(DbException $e): bool
+    {
+        $sqlState = $e->errorInfo[0] ?? null;
+        $driverCode = (int)($e->errorInfo[1] ?? 0);
+
+        // 40001: deadlock (MySQL, MariaDB) or serialization failure, 40P01: deadlock (PostgreSQL), 55P03: lock timeout
+        // (PostgreSQL), 1205: lock wait timeout (MySQL, MariaDB)
+        return in_array($sqlState, ['40001', '40P01', '55P03'], true) || $driverCode === 1205;
     }
 
     /**

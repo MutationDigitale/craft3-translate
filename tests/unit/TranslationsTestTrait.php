@@ -112,6 +112,48 @@ trait TranslationsTestTrait
     }
 
     /**
+     * Inserts a source message and its translations from another database connection (committed at once), like another
+     * request adding it.
+     */
+    protected function insertFromOtherRequest(string $category, string $message, array $translations = []): int
+    {
+        $db = Craft::$app->getDb();
+        $otherRequest = new \yii\db\Connection([
+            'dsn' => $db->dsn,
+            'username' => $db->username,
+            'password' => $db->password,
+            'tablePrefix' => $db->tablePrefix,
+            'charset' => $db->charset,
+        ]);
+
+        try {
+            $otherRequest->createCommand()->insert('{{%source_message}}', [
+                'category' => $category,
+                'message' => $message,
+                'dateCreated' => '2020-01-01 00:00:00',
+                'dateUpdated' => '2020-01-01 00:00:00',
+                'uid' => StringHelper::UUID(),
+            ])->execute();
+
+            $id = (int)$otherRequest->createCommand('SELECT MAX([[id]]) FROM {{%source_message}}')->queryScalar();
+            foreach ($translations as $language => $translation) {
+                $otherRequest->createCommand()->insert('{{%message}}', [
+                    'id' => $id,
+                    'language' => $language,
+                    'translation' => $translation,
+                    'dateCreated' => '2020-01-01 00:00:00',
+                    'dateUpdated' => '2020-01-01 00:00:00',
+                    'uid' => StringHelper::UUID(),
+                ])->execute();
+            }
+
+            return $id;
+        } finally {
+            $otherRequest->close();
+        }
+    }
+
+    /**
      * Translates a message like a template does, with the `t` filter.
      */
     protected function translateInTemplate(string $message, string $language, string $category = 'site'): void

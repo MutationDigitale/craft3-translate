@@ -3,6 +3,7 @@
 namespace mutation\translate\migrations;
 
 use craft\db\Migration;
+use mutation\translate\helpers\DbHelper;
 
 /**
  * Install migration.
@@ -24,6 +25,8 @@ class Install extends Migration
 
                 'category' => $this->string(),
                 'message' => $this->text(),
+                // See DbHelper::messageHashColumnType()
+                'messageHash' => DbHelper::messageHashColumnType($this->db),
             ]
         );
 
@@ -52,6 +55,7 @@ class Install extends Migration
             'RESTRICT'
         );
         $this->createIndex('idx_source_message_category', '{{%source_message}}', 'category');
+        $this->createIndex(null, '{{%source_message}}', 'messageHash', true);
         $this->createIndex('idx_message_language', '{{%message}}', 'language');
     }
 

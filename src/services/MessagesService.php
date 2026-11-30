@@ -3,7 +3,10 @@
 namespace mutation\translate\services;
 
 use Craft;
+use craft\db\Query;
 use craft\helpers\Db;
+use craft\helpers\StringHelper;
+use DateTime;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\models\Message;
 use mutation\translate\models\Settings;
@@ -12,6 +15,7 @@ use mutation\translate\resolvers\StaticMessageResolver;
 use mutation\translate\Translate;
 use yii\base\Component;
 use yii\base\Event;
+use yii\base\Exception;
 use yii\caching\TagDependency;
 
 class MessagesService extends Component
@@ -128,49 +132,8 @@ class MessagesService extends Component
             ];
         }
 
-        $ids = $sourceMessageService->getSourceMessageIdsByCategory($category);
-        $existingTranslations = $sourceMessageService->getTranslationsByCategory($category);
-
-        $counts = ['created' => 0, 'added' => 0, 'updated' => 0];
-
-        Craft::$app->getDb()->transaction(function() use ($category, $messagesByHash, $ids, $existingTranslations, $overwrite, $sourceMessageService, &$counts) {
-            $siteLocaleIds = LocaleHelper::getSiteLocaleIds();
-
-            foreach ($messagesByHash as $hash => $item) {
-                $created = false;
-                // Null when it's invalid
-                $id = $ids[$hash] ?? $sourceMessageService->getOrCreateSourceMessageId($category, $item['message'], $created);
-                if ($id === null) {
-                    continue;
-                }
-                if ($created) {
-                    $counts['created']++;
-                }
-
-                foreach ($item['languages'] as $language => $translation) {
-                    if (!in_array($language, $siteLocaleIds, true)) {
-                        continue;
-                    }
-
-                    $translation = Message::normalizeTranslation($translation);
-                    $currentTranslation = Message::normalizeTranslation($existingTranslations[$id][$language] ?? null);
-
-                    if ($currentTranslation === $translation || (!$overwrite && $currentTranslation !== null)) {
-                        continue;
-                    }
-
-                    Db::upsert(Message::tableName(), [
-                        'id' => $id,
-                        'language' => $language,
-                        'translation' => $translation,
-                    ], [
-                        'translation' => $translation,
-                    ]);
-
-                    $counts[$currentTranslation === null ? 'added' : 'updated']++;
-                }
-            }
-        });
+        // A single transaction, rolled back even when PHP stops (e.g. on a timeout)
+        $counts = Craft::$app->getDb()->transaction(fn() => $this->importInTransaction($category, $messagesByHash, $overwrite));
 
         if (array_sum($counts) > 0) {
             $this->invalidateCaches();
@@ -178,6 +141,210 @@ class MessagesService extends Component
         }
 
         return $counts;
+    }
+
+    /**
+     * Creates the source messages and saves the translations of an import.
+     *
+     * @return array{created: int, added: int, updated: int}
+     */
+    private function importInTransaction(string $category, array $messagesByHash, bool $overwrite): array
+    {
+        $sourceMessageService = Translate::getInstance()->sourceMessage;
+        $siteLocaleIds = LocaleHelper::getSiteLocaleIds();
+
+        $ids = $sourceMessageService->getSourceMessageIdsByCategory($category);
+        $existingTranslations = $sourceMessageService->getTranslationsByCategory($category);
+
+        $counts = ['created' => 0, 'added' => 0, 'updated' => 0];
+
+        $newMessages = array_diff_key($messagesByHash, $ids);
+        if (!empty($newMessages)) {
+            // The messages added meanwhile by other requests are updated like the existing ones
+            $foundIds = $this->insertSourceMessages($category, $newMessages, $siteLocaleIds, $counts);
+            if (!empty($foundIds)) {
+                $ids += $foundIds;
+                $existingTranslations += $this->getCurrentTranslations(array_values($foundIds));
+            }
+        }
+
+        foreach (array_intersect_key($messagesByHash, $ids) as $hash => $item) {
+            $id = $ids[$hash];
+
+            foreach ($item['languages'] as $language => $translation) {
+                if (!in_array($language, $siteLocaleIds, true)) {
+                    continue;
+                }
+
+                $translation = Message::normalizeTranslation($translation);
+                $currentTranslation = Message::normalizeTranslation($existingTranslations[$id][$language] ?? null);
+
+                if ($currentTranslation === $translation || (!$overwrite && $currentTranslation !== null)) {
+                    continue;
+                }
+
+                Db::upsert(Message::tableName(), [
+                    'id' => $id,
+                    'language' => $language,
+                    'translation' => $translation,
+                ], [
+                    'translation' => $translation,
+                ]);
+
+                $counts[$currentTranslation === null ? 'added' : 'updated']++;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Inserts the new source messages of an import, with a translation row for each site locale (null without a translation),
+     * like the ones added one at a time. In batches: saving them one by one takes about 2 ms per message.
+     *
+     * The messages added meanwhile by other requests are skipped by the database (unique hash).
+     *
+     * @param array<string, array{message: string, languages: array}> $newMessages Indexed by hash
+     * @return array<string, int> The IDs of the messages added meanwhile by other requests, indexed by hash
+     */
+    private function insertSourceMessages(string $category, array $newMessages, array $siteLocaleIds, array &$counts): array
+    {
+        // Small enough for PostgreSQL's limit of parameters per query
+        $batchSize = 500;
+        $now = Db::prepareDateForDb(new DateTime());
+
+        // Each row gets its own uid, to know which rows the import inserted
+        $uids = [];
+        foreach (array_chunk($newMessages, $batchSize, true) as $batch) {
+            $rows = [];
+            foreach ($batch as $hash => $item) {
+                $uids[$hash] = StringHelper::UUID();
+                $rows[] = [$category, $item['message'], $now, $now, $uids[$hash]];
+            }
+            $this->batchInsertSkippingDuplicates(SourceMessage::tableName(), ['category', 'message', 'dateCreated', 'dateUpdated', 'uid'], $rows);
+        }
+
+        // The rows the import inserted, found by their uid (the category's index is used to find them)
+        $hashesByUid = array_flip($uids);
+        $createdIds = [];
+        $rows = (new Query())
+            ->select(['id', 'uid'])
+            ->from(SourceMessage::tableName())
+            ->where(['category' => $category])
+            ->all();
+        foreach ($rows as $row) {
+            if (isset($hashesByUid[$row['uid']])) {
+                $createdIds[$hashesByUid[$row['uid']]] = (int)$row['id'];
+            }
+        }
+
+        $foundIds = $this->findSourceMessagesAddedMeanwhile($category, array_diff_key($newMessages, $createdIds));
+
+        $rows = [];
+        foreach ($createdIds as $hash => $id) {
+            $counts['created']++;
+            foreach ($siteLocaleIds as $language) {
+                $translation = Message::normalizeTranslation($newMessages[$hash]['languages'][$language] ?? null);
+                $rows[] = [$id, $language, $translation];
+                if ($translation !== null) {
+                    $counts['added']++;
+                }
+            }
+        }
+
+        foreach (array_chunk($rows, $batchSize) as $batch) {
+            Db::batchInsert(Message::tableName(), ['id', 'language', 'translation'], $batch);
+        }
+
+        return $foundIds;
+    }
+
+    /**
+     * Returns the IDs of the messages of an import that the database skipped, because other requests added them meanwhile.
+     *
+     * @param array<string, array{message: string, languages: array}> $messages Indexed by hash
+     * @return array<string, int> Indexed by hash
+     * @throws Exception if a message can't be found
+     */
+    private function findSourceMessagesAddedMeanwhile(string $category, array $messages): array
+    {
+        if (empty($messages)) {
+            return [];
+        }
+
+        $ids = [];
+
+        foreach (array_chunk($messages, 500, true) as $batch) {
+            $hashes = [];
+            foreach ($batch as $hash => $item) {
+                $hashes[SourceMessage::messageHash($category, $item['message'])] = $hash;
+            }
+
+            $rows = $this->queryCommittedRows((new Query())
+                ->select(['id', 'messageHash'])
+                ->from(SourceMessage::tableName())
+                ->where(['messageHash' => array_keys($hashes)]));
+
+            foreach ($rows as $row) {
+                $ids[$hashes[$row['messageHash']]] = (int)$row['id'];
+            }
+        }
+
+        $missing = array_diff_key($messages, $ids);
+        if (!empty($missing)) {
+            throw new Exception(sprintf('The "%s" message of the "%s" category could not be imported.', reset($missing)['message'], $category));
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Returns the current translations of source messages added meanwhile by other requests, indexed by ID and language.
+     *
+     * @param int[] $sourceMessageIds
+     * @return array<int, array<string, string|null>>
+     */
+    private function getCurrentTranslations(array $sourceMessageIds): array
+    {
+        $translations = [];
+
+        foreach (array_chunk($sourceMessageIds, 500) as $batch) {
+            $rows = $this->queryCommittedRows((new Query())
+                ->select(['id', 'language', 'translation'])
+                ->from(Message::tableName())
+                ->where(['id' => $batch]));
+
+            foreach ($rows as $row) {
+                $translations[(int)$row['id']][$row['language']] = $row['translation'];
+            }
+        }
+
+        return $translations;
+    }
+
+    /**
+     * Returns the rows of a query including the ones committed by other requests during the current transaction: a locking
+     * read on MySQL and MariaDB, whose plain reads return the transaction's snapshot.
+     */
+    private function queryCommittedRows(Query $query): array
+    {
+        $db = Craft::$app->getDb();
+        $command = $query->createCommand($db);
+        $sql = $command->getSql() . ($db->getIsMysql() ? ' LOCK IN SHARE MODE' : '');
+
+        return $db->createCommand($sql, $command->params)->queryAll();
+    }
+
+    /**
+     * Inserts rows, skipping the ones that would duplicate a unique key.
+     */
+    private function batchInsertSkippingDuplicates(string $table, array $columns, array $rows): void
+    {
+        $db = Craft::$app->getDb();
+        $params = [];
+        $sql = $db->getQueryBuilder()->batchInsert($table, $columns, $rows, $params);
+        $sql .= $db->getIsPgsql() ? ' ON CONFLICT DO NOTHING' : ' ON DUPLICATE KEY UPDATE [[id]] = [[id]]';
+        $db->createCommand($sql, $params)->execute();
     }
 
     public function deleteMessages($sourceMessageIds)

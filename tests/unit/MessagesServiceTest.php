@@ -3,7 +3,10 @@
 namespace mutation\translate\tests\unit;
 
 use Craft;
+use craft\db\Query;
+use mutation\translate\models\SourceMessage;
 use mutation\translate\services\MessagesService;
+use mutation\translate\services\SourceMessageService;
 use Throwable;
 use yii\base\Event;
 
@@ -76,6 +79,36 @@ class MessagesServiceTest extends TestCase
             ['message' => 'New', 'languages' => ['en-US' => 'New EN', 'fr-CA' => '']],
         ]);
         $this->assertSame(['created' => 0, 'added' => 0, 'updated' => 0], $again, 'Importing the same data again changes nothing');
+    }
+
+    public function testImportOfManyNewMessages(): void
+    {
+        // Inserted in batches, with a translation row for each site locale like the messages added one at a time
+        $items = [];
+        for ($i = 0; $i < 1200; $i++) {
+            $items[] = ['message' => "Batch {$i}", 'languages' => ['fr-CA' => "Lot {$i}"]];
+        }
+        // Messages only differing by case, accents or spaces, and with emojis, each get their own row
+        foreach (['Café', 'cafe', 'Cafe', 'Cafe ', 'Café 👋'] as $message) {
+            $items[] = ['message' => $message, 'languages' => ['en-US' => "[{$message}]"]];
+        }
+
+        $result = $this->plugin()->messages->importMessages('site', $items);
+
+        $this->assertSame(['created' => 1205, 'added' => 1205, 'updated' => 0], $result);
+        $this->assertSame(1205, $this->countSourceMessages());
+        $this->assertSame('Lot 1199', $this->storedTranslation('Batch 1199', 'fr-CA'));
+        $this->assertNull($this->storedTranslation('Batch 1199', 'en-US'), 'A null translation row for the other languages');
+        foreach (['Café', 'cafe', 'Cafe', 'Cafe ', 'Café 👋'] as $message) {
+            $this->assertSame("[{$message}]", $this->storedTranslation($message, 'en-US'));
+            $this->assertNull($this->storedTranslation($message, 'fr-CA'));
+        }
+
+        $row = (new Query())->from('{{%source_message}}')->where(['message' => 'Batch 0'])->one();
+        $this->assertNotEmpty($row['dateCreated']);
+        $this->assertNotEmpty($row['uid']);
+        $ids = $this->plugin()->sourceMessage->getSourceMessageIdsByCategory('site');
+        $this->assertLessThan($ids[SourceMessage::hash('Batch 1')], $ids[SourceMessage::hash('Batch 0')], 'Inserted in the order of the file');
     }
 
     public function testImportFillOnly(): void
@@ -172,8 +205,40 @@ class MessagesServiceTest extends TestCase
         }
 
         $this->assertSame('Avant', $this->storedTranslation('Existing', 'fr-CA'));
-        $this->assertSame([], $this->sourceMessageIds('New'));
+        $this->assertSame([], $this->sourceMessageIds('New'), 'The messages created for the import are rolled back');
         $this->assertSame(1, $this->countSourceMessages());
+    }
+
+    public function testImportSkipsTheMessagesAddedMeanwhile(): void
+    {
+        // Another request adds a message after the import read the category: the database refuses the import's copy, and
+        // the translations are saved on the other request's message
+        $otherRequestId = null;
+        $result = $this->importWhileAnotherRequestAdds(function() use (&$otherRequestId) {
+            $otherRequestId = $this->insertFromOtherRequest('site', 'Meanwhile');
+        }, [
+            ['message' => 'First', 'languages' => ['fr-CA' => 'Premier']],
+            ['message' => 'Meanwhile', 'languages' => ['fr-CA' => 'Entre-temps']],
+        ]);
+
+        $this->assertSame([$otherRequestId], $this->sourceMessageIds('Meanwhile'), 'Not added twice');
+        $this->assertSame('Entre-temps', $this->storedTranslation('Meanwhile', 'fr-CA'));
+        $this->assertSame('Premier', $this->storedTranslation('First', 'fr-CA'));
+        $this->assertSame(['created' => 1, 'added' => 2, 'updated' => 0], $result);
+    }
+
+    public function testImportFillOnlyKeepsTheTranslationsAddedMeanwhile(): void
+    {
+        // E.g. with the Add button: its translations are kept when the import only fills the empty ones
+        $result = $this->importWhileAnotherRequestAdds(function() {
+            $this->insertFromOtherRequest('site', 'Meanwhile', ['fr-CA' => 'Déjà traduit', 'en-US' => null]);
+        }, [
+            ['message' => 'Meanwhile', 'languages' => ['fr-CA' => 'Importé', 'en-US' => 'Imported']],
+        ], false);
+
+        $this->assertSame('Déjà traduit', $this->storedTranslation('Meanwhile', 'fr-CA'));
+        $this->assertSame('Imported', $this->storedTranslation('Meanwhile', 'en-US'));
+        $this->assertSame(['created' => 0, 'added' => 1, 'updated' => 0], $result);
     }
 
     public function testDeprecatedSaveMessages(): void
@@ -210,6 +275,32 @@ class MessagesServiceTest extends TestCase
     /**
      * Adds a database trigger making the inserts and updates of a translation fail.
      */
+    /**
+     * Imports messages while another request adds messages, right after the import read the category.
+     */
+    private function importWhileAnotherRequestAdds(callable $otherRequest, array $messages, bool $overwrite = true): array
+    {
+        $sourceMessageService = new class() extends SourceMessageService {
+            public $onRead;
+
+            public function getTranslationsByCategory(string $category): array
+            {
+                $translations = parent::getTranslationsByCategory($category);
+                ($this->onRead)();
+                return $translations;
+            }
+        };
+        $sourceMessageService->onRead = $otherRequest;
+        $originalService = $this->plugin()->get('sourceMessage');
+        $this->plugin()->set('sourceMessage', $sourceMessageService);
+
+        try {
+            return $this->plugin()->messages->importMessages('site', $messages, $overwrite);
+        } finally {
+            $this->plugin()->set('sourceMessage', $originalService);
+        }
+    }
+
     private function failOnValue(string $value): void
     {
         $db = Craft::$app->getDb();

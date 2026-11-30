@@ -2,6 +2,9 @@
 
 ## 4.3.0 - unreleased
 
+> [!IMPORTANT]
+> The update merges the messages that were added more than once to the same category into the oldest one. When their translations differ, the most recently updated one that isn't empty is kept, and the others are listed in the migration output and the logs.
+
 ### Added
 - Add the French translations of the plugin, and make the remaining interface labels translatable
 - Add an "Add missing translations from templates only" setting (disabled by default), so the names Craft translates itself in the `site` category (e.g. sites, sections and fields) aren't added as missing translations ([#75](https://github.com/MutationDigitale/craft3-translate/issues/75))
@@ -15,6 +18,7 @@
 ### Changed
 - The tables are converted to the database charset (utf8mb4 by default) on MySQL and MariaDB, and new installs create them with it, so translations can contain any character (e.g. emojis) ([#73](https://github.com/MutationDigitale/craft3-translate/issues/73))
 - Imports, saves and deletions are done in a database transaction, so they're not partly applied when they fail
+- Imports are much faster with many new messages (e.g. 10,000 in under a second instead of more than a minute)
 - The Import page lists the accepted language headers, and the import lists the ignored columns
 - The CSV exports start with a UTF-8 BOM, so Excel shows the accents correctly
 - Parsing the templates only adds the messages of the configured categories that aren't excluded, and reports how many were added
@@ -34,7 +38,7 @@
 - Fix a security issue where the PHP translations utilities could write and include files outside the translations folder when a category contained slashes
 - Fix a security issue where the CSV export was open to formula injection: the values starting with `=`, `+`, `-`, `@`, a tab or a carriage return now start with an apostrophe, so spreadsheet apps don't run them, and the import removes it
 - Fix the save and delete actions accepting the messages of categories that aren't in the settings
-- Fix the same message being added more than once when several requests added it at the same time
+- Fix the same message being added more than once to a category when several requests added it at the same time: the database now refuses it (unique hash of the category and the message), and the update merges the existing duplicates
 - Fix the pages translating a new message with emojis on MySQL and MariaDB failing, or adding the message again on every request ([#73](https://github.com/MutationDigitale/craft3-translate/issues/73))
 - Fix the selected messages that weren't displayed anymore (e.g. on another page or hidden by the search) being deleted, copied or exported with the displayed ones. The deletion confirmation and notice now tell how many messages are deleted
 - Fix the translations changed without the keyboard (e.g. pasted with the mouse or corrected by the spell checker) not being saved by the Save button and Ctrl+S until the field lost the focus
