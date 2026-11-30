@@ -399,6 +399,7 @@ class CsvTest extends TestCase
             'tab after the delimiter' => ["Key,fr-CA\nQA unclosed,\t\"x\nQA after,ok\n", 2],
             'spaces at the start of a line' => ["Key,fr-CA\nQA ok,ok\n  \"QA unclosed,x\nQA after,ok\n", 3],
             'pipe delimiter' => ["Key|fr-CA\nQA ok|ok\nQA unclosed|\"x\nQA after|ok\nQA last|ok\n", 3],
+            'escaped quote without a BOM' => ["Key,fr-CA\nQA ok,ok\n\"QA unclosed\\\",x\nQA after,ok\n", 3],
         ];
     }
 
@@ -419,6 +420,45 @@ class CsvTest extends TestCase
         $this->assertSame('Écran 5" et 7"', $this->storedTranslation('Screen', 'fr-CA'), 'The quotes inside a value that isn\'t quoted are characters');
         $this->assertSame('Dis "salut"', $this->storedTranslation('Say "hi"', 'fr-CA'));
         $this->assertSame('x', $this->storedTranslation("Multi\nline", 'fr-CA'));
+    }
+
+    public function testExportsOfPreviousVersionsWithBackslashes(): void
+    {
+        // Written like the exports of 4.2 and before: without a BOM, with PHP's default escape character (a `\"` in a value
+        // isn't doubled)
+        $fp = fopen('php://memory', 'w+');
+        $rows = [
+            ['Key', 'fr-CA'],
+            ['QA link', '<a href=\"x\">lien</a>'],
+            ['QA ends with \"', 'fin\"'],
+            ['QA backslash', 'C:\dossier\fichier'],
+            ['QA quotes', 'Dis "salut"'],
+            ['QA after', 'ok'],
+        ];
+        foreach ($rows as $row) {
+            fputcsv($fp, $row, ',', '"', '\\');
+        }
+        rewind($fp);
+
+        $result = $this->import(stream_get_contents($fp));
+
+        $this->assertSame(5, $result['created']);
+        $this->assertSame('<a href=\"x\">lien</a>', $this->storedTranslation('QA link', 'fr-CA'));
+        $this->assertSame('fin\"', $this->storedTranslation('QA ends with \"', 'fr-CA'));
+        $this->assertSame('C:\dossier\fichier', $this->storedTranslation('QA backslash', 'fr-CA'));
+        $this->assertSame('Dis "salut"', $this->storedTranslation('QA quotes', 'fr-CA'));
+        $this->assertSame('ok', $this->storedTranslation('QA after', 'fr-CA'), 'Not swallowed by the value before');
+    }
+
+    public function testBackslashesInFilesWithABom(): void
+    {
+        // Like the exports since 4.3 and the spreadsheet apps: the quotes are doubled, a backslash is a character
+        $result = $this->import(self::BOM . "Key,fr-CA\n\"QA link\",\"<a href=\\\"\"x\\\"\">\"\n\"QA ends with \\\",\"fin\\\"\"\"\nQA after,ok\n");
+
+        $this->assertSame(3, $result['created']);
+        $this->assertSame('<a href=\"x\">', $this->storedTranslation('QA link', 'fr-CA'));
+        $this->assertSame('fin\"', $this->storedTranslation('QA ends with \\', 'fr-CA'));
+        $this->assertSame('ok', $this->storedTranslation('QA after', 'fr-CA'));
     }
 
     public function testUnreadableFile(): void

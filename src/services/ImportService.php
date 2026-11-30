@@ -84,9 +84,11 @@ class ImportService extends Component
     {
         $this->checkCsvFile($path);
 
+        $escapeCharacter = $this->getEscapeCharacter($path);
+
         $reader = new Csv();
         $reader->setReadDataOnly(true);
-        $reader->setEscapeCharacter('');
+        $reader->setEscapeCharacter($escapeCharacter);
         // Spreadsheet apps don't always save as UTF-8 (e.g. Excel saves "CSV (Comma delimited)" files as Windows-1252)
         $reader->setInputEncoding(Csv::GUESS_ENCODING);
         $reader->setFallbackEncoding('CP1252');
@@ -100,7 +102,7 @@ class ImportService extends Component
             throw new InvalidArgumentException(Craft::t('translations-admin', 'The file couldn’t be read as a CSV file.'), 0, $e);
         }
 
-        $this->checkUnclosedQuotes($path, (string)$reader->getDelimiter());
+        $this->checkUnclosedQuotes($path, (string)$reader->getDelimiter(), $escapeCharacter);
 
         $headers = array_map(fn($header) => trim((string)$header), array_shift($rows) ?? []);
         $languageNames = $this->getLanguageNames();
@@ -162,18 +164,38 @@ class ImportService extends Component
     }
 
     /**
+     * Returns the escape character of the reader: none for the files with a BOM (the exports since 4.3.0, and the spreadsheet
+     * apps), where the quotes in values are doubled like the CSV standard, and a backslash for the other files, like the
+     * exports of the previous versions (written with PHP's default escape character, so a `\"` in a value isn't doubled) and
+     * the reader of these versions.
+     */
+    private function getEscapeCharacter(string $path): string
+    {
+        // PHP 9 drops the escape character of the CSV functions
+        if (PHP_VERSION_ID >= 90000) {
+            return '';
+        }
+
+        $start = (string)@file_get_contents($path, false, null, 0, 3);
+        $hasBom = str_starts_with($start, "\xEF\xBB\xBF") || str_starts_with($start, "\xFF\xFE") || str_starts_with($start, "\xFE\xFF");
+
+        return $hasBom ? '' : '\\';
+    }
+
+    /**
      * Rejects the files with a quote that isn't closed: the reader takes the rest of the file as one value (e.g. a key with
      * all the next rows).
      *
      * @param string $delimiter The delimiter detected by the reader
+     * @param string $escapeCharacter The escape character of the reader
      */
-    private function checkUnclosedQuotes(string $path, string $delimiter): void
+    private function checkUnclosedQuotes(string $path, string $delimiter, string $escapeCharacter): void
     {
         $contents = (string)@file_get_contents($path);
         $isUtf16 = str_starts_with($contents, "\xFF\xFE") || str_starts_with($contents, "\xFE\xFF");
         $text = $isUtf16 ? mb_convert_encoding($contents, 'UTF-8', 'UTF-16') : $contents;
 
-        $line = $this->getUnclosedQuoteLine($text, $delimiter);
+        $line = $this->getUnclosedQuoteLine($text, $delimiter, $escapeCharacter);
         if ($line !== null) {
             throw new InvalidArgumentException(Craft::t('translations-admin', 'The quote on line {line} of the file isn’t closed. The values with quotes must be enclosed in quotes, with their quotes doubled (e.g. "Say ""hello""").', [
                 'line' => $line,
@@ -184,19 +206,30 @@ class ImportService extends Component
     /**
      * Returns the line of the quote that isn't closed, if any. Like the reader, a quote at the start of a value (after a
      * delimiter or a line break, and the spaces or tabs the reader skips) opens a quoted value, a doubled quote in it is a
-     * quote, and the other quotes are characters.
+     * quote, the character after the escape character in it is a character (e.g. the quote of `\"`), and the other quotes
+     * are characters.
      */
-    private function getUnclosedQuoteLine(string $text, string $delimiter): ?int
+    private function getUnclosedQuoteLine(string $text, string $delimiter, string $escapeCharacter = ''): ?int
     {
         $text = str_starts_with($text, "\xEF\xBB\xBF") ? substr($text, 3) : $text;
         $openedAt = null;
         $position = 0;
+        $length = strlen($text);
 
-        while (($position = strpos($text, '"', $position)) !== false) {
+        while ($position < $length) {
+            // In a quoted value, the escape character also matters
+            $position += strcspn($text, $openedAt !== null ? '"' . $escapeCharacter : '"', $position);
+            if ($position >= $length) {
+                break;
+            }
+
             if ($openedAt === null) {
                 if ($this->isAtValueStart($text, $position, $delimiter)) {
                     $openedAt = $position;
                 }
+            } elseif ($text[$position] !== '"') {
+                // The escape character: the next character is a character
+                $position++;
             } elseif (($text[$position + 1] ?? '') === '"') {
                 $position++;
             } else {

@@ -20,7 +20,7 @@
 - Imports, saves and deletions are done in a database transaction, so they're not partly applied when they fail
 - Imports are much faster with many new messages (e.g. 10,000 in under a second instead of more than a minute)
 - The Import page lists the accepted language headers, and the import lists the ignored columns
-- The CSV exports start with a UTF-8 BOM, so Excel shows the accents correctly
+- The CSV exports start with a UTF-8 BOM, so Excel shows the accents correctly, and the quotes in values are only escaped by doubling them, like the CSV standard. The files without a BOM (e.g. the exports of the previous versions) are still read with `\` as the escape character, like before
 - Parsing the templates only adds the messages of the configured categories that aren't excluded, and reports how many were added
 - The search of the messages page ignores the accents (e.g. `cafe` finds `café`)
 - The messages page is faster with large categories, especially when typing a translation and sorting
