@@ -69,14 +69,22 @@ class SourceMessageService extends Component
      */
     public function getSourceMessageId(string $category, string $message): ?int
     {
-        $rows = (new Query())
+        $query = (new Query())
             ->select(['id', 'message'])
             ->from(SourceMessage::tableName())
-            // Like the previous versions: a binary comparison on MySQL and MariaDB, which compare the strings case and accent
-            // insensitively, and fail to compare characters a utf8mb3 table can't contain (e.g. emojis)
-            ->where(['category' => $category, DbHelper::caseSensitiveComparisonString('message') => $message])
-            ->orderBy(['id' => SORT_ASC])
-            ->all();
+            ->orderBy(['id' => SORT_ASC]);
+
+        if ($this->hasMessageHashColumn()) {
+            // Indexed: comparing the messages reads every message of the category
+            $query->where(['messageHash' => SourceMessage::messageHash($category, $message)]);
+        } else {
+            // Before the migration adding the hash (e.g. a queue job run by the console before `craft up`). Like the previous
+            // versions: a binary comparison on MySQL and MariaDB, which compare the strings case and accent insensitively, and
+            // fail to compare characters a utf8mb3 table can't contain (e.g. emojis)
+            $query->where(['category' => $category, DbHelper::caseSensitiveComparisonString('message') => $message]);
+        }
+
+        $rows = $query->all();
 
         foreach ($rows as $row) {
             if ($row['message'] === $message) {
@@ -85,6 +93,15 @@ class SourceMessageService extends Component
         }
 
         return null;
+    }
+
+    /**
+     * Returns whether the `messageHash` column exists: it's added by a migration, and the console commands can run before it.
+     * The table schema is cached by Yii (and refreshed by the migrations altering the table).
+     */
+    private function hasMessageHashColumn(): bool
+    {
+        return Craft::$app->getDb()->getTableSchema(SourceMessage::tableName())?->getColumn('messageHash') !== null;
     }
 
     /**

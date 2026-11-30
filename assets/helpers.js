@@ -24,9 +24,24 @@ export function writeLocalStorage (key, value) {
   }
 }
 
+// The texts returned by searchable(), indexed by the original text: the search is run on every message for each typed
+// character. Indexed by the text itself, so an edited translation is never matched with a previous value.
+const searchableTexts = new Map();
+const maxSearchableTexts = 200000;
+
 // Returns a text to search in, or to search for: without case nor accents (e.g. "Café" becomes "cafe")
 export function searchable (value) {
-  return (value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const text = value ?? '';
+  let result = searchableTexts.get(text);
+  if (result === undefined) {
+    result = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    // Emptied when full, so the memory used stays limited (e.g. after visiting many categories)
+    if (searchableTexts.size >= maxSearchableTexts) {
+      searchableTexts.clear();
+    }
+    searchableTexts.set(text, result);
+  }
+  return result;
 }
 
 // Sends an action request with Craft (with the CSRF token). The data is sent as JSON: form data would send the line breaks

@@ -34,6 +34,18 @@ class SourceMessageServiceTest extends TestCase
         $this->assertCount(7, $byHash);
     }
 
+    public function testLookupsCompareTheExactCategory(): void
+    {
+        // MySQL and MariaDB compare the categories case insensitively and without the trailing spaces
+        $service = $this->plugin()->sourceMessage;
+        $id = $service->createSourceMessage('site', 'Category')->id;
+        $otherId = $this->insertRaw('Site', 'Category');
+
+        $this->assertSame($id, $service->getSourceMessageId('site', 'Category'));
+        $this->assertSame($otherId, $service->getSourceMessageId('Site', 'Category'));
+        $this->assertNull($service->getSourceMessageId('site ', 'Category'));
+    }
+
     public function testCreateSourceMessage(): void
     {
         $service = $this->plugin()->sourceMessage;

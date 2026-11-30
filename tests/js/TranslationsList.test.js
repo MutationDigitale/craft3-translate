@@ -286,6 +286,30 @@ describe('the translations list', () => {
     expect(displayedKeys(wrapper)).toEqual(['Element key', 'Other']);
   });
 
+  it('searches the edited translations, not their previous values', async () => {
+    const { wrapper } = await mountList([
+      sourceMessage(1, 'Coffee', { fr: 'Café noir' }),
+      sourceMessage(2, 'Tea', { fr: 'Thé' }),
+    ]);
+
+    store.commit('setSearch', 'noir');
+    await flushPromises();
+    expect(displayedKeys(wrapper)).toEqual(['Coffee']);
+
+    // Edited like the textarea does
+    store.state.sourceMessages[1].languages.fr = 'Thé noir';
+    store.commit('setSearch', 'cafe');
+    await flushPromises();
+    store.commit('setSearch', 'noir');
+    await flushPromises();
+    expect(displayedKeys(wrapper)).toEqual(['Coffee', 'Tea']);
+
+    store.state.sourceMessages[0].languages.fr = 'Espresso';
+    store.commit('setSearch', 'cafe');
+    await flushPromises();
+    expect(displayedKeys(wrapper)).toEqual([]);
+  });
+
   it('ignores the accents in the search, in both directions', async () => {
     const { wrapper } = await mountList([
       sourceMessage(1, 'Café'),
