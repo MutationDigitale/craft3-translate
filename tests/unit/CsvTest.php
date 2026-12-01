@@ -144,10 +144,30 @@ class CsvTest extends TestCase
             'minus' => ['-2+3', "'-2+3"],
             'at' => ['@SUM(A1)', "'@SUM(A1)"],
             'tab' => ["\t=1+1", "'\t=1+1"],
+            // Read as `'\nText` by the CSV reader
+            'carriage return and line feed' => ["\r\nText", "'\r\nText"],
+            'carriage return' => ["\rText", "'\rText"],
             'already escaped' => ["'=1+1", "''=1+1"],
             'apostrophe only' => ["'quoted'", "'quoted'"],
             'formula character inside' => ['a=b', 'a=b'],
         ];
+    }
+
+    public function testModifiedTranslationOfAKeyStartingWithACarriageReturn(): void
+    {
+        $this->insertRaw('site', "\r\nLeading line break", ['fr-CA' => "\r\nAncien"]);
+
+        $rows = $this->parse($this->plugin()->export->exportCsv('site'));
+        $header = array_shift($rows);
+        $rows = array_column($rows, null, 0);
+        $this->assertSame("'\r\nAncien", $rows["'\r\nLeading line break"][2]);
+        $rows["'\r\nLeading line break"][2] = "'\r\nNouveau";
+
+        $result = $this->import($this->csv(array_merge([$header], array_values($rows))));
+
+        $this->assertSame(['created' => 0, 'added' => 0, 'updated' => 1, 'ignoredColumns' => []], $result);
+        $this->assertSame("\nNouveau", $this->storedTranslation("\r\nLeading line break", 'fr-CA'), 'Without the apostrophe');
+        $this->assertSame([], $this->sourceMessageIds("'\nLeading line break"), 'The key isn\'t added again with the apostrophe');
     }
 
     public function testApostrophesOfTheSpreadsheetsAreRemoved(): void
