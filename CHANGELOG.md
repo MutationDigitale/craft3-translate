@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.3.0 - unreleased
+## 4.3.0 - 2026-12-01
 
 > [!IMPORTANT]
 > The update merges the messages that were added more than once to the same category into the oldest one. When their translations differ, the most recently updated one that isn't empty is kept, and the others are listed in the migration output and the logs.
