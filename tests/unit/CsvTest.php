@@ -309,6 +309,25 @@ class CsvTest extends TestCase
         $this->assertSame('CRLF', $this->storedTranslation("Both\r\nline breaks", 'fr-CA'));
     }
 
+    public function testTranslationsWithWindowsLineBreaksAreNotUpdatedByAnUnmodifiedExport(): void
+    {
+        // E.g. saved by the control panel of the previous versions
+        $this->insertRaw('site', 'Windows translations', ['en-US' => "Line 1\r\nLine 2", 'fr-CA' => "Ligne 1\r\nLigne 2"]);
+        $before = $this->snapshot();
+
+        // The CSV reader gives the line breaks of the values as \n
+        $result = $this->import($this->plugin()->export->exportCsv('site'));
+
+        $this->assertSame(['created' => 0, 'added' => 0, 'updated' => 0, 'ignoredColumns' => []], $result);
+        $this->assertSame($before, $this->snapshot());
+
+        $result = $this->import($this->csv([['Key', 'en-US', 'fr-CA'], ['Windows translations', "Line 1\nLine 2", "Ligne 1\nLigne 2 modifiée"]]));
+
+        $this->assertSame(1, $result['updated']);
+        $this->assertSame("Line 1\r\nLine 2", $this->storedTranslation('Windows translations', 'en-US'));
+        $this->assertSame("Ligne 1\nLigne 2 modifiée", $this->storedTranslation('Windows translations', 'fr-CA'), 'A modified translation is saved');
+    }
+
     public function testCodeLikeContentIsStillACsvFile(): void
     {
         $this->import($this->csv([['Key', 'en-US', 'fr-CA'], ['#include <stdio.h>', 'int main() {', '}']]));

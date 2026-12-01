@@ -120,18 +120,30 @@ class ImportService extends Component
         }
 
         $keysWithCarriageReturns = $this->getKeysWithCarriageReturns($category);
+        $translationsWithCarriageReturns = $this->getTranslationsWithCarriageReturns($category);
 
         $messages = [];
         foreach ($rows as $row) {
+            $key = CsvHelper::unescapeFormula((string)($row[0] ?? ''));
+            $key = $keysWithCarriageReturns[$key] ?? $key;
+            $currentTranslations = $translationsWithCarriageReturns[SourceMessage::hash($key)] ?? [];
+
             $languages = [];
             foreach ($columns as $index => $language) {
                 // Without the apostrophe the export adds before the values that would be run as formulas
-                $languages[$language] = isset($row[$index]) ? CsvHelper::unescapeFormula((string)$row[$index]) : null;
+                $translation = isset($row[$index]) ? CsvHelper::unescapeFormula((string)$row[$index]) : null;
+
+                // The CSV reader gives the line breaks as \n: a translation with \r\n that only differs by them is unchanged
+                $current = $currentTranslations[$language] ?? null;
+                if ($current !== null && $translation === preg_replace('/\r\n?/', "\n", $current)) {
+                    $translation = $current;
+                }
+
+                $languages[$language] = $translation;
             }
 
-            $key = CsvHelper::unescapeFormula((string)($row[0] ?? ''));
             $messages[] = [
-                'message' => $keysWithCarriageReturns[$key] ?? $key,
+                'message' => $key,
                 'languages' => $languages,
             ];
         }
@@ -283,6 +295,29 @@ class ImportService extends Component
         }
 
         return $keysWithCarriageReturns;
+    }
+
+    /**
+     * Returns the translations of a category with `\r\n` line breaks (e.g. saved by the control panel of the previous
+     * versions), indexed by key hash and language, so an import that only reads their line breaks as `\n` doesn't update them.
+     *
+     * @return array<string, array<string, string>>
+     */
+    private function getTranslationsWithCarriageReturns(string $category): array
+    {
+        $sourceMessageService = Translate::getInstance()->sourceMessage;
+        $translationsById = $sourceMessageService->getTranslationsByCategory($category);
+
+        $translations = [];
+        foreach ($sourceMessageService->getSourceMessageIdsByCategory($category) as $hash => $id) {
+            foreach ($translationsById[$id] ?? [] as $language => $translation) {
+                if ($translation !== null && str_contains($translation, "\r")) {
+                    $translations[$hash][$language] = $translation;
+                }
+            }
+        }
+
+        return $translations;
     }
 
     /**

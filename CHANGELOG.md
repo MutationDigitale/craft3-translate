@@ -47,7 +47,7 @@
 - Fix the CSV import accepting the files that aren't CSV (e.g. a `.txt` file, or an image or Excel file renamed `.csv`), which added junk keys
 - Fix the CSV import garbling accented characters when the file isn't UTF-8
 - Fix the CSV import changing the values: formulas were calculated (e.g. `=1+1` saved as `2`, or the import failing on an invalid one) and numbers reformatted (e.g. `1.50` to `1.5`)
-- Fix the CSV import adding the keys with Windows line breaks (`\r\n`) again, with `\n` line breaks
+- Fix the CSV import adding the keys with Windows line breaks (`\r\n`) again, with `\n` line breaks. The translations with Windows line breaks are kept as is when they're not modified
 - Fix the CSV import page: errors are shown on the page instead of failing, the chosen category stays selected after an import, and the uploaded file is deleted
 - Fix the CSV import reporting a success for a file with a quote that isn't closed, which turned the rest of the file into one key: the import fails and tells the line of the quote
 - Fix the "Parse templates" utility ignoring the category passed as the first argument (e.g. `'Hello'|t('other')`). A message or category set in a variable (e.g. `'Hello'|t(category)`) can't be known by parsing, so it's skipped
