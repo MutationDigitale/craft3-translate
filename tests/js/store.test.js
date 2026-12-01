@@ -47,6 +47,15 @@ describe('the store', () => {
     expect(store.state.originalSourceMessages[1].languages.fr).toBe('Élément 3');
   });
 
+  it('doesn\'t add the messages already listed, e.g. loaded by a reload of the category', async () => {
+    setSourceMessages([sourceMessage(1, 'Existing'), sourceMessage(2, 'Added')]);
+
+    await store.dispatch('addSourceMessages', [sourceMessage(2, 'Added'), sourceMessage(3, 'New')]);
+
+    expect(keys(store.state.sourceMessages)).toEqual(['Existing', 'Added', 'New']);
+    expect(keys(store.state.originalSourceMessages)).toEqual(['Existing', 'Added', 'New']);
+  });
+
   it('removes the messages by ID, even when the saved ones are in another order', async () => {
     setSourceMessages(items(3));
     store.commit('setOriginalSourceMessages', [...store.state.originalSourceMessages].reverse());

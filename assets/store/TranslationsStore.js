@@ -146,7 +146,10 @@ export const store = createStore({
       commit('incrementLoadCount');
     },
     // Unlike updateSourceMessages, the other messages keep their unsaved changes
-    addSourceMessages ({ commit, state }, addedSourceMessages) {
+    addSourceMessages ({ commit, state }, sourceMessages) {
+      // Skips the ones already listed, e.g. loaded by a reload of the category that ended before the add request
+      const listedIds = new Set(state.sourceMessages.map(sourceMessage => sourceMessage.id));
+      const addedSourceMessages = sourceMessages.filter(sourceMessage => !listedIds.has(sourceMessage.id));
       commit('setSourceMessages', [...state.sourceMessages, ...addedSourceMessages]);
       commit('setOriginalSourceMessages', [...state.originalSourceMessages, ...clone(addedSourceMessages)]);
     },
