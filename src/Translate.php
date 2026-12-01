@@ -2,47 +2,56 @@
 
 namespace mutation\translate;
 
-use Craft;
-use craft\base\Model;
-use craft\base\Plugin;
-use craft\elements\User;
-use craft\events\RegisterGqlQueriesEvent;
-use craft\events\RegisterGqlTypesEvent;
-use craft\events\RegisterUrlRulesEvent;
-use craft\events\RegisterUserPermissionsEvent;
-use craft\helpers\UrlHelper;
-use craft\i18n\I18N;
-use craft\services\Gql;
-use craft\services\UserPermissions;
-use craft\web\UrlManager;
-use GraphQL\Type\Definition\Type;
-use mutation\translate\arguments\StaticMessageArguments;
-use mutation\translate\interfaces\StaticMessageInterface;
+use CraftCms\Cms\Cp\Data\NavItem;
+use CraftCms\Cms\Plugin\Plugin;
+use CraftCms\Cms\Plugin\PluginSettings;
+use CraftCms\Cms\Support\Url;
+use CraftCms\Cms\Translation\I18N;
+use CraftCms\Cms\Ui\Controls\Combobox;
+use CraftCms\Cms\Ui\Controls\Lightswitch;
+use CraftCms\Cms\Ui\Controls\Table;
+use CraftCms\Cms\Ui\Controls\Text;
+use CraftCms\Cms\Ui\Nodes\Field as UiField;
+use CraftCms\Cms\Ui\Ui;
+use CraftCms\Cms\Ui\UiContext;
+use CraftCms\Cms\User\Data\Permission;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use mutation\translate\console\commands\DeleteCommand;
+use mutation\translate\console\commands\ExportCommand;
+use mutation\translate\console\commands\ImportCommand;
+use mutation\translate\gql\StaticMessagesQuery;
 use mutation\translate\models\Settings;
-use mutation\translate\resolvers\StaticMessageResolver;
-use mutation\translate\services\DbMessageSource;
+use mutation\translate\services\DbMessageReader;
 use mutation\translate\services\ExportService;
 use mutation\translate\services\ImportService;
 use mutation\translate\services\MessagesService;
+use mutation\translate\services\SafeMessageFormatter;
 use mutation\translate\services\SourceMessageService;
 use mutation\translate\services\TemplateService;
-use yii\base\Event;
-use yii\i18n\MessageSource;
-use yii\i18n\MissingTranslationEvent;
+use Yiisoft\Translator\CategorySource;
+use Yiisoft\Translator\Event\MissingTranslationEvent;
+
+use function CraftCms\Cms\t;
 
 /**
- * Class Translate
- * @package mutation\translate
- * @property MessagesService $messages
- * @property SourceMessageService $sourceMessage
- * @property TemplateService $template
- * @property ImportService $import
- * @property ExportService $export
- * @property Settings $settings
+ * Translations admin plugin
+ *
+ * @method static Translate getInstance()
+ * @method Settings getSettings()
+ *
+ * @property-read MessagesService $messages
+ * @property-read SourceMessageService $sourceMessage
+ * @property-read TemplateService $template
+ * @property-read ImportService $import
+ * @property-read ExportService $export
+ * @property-read Settings $settings
  */
 class Translate extends Plugin
 {
     public const SAVE_TRANSLATIONS_PERMISSION = 'saveTranslations';
+    public const SAVE_HTML_TRANSLATIONS_PERMISSION = 'saveHtmlTranslations';
     public const ADD_TRANSLATIONS_PERMISSION = 'addTranslations';
     public const DELETE_TRANSLATIONS_PERMISSION = 'deleteTranslations';
     public const EXPORT_TRANSLATIONS_PERMISSION = 'exportTranslations';
@@ -50,79 +59,145 @@ class Translate extends Plugin
     public const TRANSLATIONS_UTILITIES_PERMISSION = 'translationsUtilities';
     public const CHANGE_TRANSLATIONS_SETTINGS_PERMISSION = 'changeTranslationsSettings';
 
+    public const ACCESS_PLUGIN_PERMISSION = 'accessPlugin-translations-admin';
+
+    /**
+     * The services, available as properties of the plugin (e.g. `Translate::getInstance()->messages`)
+     */
+    private const SERVICES = [
+        'messages' => MessagesService::class,
+        'sourceMessage' => SourceMessageService::class,
+        'template' => TemplateService::class,
+        'import' => ImportService::class,
+        'export' => ExportService::class,
+    ];
+
+    public string $schemaVersion = '5.0.0';
+
+    /**
+     * The 4.3.0 migrations must have run on Craft 5 before updating: the Craft 6 version only has the install migration.
+     */
+    public string $minVersionRequired = '4.3.0';
+
+    public bool $hasCpSection = true;
+
     public bool $hasCpSettings = true;
+
     public bool $hasReadOnlyCpSettings = true;
 
-    public static function config(): array
+    protected array $commands = [
+        ImportCommand::class,
+        ExportCommand::class,
+        DeleteCommand::class,
+    ];
+
+    protected array $gqlQueries = [
+        StaticMessagesQuery::class,
+    ];
+
+    /**
+     * The control panel build (`npm run build`, in `public/build`): it registers the plugin's Inertia pages, so they're
+     * opened without reloading the control panel.
+     */
+    protected array $vite = [
+        'assets/cp.js',
+    ];
+
+    public function __get(string $name): mixed
     {
-        return [
-            'components' => [
-                'messages' => MessagesService::class,
-                'sourceMessage' => SourceMessageService::class,
-                'template' => TemplateService::class,
-                'import' => ImportService::class,
-                'export' => ExportService::class,
-            ],
-        ];
-    }
-
-    public function init()
-    {
-        parent::init();
-
-        $this->name = $this->settings->pluginName;
-
-        if (Craft::$app->getRequest()->getIsConsoleRequest()) {
-            $this->controllerNamespace = 'mutation\translate\console\controllers';
+        if ($name === 'settings') {
+            return $this->getSettings();
         }
 
-        if (Craft::$app->getPlugins()->isPluginEnabled($this->handle)) {
+        if (isset(self::SERVICES[$name])) {
+            return $this->app->make(self::SERVICES[$name]);
+        }
+
+        throw new \LogicException(sprintf('Unknown property %s::$%s', static::class, $name));
+    }
+
+    public function register(): void
+    {
+        foreach (self::SERVICES as $class) {
+            $this->app->singleton($class);
+        }
+
+        $this->app->singleton(DbMessageReader::class);
+
+        // The settings, injected in the services and controllers (the same model as getSettings())
+        $this->app->bind(Settings::class, fn () => $this->getSettings());
+    }
+
+    public function boot(): void
+    {
+        $this->name = $this->getSettings()->pluginName ?: $this->name;
+
+        if ($this->pluginsService?->isPluginInstalled($this->handle) && $this->pluginsService->isPluginEnabled($this->handle)) {
             $this->initDbMessages();
+            $this->initAddMissingTranslations();
         }
-
-        $this->initPermissions();
-        $this->initSiteUrls();
-        $this->initCpUrls();
-        $this->initAddMissingTranslations();
-        $this->initGraphqlSupport();
     }
 
-    public function getCpNavItem(): ?array
-    {
-        $currentUser = Craft::$app->getUser()->getIdentity();
-
-        $item = parent::getCpNavItem();
-        $item['subnav']['translations'] = ['label' => Craft::t('translations-admin', 'Messages'), 'url' => 'translations-admin'];
-
-        if ($currentUser instanceof User) {
-            if ($currentUser->can(self::EXPORT_TRANSLATIONS_PERMISSION)) {
-                $item['subnav']['export'] = ['label' => Craft::t('translations-admin', 'Export'), 'url' => 'translations-admin/export-messages'];
-            }
-            if ($currentUser->can(self::IMPORT_TRANSLATIONS_PERMISSION)) {
-                $item['subnav']['import'] = ['label' => Craft::t('translations-admin', 'Import'), 'url' => 'translations-admin/import-messages'];
-            }
-            if ($currentUser->can(self::TRANSLATIONS_UTILITIES_PERMISSION)) {
-                $item['subnav']['utilities'] = [
-                    'label' => Craft::t('translations-admin', 'Utilities'),
-                    'url' => 'translations-admin/translations-utilities',
-                ];
-            }
-            if ($currentUser->can(self::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION)) {
-                $item['subnav']['settings'] = ['label' => Craft::t('translations-admin', 'Settings'), 'url' => 'translations-admin/plugin-settings'];
-            }
-        }
-
-        return $item;
-    }
-
-    protected function createSettingsModel(): ?Model
+    #[\Override]
+    protected static function createSettings(): ?PluginSettings
     {
         return new Settings();
     }
 
+    #[\Override]
+    protected function getPermissions(): array
+    {
+        return [
+            new Permission(self::SAVE_TRANSLATIONS_PERMISSION, t('Save translations', category: 'translations-admin')),
+            new Permission(
+                self::SAVE_HTML_TRANSLATIONS_PERMISSION,
+                t('Save HTML in translations', category: 'translations-admin'),
+                warning: t('HTML in translations can change the site and the control panel (e.g. the instructions of the fields): only give it to trusted users.', category: 'translations-admin'),
+            ),
+            new Permission(self::ADD_TRANSLATIONS_PERMISSION, t('Add translations', category: 'translations-admin')),
+            new Permission(self::DELETE_TRANSLATIONS_PERMISSION, t('Delete translations', category: 'translations-admin')),
+            new Permission(self::EXPORT_TRANSLATIONS_PERMISSION, t('Export translations', category: 'translations-admin')),
+            new Permission(self::IMPORT_TRANSLATIONS_PERMISSION, t('Import translations', category: 'translations-admin')),
+            new Permission(self::TRANSLATIONS_UTILITIES_PERMISSION, t('Use translations utilities', category: 'translations-admin')),
+            new Permission(self::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION, t('Change translations settings', category: 'translations-admin')),
+        ];
+    }
+
+    #[\Override]
+    public function getCpNavItem(): NavItem|array|null
+    {
+        $subnav = [
+            'translations' => ['label' => t('Messages', category: 'translations-admin'), 'url' => 'translations-admin'],
+        ];
+
+        if (Gate::check(self::EXPORT_TRANSLATIONS_PERMISSION)) {
+            $subnav['export'] = ['label' => t('Export', category: 'translations-admin'), 'url' => 'translations-admin/export-messages'];
+        }
+        if (Gate::check(self::IMPORT_TRANSLATIONS_PERMISSION)) {
+            $subnav['import'] = ['label' => t('Import', category: 'translations-admin'), 'url' => 'translations-admin/import-messages'];
+        }
+        if (Gate::check(self::TRANSLATIONS_UTILITIES_PERMISSION)) {
+            $subnav['utilities'] = ['label' => t('Utilities', category: 'translations-admin'), 'url' => 'translations-admin/translations-utilities'];
+        }
+        if (Gate::check(self::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION)) {
+            $subnav['settings'] = ['label' => t('Settings', category: 'translations-admin'), 'url' => 'translations-admin/plugin-settings'];
+        }
+
+        $item = parent::getCpNavItem();
+
+        if (! $item instanceof NavItem) {
+            return $item;
+        }
+
+        return $item->subnav(array_values(array_map(
+            fn (array $subitem) => new NavItem()->label($subitem['label'])->href($subitem['url']),
+            $subnav,
+        )));
+    }
+
     public function getSettingsResponse(): mixed
     {
-        return Craft::$app->getResponse()->redirect(UrlHelper::cpUrl('translations-admin/plugin-settings'));
+        return redirect(Url::cpUrl('translations-admin/plugin-settings'));
     }
 
     public function getReadOnlySettingsResponse(): mixed
@@ -130,165 +205,127 @@ class Translate extends Plugin
         return $this->getSettingsResponse();
     }
 
+    #[\Override]
+    public function settingsUi(UiContext $context = new UiContext()): ?Ui
+    {
+        $c = 'translations-admin';
+
+        return Ui::make([
+            UiField::make(t('Plugin Name', category: $c), Text::make('pluginName'))
+                ->instructions(t('How the plugin should be named in the CP', category: $c))
+                ->required(),
+            UiField::make(t('Categories', category: $c))
+                ->instructions(t("Choose the source message categories you want to have in your database and control panel. Don't add the categories of Craft and plugins (e.g. `app`), the control panel would lose its own translations.", category: $c))
+                ->required()
+                ->control(Table::make('categories')
+                    ->columns([
+                        'category' => ['heading' => t('Category', category: $c), 'type' => 'singleline', 'code' => true],
+                    ])
+                    ->defaultValues(['category' => ''])
+                    ->allowAdd()
+                    ->allowDelete()
+                    ->allowReorder()),
+            UiField::make(t('Add missing translations', category: $c), Lightswitch::make('addMissingTranslations'))
+                ->instructions(t('Controls whether missing translations are automatically added to the database when a page is visited.', category: $c)),
+            UiField::make(t('Add missing translations for site request only', category: $c), Lightswitch::make('addMissingSiteRequestOnly'))
+                ->instructions(t('Controls whether missing translations are only added when the request is from the site.', category: $c)),
+            UiField::make(t('Add missing translations from templates only', category: $c), Lightswitch::make('addMissingFromTemplatesOnly'))
+                ->instructions(t('Controls whether missing translations are only added when they are translated in a template with the `t` filter. When disabled, the messages translated in PHP code are also added, including the names Craft translates itself (e.g. sites, sections and fields).', category: $c)),
+            UiField::make(t('Excluded messages', category: $c))
+                ->instructions(t('Messages that should not be added to the database, identified by a part of the string (basic matching, no regex)', category: $c))
+                ->control(Table::make('excludedMessages')
+                    ->columns([
+                        'message' => ['heading' => t('Excluded message', category: $c), 'type' => 'singleline', 'code' => true],
+                    ])
+                    ->defaultValues(['message' => ''])
+                    ->allowAdd()
+                    ->allowDelete()
+                    ->allowReorder()),
+            UiField::make(t('GraphQL cache invalidation', category: $c), Combobox::make('gqlCacheInvalidation')->options([
+                ['label' => t('All the GraphQL results', category: $c), 'value' => Settings::GQL_CACHE_INVALIDATION_ALL],
+                ['label' => t('Only the staticMessages queries', category: $c), 'value' => Settings::GQL_CACHE_INVALIDATION_STATIC_MESSAGES],
+            ]))
+                ->instructions(t("Which cached GraphQL results are cleared when the translations change. Clear only the `staticMessages` queries if the other GraphQL queries don't output translations of these categories (e.g. a Twig template rendered by a field).", category: $c)),
+        ]);
+    }
+
     /**
      * Returns whether the missing translations can be added to the database in the current request.
      */
     private function canAddMissingTranslations(): bool
     {
-        if (!$this->settings->addMissingTranslations) {
+        $settings = $this->getSettings();
+
+        if (! $settings->addMissingTranslations) {
             return false;
         }
 
-        return !$this->settings->addMissingSiteRequestOnly || (Craft::$app->has('request', true) && Craft::$app->getRequest()->getIsSiteRequest());
+        return ! $settings->addMissingSiteRequestOnly || (! $this->app->runningInConsole() && request()->isSiteRequest());
     }
 
-    private function initDbMessages()
+    /**
+     * Adds a database message source for each category, after Craft's own sources (e.g. the `site` PHP files): the
+     * translator looks up the last source first, and falls back to the previous ones when it doesn't have a translation.
+     */
+    private function initDbMessages(): void
     {
-        /** @var I18N $i18n */
-        $i18n = Craft::$app->getComponents(false)['i18n'];
+        $this->callAfterResolving(I18N::class, function (I18N $i18n) {
+            $reader = $this->app->make(DbMessageReader::class);
+            $formatter = new SafeMessageFormatter();
 
-        foreach ($this->settings->getCategories() as $category) {
-            $i18n->translations[$category] = [
-                'class' => DbMessageSource::class,
-                'sourceLanguage' => $this->settings->getSourceLanguage(),
-                'forceTranslation' => true,
-            ];
-        }
+            foreach ($this->getSettings()->getCategories() as $category) {
+                if (! Settings::isValidCategoryName($category)) {
+                    Log::warning("The \"{$category}\" translations category is skipped: Craft 6 only supports letters, numbers, hyphens and underscores in category names.");
 
-        Craft::$app->setComponents(
-            [
-                'i18n' => $i18n,
-            ]
-        );
+                    continue;
+                }
+
+                $i18n->addCategorySources(new CategorySource($category, $reader, $formatter));
+            }
+        });
     }
 
-    private function initPermissions()
+    private function initAddMissingTranslations(): void
     {
-        Event::on(
-            UserPermissions::class,
-            UserPermissions::EVENT_REGISTER_PERMISSIONS,
-            function(RegisterUserPermissionsEvent $event) {
-                $event->permissions[] = [
-                    'heading' => Craft::t('translations-admin', 'Translations admin'),
-                    'permissions' => [
-                        self::SAVE_TRANSLATIONS_PERMISSION => [
-                            'label' => Craft::t('translations-admin', 'Save translations'),
-                        ],
-                        self::ADD_TRANSLATIONS_PERMISSION => [
-                            'label' => Craft::t('translations-admin', 'Add translations'),
-                        ],
-                        self::DELETE_TRANSLATIONS_PERMISSION => [
-                            'label' => Craft::t('translations-admin', 'Delete translations'),
-                        ],
-                        self::EXPORT_TRANSLATIONS_PERMISSION => [
-                            'label' => Craft::t('translations-admin', 'Export translations'),
-                        ],
-                        self::IMPORT_TRANSLATIONS_PERMISSION => [
-                            'label' => Craft::t('translations-admin', 'Import translations'),
-                        ],
-                        self::TRANSLATIONS_UTILITIES_PERMISSION => [
-                            'label' => Craft::t('translations-admin', 'Use translations utilities'),
-                        ],
-                        self::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION => [
-                            'label' => Craft::t('translations-admin', 'Change translations settings'),
-                        ],
-                    ],
-                ];
+        Event::listen(MissingTranslationEvent::class, function (MissingTranslationEvent $event) {
+            $category = $event->getCategory();
+            $message = $event->getMessage();
+
+            // Not empty(): "0" is a message
+            if ($message === '') {
+                return;
             }
-        );
-    }
 
-    private function initSiteUrls()
-    {
-        Event::on(
-            UrlManager::class,
-            UrlManager::EVENT_REGISTER_SITE_URL_RULES,
-            static function(RegisterUrlRulesEvent $event) {
-                $event->rules['translations-admin/utilities/missing'] = 'translations-admin/utilities/missing';
+            $settings = $this->getSettings();
+
+            if (! in_array($category, $settings->getCategories(), true) || ! $this->canAddMissingTranslations()) {
+                return;
             }
-        );
-    }
 
-    private function initCpUrls()
-    {
-        Event::on(
-            UrlManager::class,
-            UrlManager::EVENT_REGISTER_CP_URL_RULES,
-            function(RegisterUrlRulesEvent $event) {
-                $event->rules['translations-admin'] = 'translations-admin/messages/index';
-                foreach ($this->settings->getCategories() as $category) {
-                    // The category is a regex in the rule
-                    $categoryPattern = preg_quote($category, '#');
-                    $event->rules["translations-admin/<category:{$categoryPattern}>"] = 'translations-admin/messages/index';
-                }
-                $event->rules['translations-admin/export-messages'] = 'translations-admin/export/index';
-                $event->rules['translations-admin/import-messages'] = 'translations-admin/import/index';
-                $event->rules['translations-admin/translations-utilities'] = 'translations-admin/utilities/index';
-                $event->rules['translations-admin/plugin-settings'] = 'translations-admin/settings/index';
+            // Already in the database (e.g. without a translation in this language, or looked up in a fallback locale)
+            $reader = $this->app->make(DbMessageReader::class);
+            if ($reader->hasMessage($category, $message)) {
+                return;
             }
-        );
-    }
 
-    private function initAddMissingTranslations()
-    {
-        Event::on(
-            MessageSource::class,
-            MessageSource::EVENT_MISSING_TRANSLATION,
-            function(MissingTranslationEvent $event) {
-                if (!$this->canAddMissingTranslations()) {
-                    return;
-                }
-
-                // Not empty(): "0" is a message
-                if ((string)$event->message === '') {
-                    return;
-                }
-
-                if (!in_array($event->category, $this->settings->getCategories(), true)) {
-                    return;
-                }
-
-                if ($this->settings->addMissingFromTemplatesOnly && !DbMessageSource::isTranslatedByTemplate()) {
-                    return;
-                }
-
-                $excludedMessagePattern = $this->settings->getExcludedMessagePattern($event->message);
-                if ($excludedMessagePattern !== null) {
-                    Craft::info("Excluded translation message: {$event->message} because of message pattern {$excludedMessagePattern}", 'translations');
-                    return;
-                }
-
-                $this->sourceMessage->getOrCreateSourceMessageId($event->category, $event->message, $created);
-
-                // Added without a translation: the other GraphQL results don't change (and visits can add many messages)
-                if ($created) {
-                    $this->messages->invalidateStaticMessagesCaches();
-                }
+            if ($settings->addMissingFromTemplatesOnly && ! DbMessageReader::isTranslatedByTemplate()) {
+                return;
             }
-        );
-    }
 
-    private function initGraphqlSupport()
-    {
-        Event::on(
-            Gql::class,
-            Gql::EVENT_REGISTER_GQL_TYPES,
-            function(RegisterGqlTypesEvent $event) {
-                $event->types[] = StaticMessageInterface::class;
-            }
-        );
+            $excludedMessagePattern = $settings->getExcludedMessagePattern($message);
+            if ($excludedMessagePattern !== null) {
+                Log::info("Excluded translation message: {$message} because of message pattern {$excludedMessagePattern}");
 
-        Event::on(
-            Gql::class,
-            Gql::EVENT_REGISTER_GQL_QUERIES,
-            function(RegisterGqlQueriesEvent $event) {
-                $event->queries['staticMessages'] =
-                    [
-                        'type' => Type::listOf(StaticMessageInterface::getType()),
-                        'args' => StaticMessageArguments::getArguments(),
-                        'resolve' => StaticMessageResolver::class . '::resolve',
-                    ];
+                return;
             }
-        );
+
+            $this->sourceMessage->getOrCreateSourceMessageId($category, $message, $created);
+            $reader->addKnownMessage($category, $message);
+
+            // Added without a translation: the other GraphQL results don't change (and visits can add many messages)
+            if ($created) {
+                $this->messages->invalidateStaticMessagesCaches();
+            }
+        });
     }
 }

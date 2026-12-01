@@ -2,86 +2,76 @@
 
 namespace mutation\translate\controllers;
 
-use Craft;
-use craft\helpers\FileHelper;
-use craft\helpers\UrlHelper;
-use craft\web\UploadedFile;
-use mutation\translate\base\Controller;
-use mutation\translate\Translate;
-use yii\base\InvalidArgumentException;
+use CraftCms\Cms\Http\Responses\CpScreenResponse;
+use CraftCms\Cms\Support\Url;
+use Illuminate\Http\Request;
+use InvalidArgumentException;
+use mutation\translate\models\Settings;
+use mutation\translate\services\ImportService;
+use Symfony\Component\HttpFoundation\Response;
+
+use function CraftCms\Cms\t;
 
 class ImportController extends Controller
 {
-    public function actionIndex()
-    {
-        $this->requirePermission(Translate::IMPORT_TRANSLATIONS_PERMISSION);
-
-        return $this->renderCpPage(
-            'translations-admin/import',
-            Craft::t('translations-admin', 'Import'),
-            'translations-admin/import-messages',
-            'import',
-            [
-                'fullPageForm' => true,
-                'categories' => $this->getCategoryOptions(),
-                'languageHeaders' => Translate::getInstance()->import->getLanguageHeaders(),
-            ]
-        );
+    public function __construct(
+        Settings $settings,
+        private readonly ImportService $import,
+    ) {
+        parent::__construct($settings);
     }
 
-    public function actionImport()
+    public function index(Request $request): CpScreenResponse
     {
-        $this->requirePermission(Translate::IMPORT_TRANSLATIONS_PERMISSION);
-        $this->requirePostRequest();
+        return $this->cpPage('Import', t('Import', category: 'translations-admin'), 'import', [
+            'categories' => $this->getCategoryOptions(),
+            'languageHeaders' => $this->import->getLanguageHeaders(),
+            'selectedCategory' => (string) $request->input('category', ''),
+        ]);
+    }
 
-        $category = $this->getRequiredCategoryParam();
-        $csvFile = $this->getUploadedFile();
+    public function import(Request $request): Response
+    {
+        $category = $this->getRequiredCategoryParam($request);
+        $csvFile = $request->file('file');
 
-        if (!$csvFile) {
-            return $this->asFailure(Craft::t('translations-admin', 'No csv file uploaded.'));
+        if (! $csvFile || ! $csvFile->isValid()) {
+            return $this->asFailure(t('No csv file uploaded.', category: 'translations-admin'));
         }
 
-        if (strtolower($csvFile->getExtension()) !== 'csv') {
-            return $this->asFailure(Craft::t('translations-admin', 'The file isn’t a CSV file. Save it as CSV in your spreadsheet app (e.g. “CSV UTF-8” in Excel).'));
+        if (strtolower($csvFile->getClientOriginalExtension()) !== 'csv') {
+            return $this->asFailure(t('The file isn’t a CSV file. Save it as CSV in your spreadsheet app (e.g. “CSV UTF-8” in Excel).', category: 'translations-admin'));
         }
 
-        // The temp file keeps the uploaded file name: the reader trusts the .csv extension, otherwise it checks the MIME type,
-        // which can reject valid files (e.g. UTF-16)
-        $tempPath = $csvFile->saveAsTempFile();
-        if ($tempPath === false) {
-            return $this->asFailure(Craft::t('translations-admin', 'No csv file uploaded.'));
-        }
+        // The temp file keeps the .csv extension: the reader trusts it, otherwise it checks the MIME type, which can reject
+        // valid files (e.g. UTF-16)
+        $tempDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'translations-admin-' . bin2hex(random_bytes(8));
+        $tempPath = $csvFile->move($tempDir, 'import.csv')->getPathname();
 
         try {
-            $result = Translate::getInstance()->import->importCsv($tempPath, $category);
+            $result = $this->import->importCsv($tempPath, $category);
         } catch (InvalidArgumentException $e) {
             return $this->asFailure($e->getMessage());
         } finally {
-            FileHelper::unlink($tempPath);
+            @unlink($tempPath);
+            @rmdir($tempDir);
         }
 
-        $notice = Craft::t(
-            'translations-admin',
+        $notice = t(
             '{added, plural, =1{# translation} other{# translations}} added. {updated, plural, =1{# translation} other{# translations}} updated.',
-            ['added' => $result['added'], 'updated' => $result['updated']]
+            ['added' => $result['added'], 'updated' => $result['updated']],
+            'translations-admin'
         );
         if ($result['created'] > 0) {
-            $notice .= ' ' . Craft::t('translations-admin', '{created, plural, =1{# key} other{# keys}} created.', ['created' => $result['created']]);
+            $notice .= ' ' . t('{created, plural, =1{# key} other{# keys}} created.', ['created' => $result['created']], 'translations-admin');
         }
         if (count($result['ignoredColumns']) > 0) {
-            $notice .= ' ' . Craft::t('translations-admin', 'Ignored columns: {columns}.', [
+            $notice .= ' ' . t('Ignored columns: {columns}.', [
                 'columns' => implode(', ', $result['ignoredColumns']),
-            ]);
+            ], 'translations-admin');
         }
-        // The category stays selected, to import other files in it
-        return $this->asSuccess($notice, redirect: UrlHelper::cpUrl('translations-admin/import-messages', ['category' => $category]));
-    }
 
-    /**
-     * Returns the uploaded CSV file (the tests can't upload one: it must come from an HTTP upload).
-     */
-    protected function getUploadedFile(): ?UploadedFile
-    {
-        return UploadedFile::getInstanceByName('file');
+        // The category stays selected, to import other files in it
+        return $this->asSuccess($notice, redirect: Url::cpUrl('translations-admin/import-messages', ['category' => $category]));
     }
 }

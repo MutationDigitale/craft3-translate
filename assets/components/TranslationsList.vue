@@ -1,77 +1,95 @@
 <template>
-  <div class="elements" :class="{'busy': isLoading || isAdding || isDeleting}">
-    <div class="tableview tablepane">
-      <table class="data fullwidth translate-table"
-             ref="translateTable">
+  <div class="translations-list" :class="{'translations-list--busy': isLoading || isAdding || isDeleting}">
+    <div v-if="isLoading && sourceMessages.length === 0" class="translations-list__state">
+      <craft-spinner></craft-spinner>
+    </div>
+    <craft-empty v-else-if="!isLoading && displayedSourceMessages.length === 0"
+                 :label="sourceMessages.length === 0 ? t('No translations yet.') : t('No translations match the search and filters.')"></craft-empty>
+    <div v-else class="translations-list__scroller">
+      <table class="cp-table cp-table--editable translate-table" ref="translateTable">
         <thead>
         <tr>
-          <th class="checkbox-cell selectallcontainer" role="checkbox" tabindex="0"
-              :aria-checked="ariaChecked" :aria-label="t('Select all')" style="width: 4%" @click="toggleCheckedSourceMessages()"
-              @keydown.space.prevent="toggleCheckedSourceMessages()"
-              @keydown.enter.prevent="toggleCheckedSourceMessages()">
-            <div class="checkbox"
-                 :class="{'checked': ariaChecked === 'true', 'indeterminate': ariaChecked === 'mixed'}"></div>
+          <th class="cp-table-cell cp-table-cell--header cp-table-cell--select checkbox-cell thin" scope="col"
+              @click="onCheckboxCellClick">
+            <!-- The state is set on the component, which sets it on its input -->
+            <craft-checkbox ref="selectAllCheckbox" label-sr-only :label="t('Select all')"
+                            :checked.prop="ariaChecked === 'true'"
+                            :indeterminate.prop="ariaChecked === 'mixed'">
+              <input type="checkbox" slot="input" class="form-control select-all-checkbox"
+                     :aria-label="t('Select all')"
+                     :checked="ariaChecked === 'true'"
+                     @change="toggleCheckedSourceMessages()">
+            </craft-checkbox>
           </th>
-          <th class="orderable" :class="[{'ordered': sortProperty === 'message'}, sortDirection]"
-              :aria-sort="ariaSort('message')">
-            <button type="button" @click="changeSort('message')">{{ t('Key') }}</button>
+          <th class="cp-table-cell cp-table-cell--header orderable key-column" :class="{'ordered': sortProperty === 'message'}"
+              scope="col" :aria-sort="ariaSort('message')">
+            <button type="button" class="sort-button" @click="changeSort('message')">
+              {{ t('Key') }}&nbsp;<craft-icon appearance="plain" :name="sortIcon('message')"></craft-icon>
+            </button>
           </th>
-          <th v-for="language in checkedLanguages" v-bind:key="language.id" :id="'language-header-' + language.id">
+          <th v-for="language in checkedLanguages" v-bind:key="language.id" :id="'language-header-' + language.id"
+              class="cp-table-cell cp-table-cell--header language-column" scope="col">
             <span>{{ language.displayName }}</span>
-            <span class="light" v-if="language.nativeName"> – {{ language.nativeName }}</span>
+            <span class="text-quiet" v-if="language.nativeName"> – {{ language.nativeName }}</span>
           </th>
           <th v-if="columns['dateCreated'].checked"
-              class="orderable date-column" :class="[{'ordered': sortProperty === 'dateCreated'}, sortDirection]"
-              :aria-sort="ariaSort('dateCreated')">
-            <button type="button" @click="changeSort('dateCreated')">
-              {{ t('Date Created') }}
+              class="cp-table-cell cp-table-cell--header orderable date-column thin" :class="{'ordered': sortProperty === 'dateCreated'}"
+              scope="col" :aria-sort="ariaSort('dateCreated')">
+            <button type="button" class="sort-button" @click="changeSort('dateCreated')">
+              {{ t('Date Created') }}&nbsp;<craft-icon appearance="plain" :name="sortIcon('dateCreated')"></craft-icon>
             </button>
           </th>
         </tr>
         </thead>
         <tbody>
         <tr v-for="sourceMessage in displayedSourceMessages" v-bind:key="sourceMessage.id"
-            :class="{'sel': checkedSourceMessages.includes(sourceMessage.id)}">
-          <td class="checkbox-cell">
-            <input :id="'source-message-' + sourceMessage.id"
-                   type="checkbox"
-                   class="checkbox source-message-checkbox"
-                   :title="t('Select')"
-                   :value="sourceMessage.id"
-                   :aria-labelledby="'source-message-label-' + sourceMessage.id + ' source-message-key-' + sourceMessage.id"
-                   v-model="checkedSourceMessages">
-            <label :id="'source-message-label-' + sourceMessage.id"
-                   :for="'source-message-' + sourceMessage.id"
-                   @click="onSourceMessageCheckboxClick"><span class="visually-hidden">{{ t('Select') }}</span></label>
+            class="cp-table-row" :class="{'sel': checkedSourceMessages.includes(sourceMessage.id)}">
+          <td class="cp-table-cell cp-table-cell--select checkbox-cell thin" @click="onCheckboxCellClick">
+            <craft-checkbox label-sr-only :label="t('Select')">
+              <input :id="'source-message-' + sourceMessage.id"
+                     type="checkbox"
+                     slot="input"
+                     class="form-control source-message-checkbox"
+                     :value="sourceMessage.id"
+                     :aria-labelledby="'source-message-label-' + sourceMessage.id + ' source-message-key-' + sourceMessage.id"
+                     v-model="checkedSourceMessages"
+                     @click="onSourceMessageCheckboxClick">
+              <span :id="'source-message-label-' + sourceMessage.id" class="sr-only">{{ t('Select') }}</span>
+            </craft-checkbox>
           </td>
 
-          <td>
+          <td class="cp-table-cell key-cell">
             <div class="mobile-only cell-label">{{ t('Key') }}</div>
             <pre :id="'source-message-key-' + sourceMessage.id">{{ sourceMessage.message }}</pre>
           </td>
 
           <td v-for="language in checkedLanguages" v-bind:key="language.id"
+              class="cp-table-cell translation-cell"
               :class="{'modified': sourceMessage.id in (modifiedMessages[language.id] ?? {})}">
             <div class="mobile-only cell-label">
               <span>{{ language.displayName }}</span>
-              <span class="light" v-if="language.nativeName"> – {{ language.nativeName }}</span>
+              <span class="text-quiet" v-if="language.nativeName"> – {{ language.nativeName }}</span>
             </div>
-            <div class="message-text">
+            <craft-textarea label-sr-only :label="language.displayName" :readonly="!savePermission || null"
+                            :rows="getNumberOfLines(sourceMessage.languages[language.id])">
               <!-- Not keyup: the translations can be changed without the keyboard (e.g. pasted with the mouse or corrected by the spell checker) -->
-              <!-- Named by the language and the key: the language badge is only visual -->
-              <textarea class="text nicetext fullwidth"
+              <!-- Named by the language and the key -->
+              <textarea slot="input"
+                        class="form-control"
                         :aria-labelledby="'language-header-' + language.id + ' source-message-key-' + sourceMessage.id"
                         v-model="sourceMessage.languages[language.id]"
                         @input="change(sourceMessage, language)"
                         :readonly="!savePermission"
                         :rows="getNumberOfLines(sourceMessage.languages[language.id])"
                         autocomplete="off"></textarea>
-              <div class="language-label">{{ language.id }}</div>
-            </div>
+            </craft-textarea>
+            <!-- Only visual: the field is named by its column -->
+            <span class="language-label" aria-hidden="true">{{ language.id }}</span>
           </td>
 
-          <td v-if="columns['dateCreated'].checked">
-            <span class="mobile-only-inline">{{ t('Date Created') }}: </span>{{ sourceMessage.dateCreated }}
+          <td v-if="columns['dateCreated'].checked" class="cp-table-cell date-column thin">
+            <span class="mobile-only-inline">{{ t('Date Created') }}: </span>
+            <time :datetime="sourceMessage.dateCreated" :title="formatDbDate(sourceMessage.dateCreated, true)">{{ formatDbDate(sourceMessage.dateCreated) }}</time>
           </td>
         </tr>
         </tbody>
@@ -81,9 +99,10 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useStore } from 'vuex';
-import { readLocalStorage, searchable, useCraft } from '../helpers';
+import { showError } from '@craftcms/cp';
+import { formatDbDate, getAction, readLocalStorage, searchable, useCraft } from '../helpers';
 
 const props = defineProps({
   currentCategory: String,
@@ -91,9 +110,10 @@ const props = defineProps({
 });
 
 const store = useStore();
-const { craft, emitter, t } = useCraft();
+const { emitter, t } = useCraft();
 
 const translateTable = ref(null);
+const selectAllCheckbox = ref(null);
 let lastCheckbox = null;
 // Identifies the last load, the responses of the previous ones are ignored (e.g. after changing category)
 let loadRequest = 0;
@@ -145,7 +165,7 @@ function loadSourceMessages () {
   const request = ++loadRequest;
   store.commit('setIsLoading', true);
 
-  craft.sendActionRequest('GET', 'translations-admin/messages/get-translations', { params: { category: category.value } })
+  getAction('translations-admin/messages/get-translations', { category: category.value })
     .then((response) => {
       if (request !== loadRequest) {
         return;
@@ -161,7 +181,7 @@ function loadSourceMessages () {
     })
     .catch(() => {
       if (request === loadRequest) {
-        craft.cp.displayError(t('Translations could not be loaded'));
+        showError(t('Translations could not be loaded'));
       }
     })
     .finally(() => {
@@ -250,6 +270,43 @@ function changeSort (property) {
 function toggleCheckedSourceMessages () {
   const checked = checkedSourceMessages.value.length === 0 ? displayedSourceMessages.value.map(sourceMessage => sourceMessage.id) : [];
   store.commit('setCheckedSourceMessages', checked);
+  // The click already toggled the input: when the state doesn't change (e.g. from some messages to none, still unchecked),
+  // Vue doesn't update it, so it's set again
+  nextTick(syncSelectAllCheckbox);
+}
+
+// The whole cell of a checkbox can be clicked (the checkbox is small): the click is passed to the checkbox, with Shift to
+// select a range
+function onCheckboxCellClick (event) {
+  const input = event.currentTarget.querySelector('input[type=checkbox]');
+  if (!input || event.target === input || event.target.closest('label')) {
+    return;
+  }
+  input.dispatchEvent(new MouseEvent('click', {
+    bubbles: true,
+    cancelable: true,
+    shiftKey: event.shiftKey,
+    ctrlKey: event.ctrlKey,
+    metaKey: event.metaKey,
+    altKey: event.altKey,
+  }));
+}
+
+// Sets the state of the select all checkbox from the selection
+function syncSelectAllCheckbox () {
+  const component = selectAllCheckbox.value;
+  if (!component) {
+    return;
+  }
+  const checked = ariaChecked.value === 'true';
+  const indeterminate = ariaChecked.value === 'mixed';
+  component.checked = checked;
+  component.indeterminate = indeterminate;
+  const input = component.querySelector('input');
+  if (input) {
+    input.checked = checked;
+    input.indeterminate = indeterminate;
+  }
 }
 
 function getNumberOfLines (str) {
@@ -259,31 +316,43 @@ function getNumberOfLines (str) {
 // Selects the messages between the last checked one and this one with Shift
 function onSourceMessageCheckboxClick (event) {
   const checkboxes = Array.from(translateTable.value.querySelectorAll('.source-message-checkbox'));
-  const checkedCheckboxes = checkboxes.filter(c => c.checked);
-  const checkbox = event.target.closest('label').previousElementSibling;
+  const checkbox = event.target;
+  // The click already changed the checkbox: the other checked ones are the ones checked before
+  const checkedCheckboxes = checkboxes.filter(c => c.checked && c !== checkbox);
   const checkboxIndex = checkboxes.indexOf(checkbox);
   const firstCheckbox = checkedCheckboxes[0];
   let rangeStart = null;
   if (lastCheckbox !== null && lastCheckbox !== checkbox && checkedCheckboxes.includes(lastCheckbox)) {
     rangeStart = lastCheckbox;
-  } else if (firstCheckbox !== undefined && firstCheckbox !== checkbox) {
+  } else if (firstCheckbox !== undefined) {
     rangeStart = firstCheckbox;
   }
-  const rangeStartIndex = checkboxes.indexOf(rangeStart);
-  const min = Math.min(checkboxIndex, rangeStartIndex);
-  const max = Math.max(checkboxIndex, rangeStartIndex);
 
   if (event.shiftKey && rangeStart !== null) {
+    const rangeStartIndex = checkboxes.indexOf(rangeStart);
+    const min = Math.min(checkboxIndex, rangeStartIndex);
+    const max = Math.max(checkboxIndex, rangeStartIndex);
     const checked = [];
     for (let i = min; i <= max; i++) {
       checked.push(displayedSourceMessages.value[i].id);
     }
-    checkedSourceMessages.value = checked;
+    // After v-model, which handles the same click
+    setTimeout(() => {
+      checkedSourceMessages.value = checked;
+    });
   }
 
   if (!event.shiftKey) {
-    lastCheckbox = !checkbox.checked ? checkbox : null;
+    lastCheckbox = checkbox.checked ? checkbox : null;
   }
+}
+
+// The icon of a sortable column: the direction when it's sorted by it
+function sortIcon (property) {
+  if (sortProperty.value !== property) {
+    return 'arrow-up-arrow-down';
+  }
+  return sortDirection.value === 'asc' ? 'arrow-up' : 'arrow-down';
 }
 
 // Keeps the search and filters when messages are loaded, added or deleted
@@ -302,10 +371,11 @@ watch(displayedSourceMessages, (displayed) => {
     store.commit('setCheckedSourceMessages', checked);
   }
 });
+watch(ariaChecked, () => nextTick(syncSelectAllCheckbox));
 watch(category, changeCategory);
+// Back to the top of the list, like the pagination of the element indexes
 watch(page, () => {
-  document.documentElement.scrollTop = document.querySelector('#main').getBoundingClientRect().top +
-    document.documentElement.scrollTop;
+  translateTable.value?.closest('.translations-list')?.scrollIntoView?.({ block: 'start' });
 });
 
 // The saved translations and the number of loads when they were sent
@@ -330,82 +400,183 @@ function onTranslationsSaved ({ messages: savedMessages, loadCount }) {
 }
 
 emitter.on('translations-saved', onTranslationsSaved);
-onBeforeUnmount(() => emitter.off('translations-saved', onTranslationsSaved));
+onBeforeUnmount(() => {
+  emitter.off('translations-saved', onTranslationsSaved);
+  // A load still running is ignored: the store is the next page's (e.g. after Back, the page is created again)
+  loadRequest++;
+});
 
 // After the watchers: the change of category loads the messages
 store.commit('setCategory', props.currentCategory);
 </script>
 
-<style lang="scss" scoped>
-@use "craftcms-sass/mixins" as *;
+<style scoped>
+.translations-list--busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.translations-list__state {
+  display: flex;
+  justify-content: center;
+  padding: var(--c-spacing-xl);
+}
+
+.translations-list__scroller {
+  overflow-x: auto;
+}
 
 .translate-table {
+  width: 100%;
+  /* The languages share the width equally */
   table-layout: fixed;
 }
 
-.translate-table th button {
+.translate-table th.cp-table-cell--select {
+  width: 3rem;
+}
+
+.translate-table th.key-column {
+  width: 24%;
+}
+
+.translate-table th.language-column {
+  width: auto;
+}
+
+.translate-table th.date-column {
+  width: 8.5rem;
+}
+
+.translate-table .cp-table-cell--select {
+  cursor: pointer;
+}
+
+.translate-table .cp-table-cell--select craft-checkbox {
+  min-width: 1rem;
+}
+
+.translate-table thead th {
+  vertical-align: middle;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.translate-table tr:nth-child(2n) td {
-  background-color: #f8f9fa;
+.translate-table tbody td {
+  vertical-align: top;
 }
 
-table.data.translate-table tr td.modified {
-  background-color: $yellow050;
+/* On the first line of the fields' text (Craft pads the `pre` of the key like the fields) */
+.translate-table tbody td.cp-table-cell--select,
+.translate-table tbody td.date-column {
+  padding-block: var(--_input-padding-block);
 }
 
-.translate-table pre {
+.translate-table tbody td.key-cell {
+  padding: 0 !important;
+}
+
+.translate-table tbody tr:hover td {
+  background-color: var(--c-color-fill-quiet);
+}
+
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.orderable:not(.ordered) .sort-button craft-icon {
+  opacity: 0.4;
+}
+
+.sort-button:hover craft-icon {
+  opacity: 1;
+}
+
+.key-cell {
+  white-space: normal;
+}
+
+.key-cell pre {
+  margin: 0;
+  background: none;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: 1.5;
   white-space: pre-wrap;
-  word-wrap: break-word;
-  @include sans-serif-font();
+  word-break: break-word;
+  user-select: text;
 }
 
-.translate-table .date-column {
-  width: 190px;
-}
-
-table.data.translate-table td.checkbox-cell input.checkbox,
-table.data.translate-table td.checkbox-cell input.checkbox + label,
-table.data.translate-table th.checkbox-cell input.checkbox,
-table.data.translate-table th.checkbox-cell input.checkbox + label {
-  position: absolute;
-  top: calc(50% - 8px);
-}
-
-.message-text {
+.translation-cell {
   position: relative;
+  padding: 0 !important;
+  white-space: normal;
 }
 
-.message-text textarea {
-  overflow-x: hidden;
-  min-height: 34px;
-  padding-right: 40px;
-  color: var(--gray-700);
+.translation-cell,
+.translate-table thead th.language-column,
+.translate-table thead th.date-column {
+  border-inline-start: 1px solid var(--c-color-border-quiet);
 }
 
+.translation-cell craft-textarea {
+  display: block;
+  width: 100%;
+}
+
+.translation-cell textarea {
+  resize: none;
+  min-height: 0;
+  line-height: 1.5;
+  /* The room of the language label */
+  padding-inline-end: 2.5rem;
+}
+
+/* The language of the field, in its top right corner (like the previous versions) */
 .language-label {
-  text-transform: lowercase;
-  font-size: 11px;
-  line-height: 11px;
-  display: inline-block;
   position: absolute;
-  top: 1px;
-  right: 1px;
-  background: $grey050;
-  color: $grey800;
-  border-radius: 2px;
-  padding: 2px 5px 3px;
+  inset-block-start: 6px;
+  inset-inline-end: 8px;
+  padding: 0 5px;
+  border-radius: var(--c-radius-sm);
+  background-color: var(--c-color-fill-quiet);
+  color: var(--c-text-quiet);
+  font-size: 11px;
+  line-height: 16px;
   pointer-events: none;
 }
 
-.cell-label {
-  margin-bottom: 4px;
-  font-weight: bold;
-  color: rgba(0, 0, 0, 0.5);
+.translation-cell.modified {
+  box-shadow: inset 3px 0 0 var(--c-color-accent-border-normal);
 }
 
+.translation-cell.modified .language-label {
+  background-color: var(--c-color-accent-fill-quiet);
+  color: var(--c-color-accent-on-quiet);
+}
+
+.date-column {
+  white-space: nowrap;
+  line-height: 1.5;
+}
+
+tr.sel td,
+tr.sel:hover td {
+  background-color: var(--c-color-accent-fill-quiet);
+}
+
+.cell-label,
 .mobile-only {
   display: none;
 }
@@ -415,22 +586,6 @@ table.data.translate-table th.checkbox-cell input.checkbox + label {
 }
 
 @media (max-width: 767px) {
-  .mobile-only {
-    display: block;
-  }
-
-  .mobile-only-inline {
-    display: inline;
-  }
-
-  .language-label {
-    display: none;
-  }
-
-  .message-text textarea {
-    padding-right: 7px;
-  }
-
   .translate-table thead {
     display: none;
   }
@@ -440,39 +595,53 @@ table.data.translate-table th.checkbox-cell input.checkbox + label {
   .translate-table tr,
   .translate-table td {
     display: block;
-  }
-
-  .translate-table tbody,
-  .translate-table tr,
-  .translate-table td {
     width: 100%;
-    border: 0;
-  }
-
-  // Craft limits the width and height of the table cells, the content of a row would overlap the next one
-  .tableview table.data.translate-table td {
     max-width: none;
     height: auto;
+    overflow: visible;
+    white-space: normal;
   }
 
-  table.data.translate-table td.checkbox-cell {
-    width: 100% !important;
-    box-sizing: border-box;
-    padding: 18px 12px;
+  .translate-table .translation-cell {
+    padding-inline: var(--c-spacing-md) !important;
+    padding-block: var(--c-spacing-xs) !important;
+    border-inline-start: 0;
   }
 
-  body.ltr .tablepane table.data.translate-table td:first-child,
-  body.ltr .tablepane table.data.translate-table th:first-child {
-    padding-left: 12px;
+  .key-cell .cell-label {
+    padding-inline: var(--_input-padding-inline);
+    padding-block-start: var(--c-spacing-sm);
   }
 
-  body.ltr .tablepane table.data.translate-table td:last-child,
-  body.ltr .tablepane table.data.translate-table th:last-child {
-    padding-right: 12px;
+  .language-label {
+    inset-block-start: calc(var(--c-spacing-xs) + 6px);
+    inset-inline-end: calc(var(--c-spacing-md) + 8px);
   }
 
-  .translate-table .date-column {
-    width: auto;
+  .translation-cell .cell-label + craft-textarea ~ .language-label {
+    display: none;
+  }
+
+  .translation-cell craft-textarea {
+    border: 1px solid var(--c-color-border-quiet);
+    border-radius: var(--c-radius-sm);
+  }
+
+  .translate-table tr {
+    padding-block: var(--c-spacing-sm);
+  }
+
+  .mobile-only {
+    display: block;
+  }
+
+  .mobile-only-inline {
+    display: inline;
+  }
+
+  .cell-label {
+    font-weight: 600;
+    margin-block-end: 4px;
   }
 }
 </style>

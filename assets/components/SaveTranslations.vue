@@ -1,22 +1,26 @@
 <template>
-  <div>
-    <button type="button" class="btn submit" @click="save()"
-            :disabled="!isModified || isSaving">
-      <span v-if="isSaving">{{ t('Saving') }}...</span>
-      <span v-else>{{ t('Save') }}</span>
-    </button>
-  </div>
+  <craft-button type="button" variant="primary" class="save-button"
+                :disabled="!isModified || isSaving || null" :loading="isSaving || null" @click="isModified && !isSaving && save()">
+    {{ isSaving ? t('Saving') + '…' : t('Save') }}
+  </craft-button>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { useStore } from 'vuex';
+import { commandShortcut, showError, showSuccess, useShortcut } from '@craftcms/cp';
 import { clone, postAction, useCraft } from '../helpers';
 
 const store = useStore();
-const { craft, garnish, emitter, t } = useCraft();
+const { emitter, t } = useCraft();
 
 const isSaving = ref(false);
+// Whether the page is still displayed: a save completing after the page was left (e.g. with Back) mustn't change the next
+// page's state
+let isMounted = true;
+onBeforeUnmount(() => {
+  isMounted = false;
+});
 const isModified = computed(() => store.getters.isModified);
 
 function save () {
@@ -28,56 +32,34 @@ function save () {
   // Not lost by leaving the page during the request
   store.commit('setSavingMessages', savedMessages);
 
-  postAction(craft, 'translations-admin/messages/save', { translations: savedMessages })
+  postAction('translations-admin/messages/save', { translations: savedMessages })
     .then((response) => {
       if (response.data.success) {
-        craft.cp.displaySuccess(t('Translations saved'));
-        emitter.emit('translations-saved', { messages: savedMessages, loadCount });
+        showSuccess(t('Translations saved'));
+        if (isMounted) {
+          emitter.emit('translations-saved', { messages: savedMessages, loadCount });
+        }
       } else {
-        craft.cp.displayError(t('Translations not saved'));
+        showError(response.data.error || t('Translations not saved'));
       }
     })
     .catch(() => {
-      craft.cp.displayError(t('Translations not saved'));
+      showError(t('Translations not saved'));
     })
     .finally(() => {
       isSaving.value = false;
-      store.commit('setSavingMessages', {});
+      if (isMounted) {
+        store.commit('setSavingMessages', {});
+      }
     });
 }
 
-// Ctrl+S (Cmd+S on a Mac), like the save shortcut of the other control panel pages: the shortcuts of Craft only work on the
-// top layer (e.g. not while a modal is open), and the browser doesn't open its "Save page as" dialog
-const saveShortcut = { keyCode: garnish.S_KEY, ctrl: true };
-let shortcutLayer = null;
-
-function onSaveShortcut () {
-  if (isModified.value && !isSaving.value) {
-    save();
-  }
-}
-
-// Also while the Filter or Columns menu is open: it's a layer of its own (removed with its shortcuts when it closes)
-function onAddLayer (event) {
-  if (event.$container?.hasClass?.('translations-menu')) {
-    garnish.uiLayerManager.registerShortcut(saveShortcut, onSaveShortcut, event.layer);
-  }
-}
-
-onMounted(() => {
-  shortcutLayer = garnish.uiLayerManager.layer;
-  garnish.uiLayerManager.registerShortcut(saveShortcut, onSaveShortcut, shortcutLayer);
-  garnish.uiLayerManager.on('addLayer', onAddLayer);
-});
-onBeforeUnmount(() => {
-  garnish.uiLayerManager.unregisterShortcut(saveShortcut, shortcutLayer);
-  garnish.uiLayerManager.off('addLayer', onAddLayer);
+// Ctrl+S (Cmd+S on a Mac), registered with the shortcuts of the control panel (listed in its shortcuts help, and not run
+// under a modal). Also in the fields, and without the browser's "Save page as" dialog when there's nothing to save.
+useShortcut(commandShortcut('S'), save, {
+  description: t('Save'),
+  ignoreInputs: false,
+  isAvailable: () => isModified.value && !isSaving.value,
+  preventDefault: 'always',
 });
 </script>
-
-<style lang="scss" scoped>
-.btn:disabled {
-  opacity: 0.5;
-  pointer-events: none;
-}
-</style>

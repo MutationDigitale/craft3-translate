@@ -4,6 +4,10 @@ import { resetStore } from './helpers';
 
 enableAutoUnmount(afterEach);
 
+// The downloaded files (not in jsdom)
+URL.createObjectURL = vi.fn(() => 'blob:translations');
+URL.revokeObjectURL = vi.fn();
+
 beforeEach(() => {
   resetStore();
   localStorage.clear();

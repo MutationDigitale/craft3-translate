@@ -2,8 +2,8 @@
 
 namespace mutation\translate\helpers;
 
-use Craft;
-use craft\helpers\FileHelper;
+use CraftCms\Cms\Support\Facades\Path;
+use CraftCms\Cms\Support\File;
 
 /**
  * The PHP translation files of the "Import PHP translations to DB" and "Export DB translations to PHP" utilities.
@@ -23,11 +23,16 @@ class TranslationFileHelper
             return null;
         }
 
-        $translationsPath = FileHelper::normalizePath(Craft::$app->getPath()->getSiteTranslationsPath());
-        $folder = FileHelper::normalizePath($translationsPath . DIRECTORY_SEPARATOR . $language);
-        $file = FileHelper::normalizePath($folder . DIRECTORY_SEPARATOR . $category . '.php');
+        $translationsPath = File::normalizePath(Path::siteTranslations());
+        $folder = File::normalizePath($translationsPath . DIRECTORY_SEPARATOR . $language);
+        $file = File::normalizePath($folder . DIRECTORY_SEPARATOR . $category . '.php');
 
         // The language folder in the translations folder, and the file in the language folder
-        return FileHelper::isWithin($folder, $translationsPath) && FileHelper::isWithin($file, $folder) ? $file : null;
+        return self::isWithin($folder, $translationsPath) && self::isWithin($file, $folder) ? $file : null;
+    }
+
+    private static function isWithin(string $path, string $parent): bool
+    {
+        return str_starts_with($path, rtrim($parent, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR);
     }
 }

@@ -1,84 +1,75 @@
 <template>
-  <div id="count-container" class="light">
-    <div class="flex pagination">
-      <button type="button" class="page-link page-first" :title="t('First Page')" :aria-label="t('First Page')"
-              :class="{'disabled': page === 1}" :disabled="page === 1" @click="setPage(1)">
-        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
-          <path fill-rule="evenodd" d="M8.354 1.646a.5.5 0 0 1 0 .708L2.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z"/>
-          <path fill-rule="evenodd" d="M12.354 1.646a.5.5 0 0 1 0 .708L6.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z"/>
-        </svg>
-      </button>
+  <div class="translations-footer">
+    <div id="count-container" class="translations-footer__count page-info">{{ pageInfo }}</div>
 
-      <button type="button" class="page-link prev-page" :title="t('Previous Page')" :aria-label="t('Previous Page')"
-              :class="{'disabled': page === 1}" :disabled="page === 1" @click="setPage(page - 1)"></button>
+    <nav class="translations-footer__pagination" :aria-label="t('Pagination')">
+      <template v-if="lastPage > 1">
+        <craft-button type="button" variant="plain" size="small" icon="angles-left" class="page-first"
+                      :aria-label="t('First Page')" :title="t('First Page')"
+                      :disabled="page === 1 || null" @click="page !== 1 && setPage(1)"></craft-button>
+        <craft-button type="button" variant="plain" size="small" icon="chevron-left" class="prev-page"
+                      :aria-label="t('Previous Page')" :title="t('Previous Page')"
+                      :disabled="page === 1 || null" @click="page !== 1 && setPage(page - 1)"></craft-button>
+        <craft-button v-for="pageNumber in visiblePages"
+                      v-bind:key="pageNumber"
+                      type="button"
+                      size="small"
+                      class="page-number"
+                      :variant="pageNumber === page ? 'fill' : 'plain'"
+                      :class="{'active': pageNumber === page}"
+                      :aria-current="pageNumber === page ? 'page' : null"
+                      @click="setPage(pageNumber)">{{ pageNumber }}</craft-button>
+        <craft-button type="button" variant="plain" size="small" icon="chevron-right" class="next-page"
+                      :aria-label="t('Next Page')" :title="t('Next Page')"
+                      :disabled="page >= lastPage || null" @click="page < lastPage && setPage(page + 1)"></craft-button>
+        <craft-button type="button" variant="plain" size="small" icon="angles-right" class="page-last"
+                      :aria-label="t('Last Page')" :title="t('Last Page')"
+                      :disabled="page >= lastPage || null" @click="page < lastPage && setPage(lastPage)"></craft-button>
+      </template>
+    </nav>
 
-      <button type="button" class="page-link page-number"
-              :class="{'active': pageNumber === page}"
-              :aria-current="pageNumber === page ? 'page' : null"
-              v-for="pageNumber in visiblePages"
-              v-bind:key="pageNumber"
-              @click="setPage(pageNumber)">
-        {{ pageNumber }}
-      </button>
-
-      <button type="button" class="page-link next-page" :title="t('Next Page')" :aria-label="t('Next Page')"
-              :class="{'disabled': page >= lastPage}" :disabled="page >= lastPage" @click="setPage(page + 1)"></button>
-
-      <button type="button" class="page-link page-last" :title="t('Last Page')" :aria-label="t('Last Page')"
-              :class="{'disabled': page >= lastPage}" :disabled="page >= lastPage" @click="setPage(lastPage)">
-        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
-          <path fill-rule="evenodd" d="M3.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L9.293 8 3.646 2.354a.5.5 0 0 1 0-.708z"/>
-          <path fill-rule="evenodd" d="M7.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L13.293 8 7.646 2.354a.5.5 0 0 1 0-.708z"/>
-        </svg>
-      </button>
-
-      <div class="page-info">
-        {{ pageInfo }}
-      </div>
+    <div class="translations-footer__actions">
+      <craft-button v-show="checkedSourceMessages.length === 0 && copiedMessages.length > 0 && copiedMessagesCategory !== category"
+                    v-if="addPermission"
+                    type="button"
+                    icon="paste"
+                    class="paste-btn"
+                    :disabled="isAdding || null"
+                    @click="!isAdding && pasteMessages()">
+        {{ t('Paste translations') }}
+      </craft-button>
+      <craft-button v-show="checkedSourceMessages.length > 0"
+                    v-if="addPermission"
+                    type="button"
+                    icon="copy"
+                    class="copy-btn"
+                    @click="copyMessages()">
+        {{ t('Copy translations') }}
+      </craft-button>
+      <craft-button v-show="checkedSourceMessages.length > 0"
+                    v-if="deletePermission"
+                    type="button"
+                    variant="danger"
+                    icon="trash"
+                    class="delete-btn"
+                    :disabled="isDeleting || null"
+                    @click="!isDeleting && deleteMessages()">
+        {{ t('Delete') }}
+      </craft-button>
+      <craft-button v-if="exportPermission" type="button" icon="download" class="export-btn"
+                    :disabled="isExporting || null" :loading="isExporting || null" @click="!isExporting && exportMessages()">
+        {{ t('Export') }}
+      </craft-button>
     </div>
-  </div>
-  <div class="flex">
-    <button v-show="checkedSourceMessages.length === 0 && copiedMessages.length > 0 && copiedMessagesCategory !== category"
-            v-if="addPermission"
-            type="button"
-            class="btn paste-btn"
-            :disabled="isAdding"
-            @click="pasteMessages()">
-      <span class="inline-flex gap-xs">
-        <span class="cp-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" focusable="false" aria-hidden="true"><path d="M0 130h64v92H0v-92zM130 64V0h92v64h-92zM64 98V64h34V0H64C28.7 0 0 28.7 0 64v34M254 64h34v64h64V64c0-35.3-28.7-64-64-64h-34M128 288H64v-34H0v34c0 35.3 28.7 64 64 64h64M448 160H224c-35.3 0-64 28.7-64 64v224c0 35.3 28.7 64 64 64h224c35.3 0 64-28.7 64-64V224c0-35.3-28.7-64-64-64zm0 259v29H224V224h224v195z"></path></svg></span>
-        <span class="label">{{ t('Paste translations') }}</span>
-      </span>
-    </button>
-    <button v-show="checkedSourceMessages.length > 0"
-            v-if="deletePermission"
-            class="btn secondary"
-            data-icon="trash"
-            :disabled="isDeleting"
-            @click="deleteMessages()">
-      {{ t('Delete') }}
-    </button>
-    <button v-show="checkedSourceMessages.length > 0"
-            v-if="addPermission"
-            type="button"
-            class="btn secondary"
-            @click="copyMessages()">
-      <span class="inline-flex gap-xs">
-        <span class="cp-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" focusable="false" aria-hidden="true"><path d="M0 130h64v92H0v-92zM130 64V0h92v64h-92zM64 98V64h34V0H64C28.7 0 0 28.7 0 64v34M254 64h34v64h64V64c0-35.3-28.7-64-64-64h-34M128 288H64v-34H0v34c0 35.3 28.7 64 64 64h64M448 160H224c-35.3 0-64 28.7-64 64v224c0 35.3 28.7 64 64 64h224c35.3 0 64-28.7 64-64V224c0-35.3-28.7-64-64-64zm0 259v29H224V224h224v195z"></path></svg></span>
-        <span class="label">{{ t('Copy translations') }}</span>
-      </span>
-    </button>
-  </div>
-  <div>
-    <button v-if="exportPermission" class="btn" type="button" @click="exportMessages()" :disabled="isExporting">
-      {{ t('Export') }}
-    </button>
+
   </div>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { useStore } from 'vuex';
-import { clone, postAction, useCraft } from '../helpers';
+import { showError, showNotice, showSuccess } from '@craftcms/cp';
+import { clone, downloadFile, postAction, useCraft } from '../helpers';
 
 defineProps({
   addPermission: Boolean,
@@ -87,7 +78,7 @@ defineProps({
 });
 
 const store = useStore();
-const { craft, t } = useCraft();
+const { t } = useCraft();
 
 const copiedMessages = ref([]);
 const copiedMessagesCategory = ref('');
@@ -106,7 +97,7 @@ const displayedSourceMessages = computed(() => store.getters.displayedSourceMess
 const firstDisplayed = computed(() => displayedSourceMessages.value.length > 0 ? (page.value - 1) * perPage.value + 1 : 0);
 const lastDisplayed = computed(() => (page.value - 1) * perPage.value + displayedSourceMessages.value.length);
 // One text, so translators can change the word order (e.g. "41-80 of 100 translations")
-const pageInfo = computed(() => t('{first}-{last} of {total, plural, =1{# translation} other{# translations}}', {
+const pageInfo = computed(() => t('{first} – {last} of {total, plural, =1{# translation} other{# translations}}', {
   first: firstDisplayed.value,
   last: lastDisplayed.value,
   total: filteredSourceMessages.value.length,
@@ -145,10 +136,10 @@ function deleteMessages () {
   store.commit('setIsDeleting', true);
   const deleteCategory = category.value;
 
-  postAction(craft, 'translations-admin/messages/delete', { sourceMessageId: sourceMessageIds })
+  postAction('translations-admin/messages/delete', { sourceMessageId: sourceMessageIds })
     .then((response) => {
       if (response.data.success) {
-        craft.cp.displaySuccess(t('{count, plural, =1{Translation deleted} other{# translations deleted}}', { count: sourceMessageIds.length }));
+        showSuccess(t('{count, plural, =1{Translation deleted} other{# translations deleted}}', { count: sourceMessageIds.length }));
         // Not the list and selection of another category, if it was changed during the request
         if (deleteCategory === category.value) {
           store.dispatch('removeSourceMessages', sourceMessageIds);
@@ -157,11 +148,11 @@ function deleteMessages () {
           store.commit('setCheckedSourceMessages', []);
         }
       } else {
-        craft.cp.displayError(t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
+        showError(t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
       }
     })
     .catch(() => {
-      craft.cp.displayError(t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
+      showError(t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
     })
     .finally(() => {
       store.commit('setIsDeleting', false);
@@ -173,7 +164,7 @@ function copyMessages () {
   const checkedIds = new Set(checkedSourceMessages.value);
   copiedMessages.value = clone(store.state.originalSourceMessages.filter(s => checkedIds.has(s.id)));
   copiedMessagesCategory.value = category.value;
-  craft.cp.displayNotice(t('Translations copied'));
+  showNotice(t('Translations copied'));
 }
 
 function pasteMessages () {
@@ -186,12 +177,12 @@ function pasteMessages () {
   const pasteCategory = category.value;
   const sourceMessages = copiedMessages.value.map(s => ({ message: s.message, languages: s.languages }));
 
-  postAction(craft, 'translations-admin/messages/add-multiple', { category: pasteCategory, sourceMessages })
+  postAction('translations-admin/messages/add-multiple', { category: pasteCategory, sourceMessages })
     .then((response) => {
       if (response.data.success) {
         // The messages already in the category are skipped
         const skipped = sourceMessages.length - response.data.sourceMessages.length;
-        craft.cp.displaySuccess(skipped > 0
+        showSuccess(skipped > 0
           ? t('Translations pasted, except {count, plural, =1{one message} other{# messages}} already in the category.', { count: skipped })
           : t('Translations pasted'));
         // Not in the list of another category, if it was changed during the request
@@ -199,7 +190,7 @@ function pasteMessages () {
           store.dispatch('addSourceMessages', response.data.sourceMessages);
         }
       } else {
-        craft.cp.displayError(t('Translations not pasted, the messages are already in the category.'));
+        showError(response.data.error || t('Translations not pasted, the messages are already in the category.'));
       }
       // Pasting them again would give the same result (e.g. when they're all in the category already)
       copiedMessages.value = [];
@@ -207,7 +198,7 @@ function pasteMessages () {
     })
     .catch(() => {
       // The copied messages are kept, to try again
-      craft.cp.displayError(t('Translations not pasted'));
+      showError(t('Translations not pasted'));
     })
     .finally(() => {
       store.commit('setIsAdding', false);
@@ -217,23 +208,18 @@ function pasteMessages () {
 function exportMessages () {
   isExporting.value = true;
 
-  const formData = {
-    [craft.csrfTokenName]: craft.csrfTokenValue,
+  const data = {
     category: category.value,
   };
 
   // The selected messages, or the whole category
   if (checkedSourceMessages.value.length > 0) {
-    formData.sourceMessageId = [...checkedSourceMessages.value];
+    data.sourceMessageId = [...checkedSourceMessages.value];
   }
 
-  craft.downloadFromUrl(
-    'POST',
-    craft.getActionUrl('translations-admin/export/export'),
-    formData
-  )
+  downloadFile('translations-admin/export/export', data)
     .catch(() => {
-      craft.cp.displayError(t('Translations could not be exported'));
+      showError(t('Translations could not be exported'));
     })
     .finally(() => {
       isExporting.value = false;
@@ -241,11 +227,66 @@ function exportMessages () {
 }
 </script>
 
-<style lang="scss" scoped>
-@use "craftcms-sass/mixins" as *;
+<style scoped>
+.translations-footer {
+  /* Like the footer of Craft's indexes: the count, the pagination in the middle, and the actions */
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  align-items: center;
+  gap: var(--c-spacing-md) var(--c-spacing-lg);
+  width: 100%;
+  min-height: var(--c-size-control-md);
+}
 
-.page-number.active {
-  pointer-events: none;
-  background: $grey200;
+.translations-footer__count {
+  justify-self: start;
+  font-variant-numeric: tabular-nums;
+}
+
+.translations-footer__pagination {
+  display: flex;
+  margin: 0;
+  align-items: center;
+  justify-self: center;
+  gap: var(--c-spacing-xs);
+}
+
+.translations-footer__pagination craft-button {
+  min-width: var(--c-size-control-sm);
+}
+
+.translations-footer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  justify-self: end;
+  gap: var(--c-spacing-md);
+}
+
+@media (max-width: 767px) {
+  .translations-footer {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .translations-footer__count,
+  .translations-footer__actions {
+    justify-self: center;
+  }
+}
+</style>
+
+<style>
+/* The footer of the page, pinned at the bottom like the footer of the element indexes */
+#footer:has(.translations-footer) {
+  display: block;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-block-start: var(--c-spacing-lg);
+  padding-block: var(--c-spacing-md);
+  background-color: var(--c-surface-default);
+  border-top: 1px solid var(--c-color-border-quiet);
 }
 </style>

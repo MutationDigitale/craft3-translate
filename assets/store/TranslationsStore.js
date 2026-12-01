@@ -179,3 +179,10 @@ export const store = createStore({
     },
   },
 });
+
+// The state when the messages page is opened: the store is kept by the control panel between its pages
+const initialState = clone(store.state);
+
+export function resetStore () {
+  store.replaceState(clone(initialState));
+}

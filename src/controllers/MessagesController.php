@@ -2,163 +2,204 @@
 
 namespace mutation\translate\controllers;
 
-use Craft;
-use mutation\translate\base\Controller;
-use mutation\translate\bundles\TranslateBundle;
+use CraftCms\Cms\Http\Responses\CpScreenResponse;
+use CraftCms\Cms\Support\Facades\I18N;
+use CraftCms\Cms\Support\Url;
+use CraftCms\Cms\Translation\Locale;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use mutation\translate\helpers\HtmlHelper;
 use mutation\translate\helpers\LocaleHelper;
+use mutation\translate\helpers\MessageFormatHelper;
+use mutation\translate\models\Settings;
 use mutation\translate\models\SourceMessage;
+use mutation\translate\services\MessagesService;
+use mutation\translate\services\SourceMessageService;
 use mutation\translate\Translate;
-use yii\web\BadRequestHttpException;
-use yii\web\NotFoundHttpException;
+
+use function CraftCms\Cms\currentUser;
+use function CraftCms\Cms\t;
 
 class MessagesController extends Controller
 {
-    public function actionIndex($category = null)
+    public function __construct(
+        Settings $settings,
+        private readonly SourceMessageService $sourceMessages,
+        private readonly MessagesService $messages,
+    ) {
+        parent::__construct($settings);
+    }
+
+    public function index(?string $category = null): CpScreenResponse
     {
-        $categories = Translate::getInstance()->settings->getCategories();
-        if ($category !== null && !in_array($category, $categories, true)) {
-            throw new NotFoundHttpException(Craft::t('translations-admin', 'Invalid category.'));
-        }
+        $categories = $this->settings->getCategories();
 
-        $this->view->registerAssetBundle(TranslateBundle::class);
+        abort_if($category !== null && ! in_array($category, $categories, true), 404, t('Invalid category.', category: 'translations-admin'));
 
-        $pluginName = Translate::getInstance()->settings->pluginName;
-        $templateTitle = Craft::t('translations-admin', 'Messages');
+        $user = currentUser();
 
-        return $this->renderTemplate('translations-admin/index', [
-            'title' => $templateTitle,
-            'docTitle' => "{$pluginName} - {$templateTitle}",
-            'selectedSubnavItem' => 'translations',
+        return $this->cpPage('Messages', t('Messages', category: 'translations-admin'), 'translations', [
             'categories' => $categories,
             'category' => $category ?? $categories[0],
+            'categoriesUrl' => Url::cpUrl('translations-admin'),
+            'permissions' => [
+                'save' => (bool) $user?->can(Translate::SAVE_TRANSLATIONS_PERMISSION),
+                'add' => (bool) $user?->can(Translate::ADD_TRANSLATIONS_PERMISSION),
+                'delete' => (bool) $user?->can(Translate::DELETE_TRANSLATIONS_PERMISSION),
+                'export' => (bool) $user?->can(Translate::EXPORT_TRANSLATIONS_PERMISSION),
+            ],
         ]);
     }
 
-    public function actionGetTranslations()
+    public function getTranslations(Request $request): JsonResponse
     {
-        $category = $this->getRequiredCategoryParam();
+        $category = $this->getRequiredCategoryParam($request);
 
-        $sourceMessages = Translate::getInstance()->sourceMessage->getSourceMessagesArrayByCategory($category);
+        $sourceMessages = $this->sourceMessages->getSourceMessagesArrayByCategory($category);
+        $appLanguageId = I18N::getLocale()->getLanguageID();
 
-        return $this->asJson([
+        return new JsonResponse([
             'languages' => array_map(
-                function($locale) {
-                    return [
-                        'id' => $locale->id,
-                        'displayName' => $locale->getDisplayName(Craft::$app->language),
-                        'nativeName' => $locale->getLanguageID() !== Craft::$app->getLocale()->getLanguageID()
-                            ? $locale->getDisplayName()
-                            : false,
-                    ];
-                },
+                fn (Locale $locale) => [
+                    'id' => $locale->id,
+                    'displayName' => $locale->getDisplayName(app()->getLocale()),
+                    'nativeName' => $locale->getLanguageID() !== $appLanguageId ? $locale->getDisplayName() : false,
+                ],
                 LocaleHelper::getSiteLocales()
             ),
             'sourceMessages' => $sourceMessages,
         ]);
     }
 
-    public function actionAdd()
+    public function add(Request $request): JsonResponse
     {
-        $this->requirePostRequest();
-        $this->requirePermission(Translate::ADD_TRANSLATIONS_PERMISSION);
+        $message = $request->input('message');
+        abort_if(! is_string($message), 400, 'Invalid message.');
+        $category = $this->getRequiredCategoryParam($request);
 
-        $message = $this->request->getRequiredBodyParam('message');
-        if (!is_string($message)) {
-            throw new BadRequestHttpException('Invalid message.');
-        }
-        $category = $this->getRequiredCategoryParam();
-
-        if (Translate::getInstance()->sourceMessage->getSourceMessageId($category, $message) !== null) {
-            return $this->asJson([
+        if ($this->sourceMessages->getSourceMessageId($category, $message) !== null) {
+            return new JsonResponse([
                 'success' => false,
-                'error' => Craft::t('translations-admin', 'This message already exists in the category.'),
+                'error' => t('This message already exists in the category.', category: 'translations-admin'),
             ]);
         }
 
-        $sourceMessage = Translate::getInstance()->messages->addMessage($message, $category);
+        $sourceMessage = $this->messages->addMessage($message, $category);
 
-        if (!$sourceMessage) {
-            return $this->asJson(['success' => false]);
+        if (! $sourceMessage) {
+            return new JsonResponse(['success' => false]);
         }
 
-        return $this->asJson([
+        return new JsonResponse([
             'success' => true,
             'sourceMessage' => $this->serializeSourceMessage($sourceMessage),
         ]);
     }
 
-    public function actionAddMultiple()
+    public function addMultiple(Request $request): JsonResponse
     {
-        $this->requirePostRequest();
-        $this->requirePermission(Translate::ADD_TRANSLATIONS_PERMISSION);
+        $sourceMessages = $request->input('sourceMessages');
+        abort_if(! is_array($sourceMessages), 400, 'Invalid source messages.');
+        $category = $this->getRequiredCategoryParam($request);
 
-        $sourceMessages = $this->request->getRequiredBodyParam('sourceMessages');
-        if (!is_array($sourceMessages)) {
-            throw new BadRequestHttpException('Invalid source messages.');
+        // Not when a pasted translation has HTML the user isn't allowed to save
+        if (! HtmlHelper::canSaveHtml()) {
+            foreach ($sourceMessages as $sourceMessage) {
+                foreach ((array) ($sourceMessage['languages'] ?? []) as $translation) {
+                    if (is_string($translation) && HtmlHelper::containsHtml($translation)) {
+                        return $this->htmlNotAllowedResponse($translation, 'Translations not pasted: you aren’t allowed to save HTML in the translations (“{translation}”).');
+                    }
+                }
+            }
         }
-        $category = $this->getRequiredCategoryParam();
 
         $addedSourceMessages = [];
 
         foreach ($sourceMessages as $sourceMessage) {
-            if (!is_array($sourceMessage) || !isset($sourceMessage['message']) || !is_string($sourceMessage['message'])) {
+            if (! is_array($sourceMessage) || ! isset($sourceMessage['message']) || ! is_string($sourceMessage['message'])) {
                 continue;
             }
             $languages = isset($sourceMessage['languages']) && is_array($sourceMessage['languages'])
                 ? array_filter($sourceMessage['languages'], 'is_string')
                 : null;
-            if ($addedSourceMessage = Translate::getInstance()->messages->addMessage($sourceMessage['message'], $category, $languages)) {
+            if ($addedSourceMessage = $this->messages->addMessage($sourceMessage['message'], $category, $languages)) {
                 $addedSourceMessages[] = $addedSourceMessage;
             }
         }
 
-        return $this->asJson([
+        return new JsonResponse([
             'success' => count($addedSourceMessages) > 0,
-            'sourceMessages' => array_map(fn($sourceMessage) => $this->serializeSourceMessage($sourceMessage), $addedSourceMessages),
+            'sourceMessages' => array_map(fn ($sourceMessage) => $this->serializeSourceMessage($sourceMessage), $addedSourceMessages),
         ]);
     }
 
-    public function actionDelete()
+    public function delete(Request $request): JsonResponse
     {
-        $this->requirePostRequest();
-        $this->requirePermission(Translate::DELETE_TRANSLATIONS_PERMISSION);
-
-        $ids = array_map('intval', (array)$this->request->getRequiredBodyParam('sourceMessageId'));
-        $categories = $this->getSourceMessageCategories($ids);
+        $ids = array_map('intval', (array) $request->input('sourceMessageId', []));
+        abort_if($ids === [], 400, 'Invalid source message IDs.');
+        $categories = $this->sourceMessages->getCategoriesByIds($ids);
         $sourceMessageIds = $this->getAllowedIds($categories);
 
         // Like the save action, the messages deleted in the meantime are ignored, only the ones of other categories are a failure
         $hasForbiddenIds = count($sourceMessageIds) < count($categories);
 
-        Translate::getInstance()->messages->deleteMessages($sourceMessageIds);
+        $this->messages->deleteMessages($sourceMessageIds);
 
-        return $this->asJson(['success' => !$hasForbiddenIds]);
+        return new JsonResponse(['success' => ! $hasForbiddenIds]);
     }
 
-    public function actionSave()
+    public function save(Request $request): JsonResponse
     {
-        $this->requirePostRequest();
-        $this->requirePermission(Translate::SAVE_TRANSLATIONS_PERMISSION);
-
-        $translations = (array)$this->request->getRequiredBodyParam('translations');
+        $translations = $request->input('translations');
+        abort_if(! is_array($translations), 400, 'Invalid translations.');
 
         $ids = [];
         foreach ($translations as $items) {
-            foreach (array_keys((array)$items) as $id) {
-                $ids[] = (int)$id;
+            foreach (array_keys((array) $items) as $id) {
+                $ids[] = (int) $id;
             }
         }
-        $categories = $this->getSourceMessageCategories($ids);
+        $categories = $this->sourceMessages->getCategoriesByIds($ids);
         $allowedIds = array_flip($this->getAllowedIds($categories));
-        $allowedTranslations = array_map(fn($items) => array_intersect_key((array)$items, $allowedIds), $translations);
+        $allowedTranslations = array_map(fn ($items) => array_intersect_key((array) $items, $allowedIds), $translations);
 
         // The messages deleted in the meantime are ignored, only the ones of other categories are a failure
         $hasForbiddenIds = count($allowedIds) < count($categories);
 
-        $success = Translate::getInstance()->messages->saveTranslations($allowedTranslations);
+        // Nothing is saved when a translation has an invalid syntax (it would fail the pages translating its message), or has
+        // HTML the user isn't allowed to save
+        $canSaveHtml = HtmlHelper::canSaveHtml();
+        foreach ($allowedTranslations as $language => $items) {
+            foreach ((array) $items as $translation) {
+                if (! $canSaveHtml && is_string($translation) && HtmlHelper::containsHtml($translation)) {
+                    return $this->htmlNotAllowedResponse($translation, 'Translations not saved: you aren’t allowed to save HTML in the translations (“{translation}”).');
+                }
+                if (is_string($translation) && ! MessageFormatHelper::isValid($translation, (string) $language)) {
+                    return new JsonResponse([
+                        'success' => false,
+                        'error' => t('Translations not saved: the syntax of “{translation}” is invalid (e.g. a brace that isn’t closed).', [
+                            'translation' => Str::limit($translation, 80),
+                        ], 'translations-admin'),
+                        'messages' => [],
+                    ]);
+                }
+            }
+        }
+
+        $success = $this->messages->saveTranslations($allowedTranslations);
 
         // The messages key is always empty, like the previous versions
-        return $this->asJson(['success' => $success && !$hasForbiddenIds, 'messages' => []]);
+        return new JsonResponse(['success' => $success && ! $hasForbiddenIds, 'messages' => []]);
+    }
+
+    private function htmlNotAllowedResponse(string $translation, string $message): JsonResponse
+    {
+        return new JsonResponse([
+            'success' => false,
+            'error' => t($message, ['translation' => Str::limit($translation, 80)], 'translations-admin'),
+            'messages' => [],
+        ]);
     }
 
     /**
@@ -172,28 +213,10 @@ class MessagesController extends Controller
             'message' => $sourceMessage->message,
             'languages' => array_merge(
                 array_fill_keys(LocaleHelper::getSiteLocaleIds(), ''),
-                array_map(fn($translation) => $translation ?? '', $sourceMessage->getTranslations())
+                array_map(fn ($translation) => $translation ?? '', $sourceMessage->getTranslations())
             ),
             'dateCreated' => $sourceMessage->dateCreated,
         ];
-    }
-
-    /**
-     * Returns the categories of the source messages that exist, indexed by ID.
-     *
-     * @return array<int, string|null>
-     */
-    private function getSourceMessageCategories(array $ids): array
-    {
-        if (count($ids) === 0) {
-            return [];
-        }
-
-        return SourceMessage::find()
-            ->select(['category'])
-            ->where(['id' => array_unique($ids)])
-            ->indexBy('id')
-            ->column();
     }
 
     /**
@@ -204,8 +227,8 @@ class MessagesController extends Controller
      */
     private function getAllowedIds(array $categories): array
     {
-        $allowedCategories = Translate::getInstance()->settings->getCategories();
+        $allowedCategories = $this->settings->getCategories();
 
-        return array_keys(array_filter($categories, fn($category) => in_array($category, $allowedCategories, true)));
+        return array_keys(array_filter($categories, fn ($category) => in_array($category, $allowedCategories, true)));
     }
 }

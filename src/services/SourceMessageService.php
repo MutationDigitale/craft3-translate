@@ -2,23 +2,22 @@
 
 namespace mutation\translate\services;
 
-use Craft;
-use craft\db\Query;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use mutation\translate\helpers\DbHelper;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\models\Message;
 use mutation\translate\models\SourceMessage;
-use yii\base\Component;
-use yii\db\Exception as DbException;
-use yii\db\IntegrityException;
 
-class SourceMessageService extends Component
+class SourceMessageService
 {
-    public function getSourceMessagesArrayByCategory($category)
+    public function getSourceMessagesArrayByCategory(string $category): array
     {
-        $sourceMessages = $this->getSourceMessagesWithTranslations(['s.category' => $category]);
+        $sourceMessages = $this->getSourceMessagesWithTranslations(fn ($query) => $query->where('s.category', $category));
 
-        return array_map(fn($sourceMessage) => [
+        return array_map(fn ($sourceMessage) => [
             'id' => $sourceMessage['id'],
             'dateCreated' => $sourceMessage['dateCreated'],
             'message' => $sourceMessage['message'],
@@ -26,11 +25,11 @@ class SourceMessageService extends Component
         ], $sourceMessages);
     }
 
-    public function getAllSourceMessages()
+    public function getAllSourceMessages(): array
     {
         $sourceMessages = [];
         // Like the previous versions, with the languages that don't have a site anymore
-        foreach ($this->getSourceMessagesWithTranslations([], true) as $sourceMessage) {
+        foreach ($this->getSourceMessagesWithTranslations(null, true) as $sourceMessage) {
             foreach ($sourceMessage['languages'] as $language => $translation) {
                 $sourceMessages[$language][$sourceMessage['category']][$sourceMessage['message']] = $translation ?? '';
             }
@@ -42,23 +41,25 @@ class SourceMessageService extends Component
     /**
      * Returns the translations of messages in languages and categories (only the existing translation rows, the translation
      * is null when it's empty).
+     *
+     * @param string|string[] $languages
+     * @param string|string[] $categories
      */
-    public function getSourceMessagesByLanguagesAndCategories($languages, $categories)
+    public function getSourceMessagesByLanguagesAndCategories(string|array $languages, string|array $categories): array
     {
-        $rows = (new Query())
-            ->select(['s.message', 's.category', 'm.translation', 'm.language', 'm.dateCreated'])
-            ->from(['s' => SourceMessage::tableName()])
-            ->innerJoin(['m' => Message::tableName()], 'm.id = s.id')
-            ->where(['s.category' => $categories, 'm.language' => $languages])
-            ->all();
+        $rows = DB::table(SourceMessage::TABLE, 's')
+            ->join(Message::TABLE . ' as m', 'm.id', '=', 's.id')
+            ->whereIn('s.category', (array) $categories)
+            ->whereIn('m.language', (array) $languages)
+            ->get(['s.message', 's.category', 'm.translation', 'm.language', 'm.dateCreated']);
 
-        return array_map(fn($row) => [
-            'key' => $row['message'],
-            'message' => $row['translation'],
-            'language' => $row['language'],
-            'category' => $row['category'],
-            'dateCreated' => $row['dateCreated'],
-        ], $rows);
+        return $rows->map(fn ($row) => [
+            'key' => $row->message,
+            'message' => $row->translation,
+            'language' => $row->language,
+            'category' => $row->category,
+            'dateCreated' => $row->dateCreated,
+        ])->all();
     }
 
     /**
@@ -69,39 +70,19 @@ class SourceMessageService extends Component
      */
     public function getSourceMessageId(string $category, string $message): ?int
     {
-        $query = (new Query())
-            ->select(['id', 'message'])
-            ->from(SourceMessage::tableName())
-            ->orderBy(['id' => SORT_ASC]);
-
-        if ($this->hasMessageHashColumn()) {
-            // Indexed: comparing the messages reads every message of the category
-            $query->where(['messageHash' => SourceMessage::messageHash($category, $message)]);
-        } else {
-            // Before the migration adding the hash (e.g. a queue job run by the console before `craft up`). Like the previous
-            // versions: a binary comparison on MySQL and MariaDB, which compare the strings case and accent insensitively, and
-            // fail to compare characters a utf8mb3 table can't contain (e.g. emojis)
-            $query->where(['category' => $category, DbHelper::caseSensitiveComparisonString('message') => $message]);
-        }
-
-        $rows = $query->all();
+        // Indexed: comparing the messages reads every message of the category
+        $rows = DB::table(SourceMessage::TABLE)
+            ->where('messageHash', SourceMessage::messageHash($category, $message))
+            ->orderBy('id')
+            ->get(['id', 'message']);
 
         foreach ($rows as $row) {
-            if ($row['message'] === $message) {
-                return (int)$row['id'];
+            if ($row->message === $message) {
+                return (int) $row->id;
             }
         }
 
         return null;
-    }
-
-    /**
-     * Returns whether the `messageHash` column exists: it's added by a migration, and the console commands can run before it.
-     * The table schema is cached by Yii (and refreshed by the migrations altering the table).
-     */
-    private function hasMessageHashColumn(): bool
-    {
-        return Craft::$app->getDb()->getTableSchema(SourceMessage::tableName())?->getColumn('messageHash') !== null;
     }
 
     /**
@@ -113,18 +94,16 @@ class SourceMessageService extends Component
      */
     public function getSourceMessageIdsByCategory(string $category): array
     {
-        $rows = (new Query())
-            ->select(['id', 'message'])
-            ->from(SourceMessage::tableName())
-            ->where(['category' => $category])
-            ->orderBy(['id' => SORT_ASC])
-            ->all();
+        $rows = DB::table(SourceMessage::TABLE)
+            ->where('category', $category)
+            ->orderBy('id')
+            ->get(['id', 'message']);
 
         $ids = [];
         foreach ($rows as $row) {
             // The oldest message when it was added more than once
-            if ($row['message'] !== null) {
-                $ids[SourceMessage::hash($row['message'])] ??= (int)$row['id'];
+            if ($row->message !== null) {
+                $ids[SourceMessage::hash($row->message)] ??= (int) $row->id;
             }
         }
 
@@ -140,7 +119,17 @@ class SourceMessageService extends Component
      */
     public function getTranslationsByCategory(string $category): array
     {
-        return $this->getTranslations(['s.category' => $category]);
+        $rows = DB::table(Message::TABLE, 'm')
+            ->join(SourceMessage::TABLE . ' as s', 'm.id', '=', 's.id')
+            ->where('s.category', $category)
+            ->get(['m.id', 'm.language', 'm.translation']);
+
+        $translations = [];
+        foreach ($rows as $row) {
+            $translations[(int) $row->id][$row->language] = $row->translation;
+        }
+
+        return $translations;
     }
 
     /**
@@ -164,46 +153,63 @@ class SourceMessageService extends Component
             return null;
         }
 
-        $sourceMessage = new SourceMessage();
-        $sourceMessage->category = $category;
-        $sourceMessage->message = $message;
-        // Saved by the model, the other languages are ignored
-        $sourceMessage->languages = array_intersect_key(array_merge($sourceMessage->languages, $languages ?? []), $sourceMessage->languages);
+        $siteLocaleIds = LocaleHelper::getSiteLocaleIds();
+        $translations = [];
+        foreach ($siteLocaleIds as $language) {
+            $translations[$language] = Message::normalizeTranslation($languages[$language] ?? null);
+        }
 
-        $db = Craft::$app->getDb();
-        $inTransaction = $db->getTransaction() !== null;
+        $db = DB::connection();
+        $inTransaction = $db->transactionLevel() > 0;
+        $now = now()->format('Y-m-d H:i:s');
 
         try {
             // In a transaction (or a savepoint), so the current transaction can go on after a refused insert on PostgreSQL
-            $saved = $db->transaction(fn() => $sourceMessage->save());
-        } catch (IntegrityException $e) {
-            // Added meanwhile by another request
-            Craft::info("The \"{$message}\" message of the \"{$category}\" category was added by another request: {$e->getMessage()}", __METHOD__);
-            return null;
-        } catch (DbException $e) {
+            $id = $db->transaction(function () use ($db, $category, $message, $translations, $now) {
+                $id = (int) $db->table(SourceMessage::TABLE)->insertGetId([
+                    'category' => $category,
+                    'message' => $message,
+                    'dateCreated' => $now,
+                    'dateUpdated' => $now,
+                    'uid' => (string) Str::uuid(),
+                ]);
+
+                $rows = [];
+                foreach ($translations as $language => $translation) {
+                    $rows[] = [
+                        'id' => $id,
+                        'language' => $language,
+                        'translation' => $translation,
+                        'dateCreated' => $now,
+                        'dateUpdated' => $now,
+                        'uid' => (string) Str::uuid(),
+                    ];
+                }
+                if ($rows !== []) {
+                    $db->table(Message::TABLE)->insert($rows);
+                }
+
+                return $id;
+            });
+        } catch (QueryException $e) {
+            // Added meanwhile by another request (integrity constraint violation)
+            if (str_starts_with((string) $e->getCode(), '23')) {
+                Log::info("The \"{$message}\" message of the \"{$category}\" category was added by another request: {$e->getMessage()}");
+
+                return null;
+            }
+
             // Waited too long for another request adding it (e.g. in a long transaction), or a deadlock: it's added by a later
             // request. Not in a transaction: a deadlock rolls back the whole transaction on MySQL, so it can't go on
-            if ($inTransaction || !$this->isLockError($e)) {
+            if ($inTransaction || ! DbHelper::isLockError($e)) {
                 throw $e;
             }
-            Craft::warning("The \"{$message}\" message of the \"{$category}\" category wasn't added because of a database deadlock or lock wait timeout with another request adding it. It will be added by a later request: {$e->getMessage()}", __METHOD__);
+            Log::warning("The \"{$message}\" message of the \"{$category}\" category wasn't added because of a database deadlock or lock wait timeout with another request adding it. It will be added by a later request: {$e->getMessage()}");
+
             return null;
         }
 
-        return $saved ? $sourceMessage : null;
-    }
-
-    /**
-     * Returns whether a database error is a deadlock or a lock wait timeout.
-     */
-    private function isLockError(DbException $e): bool
-    {
-        $sqlState = $e->errorInfo[0] ?? null;
-        $driverCode = (int)($e->errorInfo[1] ?? 0);
-
-        // 40001: deadlock (MySQL, MariaDB) or serialization failure, 40P01: deadlock (PostgreSQL), 55P03: lock timeout
-        // (PostgreSQL), 1205: lock wait timeout (MySQL, MariaDB)
-        return in_array($sqlState, ['40001', '40P01', '55P03'], true) || $driverCode === 1205;
+        return new SourceMessage($id, $category, $message, $now, $translations);
     }
 
     /**
@@ -223,6 +229,7 @@ class SourceMessageService extends Component
         $sourceMessage = $this->createSourceMessage($category, $message);
         if ($sourceMessage !== null) {
             $created = true;
+
             return $sourceMessage->id;
         }
 
@@ -230,58 +237,60 @@ class SourceMessageService extends Component
     }
 
     /**
+     * Returns the categories of the source messages that exist, indexed by ID.
+     *
+     * @param int[] $ids
+     * @return array<int, string|null>
+     *
+     * @internal
+     */
+    public function getCategoriesByIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $categories = [];
+        foreach (array_chunk(array_unique($ids), 500) as $batch) {
+            foreach (DB::table(SourceMessage::TABLE)->whereIn('id', $batch)->get(['id', 'category']) as $row) {
+                $categories[(int) $row->id] = $row->category;
+            }
+        }
+
+        return $categories;
+    }
+
+    /**
      * Returns the source messages with their translations in every site language (an empty string without a translation row).
      *
      * @return array<int, array{id: int, category: string, message: string, dateCreated: string, languages: array<string, string|null>}>
      */
-    private function getSourceMessagesWithTranslations(array $condition = [], bool $allLanguages = false): array
+    private function getSourceMessagesWithTranslations(?\Closure $condition = null, bool $allLanguages = false): array
     {
-        $rows = (new Query())
-            ->select(['s.id', 's.category', 's.message', 's.dateCreated', 'm.language', 'm.translation'])
-            ->from(['s' => SourceMessage::tableName()])
-            ->leftJoin(['m' => Message::tableName()], 'm.id = s.id')
-            ->where($condition)
-            ->orderBy(['s.id' => SORT_ASC])
-            ->all();
+        $query = DB::table(SourceMessage::TABLE, 's')
+            ->leftJoin(Message::TABLE . ' as m', 'm.id', '=', 's.id')
+            ->orderBy('s.id');
+
+        if ($condition !== null) {
+            $condition($query);
+        }
 
         $emptyLanguages = array_fill_keys(LocaleHelper::getSiteLocaleIds(), '');
         $sourceMessages = [];
-        foreach ($rows as $row) {
-            $id = (int)$row['id'];
+        foreach ($query->get(['s.id', 's.category', 's.message', 's.dateCreated', 'm.language', 'm.translation']) as $row) {
+            $id = (int) $row->id;
             $sourceMessages[$id] ??= [
                 'id' => $id,
-                'category' => $row['category'],
-                'message' => $row['message'],
-                'dateCreated' => $row['dateCreated'],
+                'category' => $row->category,
+                'message' => $row->message,
+                'dateCreated' => $row->dateCreated,
                 'languages' => $emptyLanguages,
             ];
-            if ($row['language'] !== null && ($allLanguages || array_key_exists($row['language'], $emptyLanguages))) {
-                $sourceMessages[$id]['languages'][$row['language']] = $row['translation'];
+            if ($row->language !== null && ($allLanguages || array_key_exists($row->language, $emptyLanguages))) {
+                $sourceMessages[$id]['languages'][$row->language] = $row->translation;
             }
         }
 
         return array_values($sourceMessages);
-    }
-
-    /**
-     * Returns translations, indexed by source message ID and language.
-     *
-     * @return array<int, array<string, string|null>>
-     */
-    private function getTranslations(array $condition): array
-    {
-        $rows = (new Query())
-            ->select(['m.id', 'm.language', 'm.translation'])
-            ->from(['m' => Message::tableName()])
-            ->innerJoin(['s' => SourceMessage::tableName()], 'm.id = s.id')
-            ->where($condition)
-            ->all();
-
-        $translations = [];
-        foreach ($rows as $row) {
-            $translations[(int)$row['id']][$row['language']] = $row['translation'];
-        }
-
-        return $translations;
     }
 }

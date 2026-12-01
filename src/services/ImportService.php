@@ -2,26 +2,35 @@
 
 namespace mutation\translate\services;
 
-use Craft;
-use craft\db\Query;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
 use mutation\translate\helpers\CsvHelper;
+use mutation\translate\helpers\HtmlHelper;
 use mutation\translate\helpers\LocaleHelper;
+use mutation\translate\helpers\MessageFormatHelper;
 use mutation\translate\helpers\TranslationFileHelper;
+use mutation\translate\models\Settings;
 use mutation\translate\models\SourceMessage;
-use mutation\translate\Translate;
 use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 use PhpOffice\PhpSpreadsheet\Reader\Csv;
 use Throwable;
-use yii\base\Component;
-use yii\base\InvalidArgumentException;
 
-class ImportService extends Component
+use function CraftCms\Cms\t;
+
+class ImportService
 {
+    public function __construct(
+        private readonly MessagesService $messages,
+        private readonly SourceMessageService $sourceMessages,
+        private readonly Settings $settings,
+    ) {}
+
     public function importPhpTranslationsToDatabase(): ?int
     {
         try {
             $locales = LocaleHelper::getSiteLocaleIds();
-            $categories = Translate::getInstance()->settings->getCategories();
+            $categories = $this->settings->getCategories();
 
             $count = 0;
             foreach ($categories as $category) {
@@ -31,7 +40,7 @@ class ImportService extends Component
 
                     // E.g. set in the config file: the file would be outside the translations folder
                     if ($categoryFile === null) {
-                        Craft::warning("Skipped the \"{$category}\" category, its file would be outside the translations folder.", __METHOD__);
+                        Log::warning("Skipped the \"{$category}\" category, its file would be outside the translations folder.");
                         continue 2;
                     }
 
@@ -51,7 +60,7 @@ class ImportService extends Component
 
                     foreach ($siteCategoryTranslations as $key => $translation) {
                         if ($translation !== null && !is_scalar($translation)) {
-                            Craft::warning("Skipped the \"{$key}\" translation of {$categoryFile}, it isn't a string.", __METHOD__);
+                            Log::warning("Skipped the \"{$key}\" translation of {$categoryFile}, it isn't a string.");
                             continue;
                         }
                         $messages[$key]['message'] = (string)$key;
@@ -59,14 +68,13 @@ class ImportService extends Component
                     }
                 }
 
-                $result = Translate::getInstance()->messages->importMessages($category, array_values($messages), false);
+                $result = $this->messages->importMessages($category, array_values($messages), false);
                 $count += $result['added'] + $result['updated'];
             }
 
             return $count;
         } catch (Throwable $e) {
-            Craft::error('Translations couldn’t be imported to the database: ' . $e->getMessage(), __METHOD__);
-            Craft::$app->getErrorHandler()->logException($e);
+            Log::error('Translations couldn’t be imported to the database: ' . $e->getMessage(), ['exception' => $e]);
             return null;
         }
     }
@@ -98,8 +106,8 @@ class ImportService extends Component
         try {
             $rows = $reader->load($path)->getActiveSheet()->toArray(null, false, false);
         } catch (Throwable $e) {
-            Craft::warning("Couldn't read the imported CSV file: {$e->getMessage()}", __METHOD__);
-            throw new InvalidArgumentException(Craft::t('translations-admin', 'The file couldn’t be read as a CSV file.'), 0, $e);
+            Log::warning("Couldn't read the imported CSV file: {$e->getMessage()}");
+            throw new InvalidArgumentException(t('The file couldn’t be read as a CSV file.', category: 'translations-admin'), 0, $e);
         }
 
         $this->checkUnclosedQuotes($path, (string)$reader->getDelimiter(), $escapeCharacter);
@@ -113,7 +121,7 @@ class ImportService extends Component
         // order of the site languages
         if (count($columns) === 0) {
             $example = LocaleHelper::getSiteLocales()[0];
-            throw new InvalidArgumentException(Craft::t('translations-admin', 'No column of the file is a language of the sites. The first row must be the headers: the key, then the language names (e.g. “{name}”) or IDs (e.g. “{id}”).', [
+            throw new InvalidArgumentException(t('No column of the file is a language of the sites. The first row must be the headers: the key, then the language names (e.g. “{name}”) or IDs (e.g. “{id}”).', category: 'translations-admin', parameters: [
                 'name' => $example->getDisplayName(),
                 'id' => $example->id,
             ]));
@@ -148,7 +156,33 @@ class ImportService extends Component
             ];
         }
 
-        $result = Translate::getInstance()->messages->importMessages($category, $messages);
+        // Nothing is imported when a translation has an invalid syntax (it would fail the pages translating its message), or a
+        // new or changed translation has HTML the user isn't allowed to save
+        $canSaveHtml = HtmlHelper::canSaveHtml();
+        $ids = $canSaveHtml ? [] : $this->sourceMessages->getSourceMessageIdsByCategory($category);
+        $currentTranslations = $canSaveHtml ? [] : $this->sourceMessages->getTranslationsByCategory($category);
+        foreach ($messages as $item) {
+            foreach ($item['languages'] as $language => $translation) {
+                if (!$canSaveHtml && HtmlHelper::containsHtml($translation)) {
+                    $id = $ids[SourceMessage::hash($item['message'])] ?? null;
+                    $current = $id !== null ? ($currentTranslations[$id][$language] ?? null) : null;
+                    if ($translation !== $current) {
+                        throw new InvalidArgumentException(t('You aren’t allowed to save HTML in the translations (“{translation}” of “{key}”).', [
+                            'translation' => mb_strimwidth((string) $translation, 0, 80, '…'),
+                            'key' => mb_strimwidth($item['message'], 0, 80, '…'),
+                        ], 'translations-admin'));
+                    }
+                }
+                if (!MessageFormatHelper::isValid($translation, $language)) {
+                    throw new InvalidArgumentException(t('The syntax of the “{translation}” translation of “{key}” is invalid (e.g. a brace that isn’t closed).', [
+                        'translation' => mb_strimwidth((string) $translation, 0, 80, '…'),
+                        'key' => mb_strimwidth($item['message'], 0, 80, '…'),
+                    ], 'translations-admin'));
+                }
+            }
+        }
+
+        $result = $this->messages->importMessages($category, $messages);
         $result['ignoredColumns'] = array_values(array_filter(
             array_diff_key(array_slice($headers, 1, null, true), $columns),
             fn($header) => $header !== ''
@@ -165,13 +199,13 @@ class ImportService extends Component
     {
         $contents = @file_get_contents($path);
         if ($contents === false) {
-            throw new InvalidArgumentException(Craft::t('translations-admin', 'The file couldn’t be read as a CSV file.'));
+            throw new InvalidArgumentException(t('The file couldn’t be read as a CSV file.', category: 'translations-admin'));
         }
 
         // UTF-16 files have null bytes, the other text files don't have control characters (except tabs and line breaks)
         $isUtf16 = str_starts_with($contents, "\xFF\xFE") || str_starts_with($contents, "\xFE\xFF");
         if (!$isUtf16 && preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $contents)) {
-            throw new InvalidArgumentException(Craft::t('translations-admin', 'The file isn’t a CSV file. Save it as CSV in your spreadsheet app (e.g. “CSV UTF-8” in Excel).'));
+            throw new InvalidArgumentException(t('The file isn’t a CSV file. Save it as CSV in your spreadsheet app (e.g. “CSV UTF-8” in Excel).', category: 'translations-admin'));
         }
     }
 
@@ -209,7 +243,7 @@ class ImportService extends Component
 
         $line = $this->getUnclosedQuoteLine($text, $delimiter, $escapeCharacter);
         if ($line !== null) {
-            throw new InvalidArgumentException(Craft::t('translations-admin', 'The quote on line {line} of the file isn’t closed. The values with quotes must be enclosed in quotes, with their quotes doubled (e.g. "Say ""hello""").', [
+            throw new InvalidArgumentException(t('The quote on line {line} of the file isn’t closed. The values with quotes must be enclosed in quotes, with their quotes doubled (e.g. "Say ""hello""").', category: 'translations-admin', parameters: [
                 'line' => $line,
             ]));
         }
@@ -275,12 +309,11 @@ class ImportService extends Component
      */
     private function getKeysWithCarriageReturns(string $category): array
     {
-        $keys = (new Query())
-            ->select(['message'])
-            ->from(SourceMessage::tableName())
-            ->where(['category' => $category])
-            ->orderBy(['id' => SORT_ASC])
-            ->column();
+        $keys = DB::table(SourceMessage::TABLE)
+            ->where('category', $category)
+            ->orderBy('id')
+            ->pluck('message')
+            ->all();
 
         $keysWithCarriageReturns = [];
         foreach ($keys as $key) {
@@ -305,7 +338,7 @@ class ImportService extends Component
      */
     private function getTranslationsWithCarriageReturns(string $category): array
     {
-        $sourceMessageService = Translate::getInstance()->sourceMessage;
+        $sourceMessageService = $this->sourceMessages;
         $translationsById = $sourceMessageService->getTranslationsByCategory($category);
 
         $translations = [];

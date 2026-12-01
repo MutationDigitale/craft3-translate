@@ -2,44 +2,46 @@
 
 namespace mutation\translate\controllers;
 
-use Craft;
-use craft\helpers\FileHelper;
-use mutation\translate\base\Controller;
-use mutation\translate\Translate;
+use CraftCms\Cms\Http\Responses\CpScreenResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use mutation\translate\models\Settings;
+use mutation\translate\services\ExportService;
+use Symfony\Component\HttpFoundation\HeaderUtils;
+use Symfony\Component\HttpFoundation\Response;
+
+use function CraftCms\Cms\t;
 
 class ExportController extends Controller
 {
-    public function actionIndex()
-    {
-        $this->requirePermission(Translate::EXPORT_TRANSLATIONS_PERMISSION);
-
-        return $this->renderCpPage(
-            'translations-admin/export',
-            Craft::t('translations-admin', 'Export'),
-            'translations-admin/export-messages',
-            'export',
-            [
-                'fullPageForm' => true,
-                'categories' => $this->getCategoryOptions(),
-            ]
-        );
+    public function __construct(
+        Settings $settings,
+        private readonly ExportService $export,
+    ) {
+        parent::__construct($settings);
     }
 
-    public function actionExport()
+    public function index(): CpScreenResponse
     {
-        $this->requirePermission(Translate::EXPORT_TRANSLATIONS_PERMISSION);
-        $this->requirePostRequest();
+        return $this->cpPage('Export', t('Export', category: 'translations-admin'), 'export', [
+            'categories' => $this->getCategoryOptions(),
+        ]);
+    }
 
-        $category = $this->getRequiredCategoryParam();
-        $sourceMessageIds = array_map('intval', (array)$this->request->getBodyParam('sourceMessageId', []));
+    public function export(Request $request): Response
+    {
+        $category = $this->getRequiredCategoryParam($request);
+        $sourceMessageIds = array_map('intval', (array) $request->input('sourceMessageId', []));
 
-        $csv = Translate::getInstance()->export->exportCsv($category, $sourceMessageIds);
+        $csv = $this->export->exportCsv($category, $sourceMessageIds);
 
-        // E.g. "translations-forms-contact.csv" for the "forms/contact" category (the helper would remove the slash)
-        $filename = FileHelper::sanitizeFilename('translations-' . str_replace(['/', '\\'], '-', $category) . '.csv');
+        // E.g. "translations-forms-contact.csv" for the "forms/contact" category
+        $filename = 'translations-' . str_replace(['/', '\\'], '-', $category) . '.csv';
+        $fallback = Str::ascii($filename) ?: 'translations.csv';
 
-        return $this->response->sendContentAsFile($csv, $filename, [
-            'mimeType' => 'text/csv',
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $filename, str_replace('%', '', $fallback)),
         ]);
     }
 }

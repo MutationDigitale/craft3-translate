@@ -2,23 +2,27 @@
 
 namespace mutation\translate\services;
 
-use Craft;
-use craft\helpers\FileHelper;
-use craft\i18n\Locale;
+use CraftCms\Cms\Support\File;
+use CraftCms\Cms\Translation\Locale;
+use Illuminate\Support\Facades\Log;
 use mutation\translate\helpers\CsvHelper;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\TranslationFileHelper;
-use mutation\translate\Translate;
+use mutation\translate\models\Settings;
 use Throwable;
-use yii\base\Component;
 
-class ExportService extends Component
+class ExportService
 {
+    public function __construct(
+        private readonly SourceMessageService $sourceMessages,
+        private readonly Settings $settings,
+    ) {}
+
     public function exportDatabaseTranslationsToPhp(): ?int
     {
         try {
-            $sourceMessages = Translate::getInstance()->sourceMessage->getAllSourceMessages();
-            $settingsCategories = Translate::getInstance()->settings->getCategories();
+            $sourceMessages = $this->sourceMessages->getAllSourceMessages();
+            $settingsCategories = $this->settings->getCategories();
             $siteLocaleIds = LocaleHelper::getSiteLocaleIds();
             $skippedCategories = [];
             $count = 0;
@@ -36,20 +40,22 @@ class ExportService extends Component
                     if ($file === null) {
                         // Logged once, not for each language
                         if (!isset($skippedCategories[$category])) {
-                            Craft::warning("Skipped the \"{$category}\" category, its file would be outside the translations folder.", __METHOD__);
+                            Log::warning("Skipped the \"{$category}\" category, its file would be outside the translations folder.");
                             $skippedCategories[$category] = true;
                         }
                         continue;
                     }
-                    $this->saveMessagesToFile($file, $messages);
-                    $count += count($messages);
+                    // Not the messages without a translation: Craft 6 would use an empty string in the file as the
+                    // translation (e.g. a blank text instead of the message, or instead of the fallback language)
+                    $translated = array_filter($messages, fn ($translation) => trim((string) $translation) !== '');
+                    $this->saveMessagesToFile($file, $translated);
+                    $count += count($translated);
                 }
             }
 
             return $count;
         } catch (Throwable $e) {
-            Craft::error('Translations couldn’t be exported to PHP files: ' . $e->getMessage(), __METHOD__);
-            Craft::$app->getErrorHandler()->logException($e);
+            Log::error('Translations couldn’t be exported to PHP files: ' . $e->getMessage(), ['exception' => $e]);
             return null;
         }
     }
@@ -63,7 +69,7 @@ class ExportService extends Component
      */
     public function exportCsv(string $category, array $sourceMessageIds = []): string
     {
-        $sourceMessages = Translate::getInstance()->sourceMessage->getSourceMessagesArrayByCategory($category);
+        $sourceMessages = $this->sourceMessages->getSourceMessagesArrayByCategory($category);
 
         if (count($sourceMessageIds) > 0) {
             $sourceMessagesById = array_column($sourceMessages, null, 'id');
@@ -103,6 +109,7 @@ class ExportService extends Component
     {
         ksort($messages);
 
-        FileHelper::writeToFile($file, "<?php\n\nreturn " . var_export($messages, true) . ";\n");
+        // Also clears the file from the opcache, so the new translations are used right away
+        File::writeToFile($file, "<?php\n\nreturn " . var_export($messages, true) . ";\n");
     }
 }

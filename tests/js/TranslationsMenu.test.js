@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { router } from '@inertiajs/vue3';
 import TranslationsMenu from '../../assets/components/TranslationsMenu.vue';
 import { store } from '../../assets/store/TranslationsStore';
 import { mountComponent } from './helpers';
@@ -7,7 +8,7 @@ describe('the categories menu', () => {
   it('links to the categories and marks the current one', async () => {
     store.commit('setCategory', 'site');
     const { wrapper } = mountComponent(TranslationsMenu, { categories: ['site', 'site.forms', 'forms/contact', 'a b#?'] });
-    const links = wrapper.findAll('a');
+    const links = wrapper.findAll('craft-nav-item');
 
     // The slashes are kept (Apache refuses %2F by default), the other characters are encoded
     expect(links.map(a => a.attributes('href'))).toEqual([
@@ -18,48 +19,36 @@ describe('the categories menu', () => {
     ]);
     expect(links.map(a => a.attributes('aria-current'))).toEqual(['page', undefined, undefined, undefined]);
 
-    await links[1].trigger('click');
-    expect(store.state.category).toBe('site.forms');
+    // The page gets the new category from the control panel
+    store.commit('setCategory', 'site.forms');
+    await wrapper.vm.$nextTick();
     expect(links.map(a => a.attributes('aria-current'))).toEqual([undefined, 'page', undefined, undefined]);
   });
 
-  it('goes back to the current category when a Back is canceled, keeping the next entries', async () => {
+  it('opens a category with a visit of the control panel that keeps the page', async () => {
     store.commit('setCategory', 'site');
     const { wrapper } = mountComponent(TranslationsMenu, { categories: ['site', 'emails'] });
-    const siteIndex = window.history.state.translationsIndex;
-    await wrapper.findAll('a')[1].trigger('click');
-    expect(window.history.state).toMatchObject({ translationsCategory: 'emails', translationsIndex: siteIndex + 1 });
-    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Unsaved' } });
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
-    const go = vi.spyOn(window.history, 'go').mockImplementation(() => {});
-    const pushState = vi.spyOn(window.history, 'pushState');
 
-    // Back to the entry of "site"
-    window.dispatchEvent(new PopStateEvent('popstate', { state: { translationsCategory: 'site', translationsIndex: siteIndex } }));
+    await wrapper.findAll('craft-nav-item')[1].trigger('click');
 
-    expect(store.state.category).toBe('emails');
-    expect(go).toHaveBeenCalledWith(1);
-    expect(pushState).not.toHaveBeenCalled();
+    expect(router.visit).toHaveBeenCalledWith('/admin/translations-admin/emails', { preserveState: true, preserveScroll: true });
   });
 
-  it('does not ask to confirm leaving for the changes being saved', async () => {
+  it('does nothing for the current category', async () => {
     store.commit('setCategory', 'site');
     const { wrapper } = mountComponent(TranslationsMenu, { categories: ['site', 'emails'] });
-    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Saving' } });
-    store.commit('setSavingMessages', { fr: { 1: 'Saving' } });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
 
-    await wrapper.findAll('a')[1].trigger('click');
+    await wrapper.findAll('craft-nav-item')[0].trigger('click');
 
-    expect(confirm).not.toHaveBeenCalled();
-    expect(store.state.category).toBe('emails');
+    expect(router.visit).not.toHaveBeenCalled();
   });
 
   it('leaves the links opened in a new tab to the browser', async () => {
     store.commit('setCategory', 'site');
     const { wrapper } = mountComponent(TranslationsMenu, { categories: ['site', 'emails'] });
 
-    await wrapper.findAll('a')[1].trigger('click', { ctrlKey: true });
-    expect(store.state.category).toBe('site');
+    await wrapper.findAll('craft-nav-item')[1].trigger('click', { ctrlKey: true });
+
+    expect(router.visit).not.toHaveBeenCalled();
   });
 });

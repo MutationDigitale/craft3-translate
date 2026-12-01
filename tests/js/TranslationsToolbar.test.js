@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
+import { showError, showSuccess } from '@craftcms/cp';
 import TranslationsToolbar from '../../assets/components/TranslationsToolbar.vue';
 import { store } from '../../assets/store/TranslationsStore';
 import { mountComponent, sendActionRequest, setSourceMessages, sourceMessage } from './helpers';
 
 async function add (wrapper, message) {
   await wrapper.find('textarea').setValue(message);
-  await wrapper.find('button.btn:not(.menubtn)').trigger('click');
+  await wrapper.find('.add-button').trigger('click');
   await flushPromises();
 }
 
@@ -14,7 +15,7 @@ describe('adding a message', () => {
   it('sends the message as JSON and adds it to the list', async () => {
     store.commit('setCategory', 'site');
     sendActionRequest.mockResolvedValue({ data: { success: true, sourceMessage: sourceMessage(1, 'Line 1\nLine 2') } });
-    const { wrapper, craft } = mountComponent(TranslationsToolbar, { addPermission: true });
+    const { wrapper } = mountComponent(TranslationsToolbar, { addPermission: true });
 
     await add(wrapper, 'Line 1\nLine 2');
 
@@ -25,17 +26,17 @@ describe('adding a message', () => {
     );
     expect(store.state.sourceMessages.map(s => s.message)).toEqual(['Line 1\nLine 2']);
     expect(wrapper.find('textarea').element.value).toBe('');
-    expect(craft.cp.displaySuccess).toHaveBeenCalledWith('Translation added');
+    expect(showSuccess).toHaveBeenCalledWith('Translation added');
   });
 
   it('keeps the message when it is not added, and shows why', async () => {
     store.commit('setCategory', 'site');
     sendActionRequest.mockResolvedValue({ data: { success: false, error: 'This message already exists in the category.' } });
-    const { wrapper, craft } = mountComponent(TranslationsToolbar, { addPermission: true });
+    const { wrapper } = mountComponent(TranslationsToolbar, { addPermission: true });
 
     await add(wrapper, 'Existing');
 
-    expect(craft.cp.displayError).toHaveBeenCalledWith('This message already exists in the category.');
+    expect(showError).toHaveBeenCalledWith('This message already exists in the category.');
     expect(wrapper.find('textarea').element.value).toBe('Existing');
 
     sendActionRequest.mockRejectedValue(new Error('Network Error'));
@@ -45,29 +46,24 @@ describe('adding a message', () => {
   });
 });
 
-describe('the filter menu', () => {
+describe('the filter', () => {
   it('has an Empty filter for the displayed languages and for each language', async () => {
     setSourceMessages([]);
     const { wrapper } = mountComponent(TranslationsToolbar, { addPermission: true });
-    const options = () => wrapper.findAll('.menu').at(0).findAll('a');
+    const select = () => wrapper.find('select.filter-select');
 
-    expect(options().map(a => a.text())).toEqual(['All', 'Empty in any displayed language', 'Empty in English', 'Empty in French']);
-    await options()[1].trigger('click');
+    expect(select().findAll('option').map(option => option.text())).toEqual(['All', 'Empty in any displayed language', 'Empty in English', 'Empty in French']);
+    await select().setValue('*');
     expect(store.state.emptyMessages).toBe(true);
-    expect(wrapper.find('.statusmenubtn').text()).toBe('Empty in any displayed language');
 
-    // Only the chosen option is selected
-    await options()[3].trigger('click');
-
+    await select().setValue('fr');
     expect(store.state.emptyMessages).toBe('fr');
-    expect(options().map(a => a.classes().includes('sel'))).toEqual([false, false, false, true]);
-    expect(wrapper.find('.statusmenubtn').text()).toBe('Empty in French');
-    // The accessible name tells the chosen filter, like the text of the button
-    expect(wrapper.find('.statusmenubtn').attributes('aria-label')).toBe('Filter: Empty in French');
+    expect(select().element.value).toBe('fr');
+    // The accessible name tells the chosen filter
+    expect(select().attributes('aria-label')).toBe('Filter: Empty in French');
 
-    await options()[0].trigger('click');
+    await select().setValue('');
     expect(store.state.emptyMessages).toBe(false);
-    expect(wrapper.find('.statusmenubtn').text()).toBe('All');
   });
 });
 

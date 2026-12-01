@@ -33,12 +33,31 @@ const labelledBy = (wrapper, element) => element.attributes('aria-labelledby').s
   .map(id => wrapper.find(`#${id}`).text().replace(/\s+/g, ' ').trim()).join(' ');
 
 describe('the translations list', () => {
+  it('ignores a load that completes after the list was removed (e.g. the page was left)', async () => {
+    let respond;
+    sendActionRequest.mockReturnValue(new Promise((resolve) => {
+      respond = resolve;
+    }));
+    store.commit('setCategory', null);
+    const { wrapper } = mountComponent(TranslationsList, { currentCategory: 'emails' });
+    await flushPromises();
+    wrapper.unmount();
+
+    // The next page shows its own category
+    store.commit('setIsLoading', true);
+    respond({ data: { languages, sourceMessages: [sourceMessage(9, 'From the left page')] } });
+    await flushPromises();
+
+    expect(store.state.sourceMessages).toEqual([]);
+    expect(store.state.isLoading).toBe(true);
+  });
+
   it('gives an accessible name to the fields and checkboxes', async () => {
     const { wrapper } = await mountList([sourceMessage(1, 'Hello')]);
 
     expect(labelledBy(wrapper, textarea(wrapper, 'Hello', 'fr'))).toBe('French – français Hello');
     expect(labelledBy(wrapper, wrapper.find('tbody input[type=checkbox]'))).toBe('Select Hello');
-    expect(wrapper.find('th.checkbox-cell').attributes('aria-label')).toBe('Select all');
+    expect(wrapper.find('th.checkbox-cell .select-all-checkbox').attributes('aria-label')).toBe('Select all');
   });
 
   it('filters the messages empty in one language, even when its column is hidden', async () => {
@@ -334,26 +353,26 @@ describe('the translations list', () => {
 
   it('only keeps the selected messages that are displayed', async () => {
     const { wrapper } = await mountList(items(50));
-    const header = wrapper.find('th.checkbox-cell');
+    const selectAll = () => wrapper.find('.select-all-checkbox');
 
-    await header.trigger('click');
+    await selectAll().trigger('click');
     expect(store.state.checkedSourceMessages).toHaveLength(40);
-    expect(header.attributes('aria-checked')).toBe('true');
+    expect(selectAll().element.checked).toBe(true);
 
     // The selected messages of the first page can't be deleted from the second one
     store.commit('setPage', 2);
     await flushPromises();
     expect(store.state.checkedSourceMessages).toEqual([]);
-    expect(header.attributes('aria-checked')).toBe('false');
+    expect(selectAll().element.checked).toBe(false);
 
     // Nor once a search hides them
     store.commit('setPage', 1);
     await flushPromises();
-    await header.trigger('click');
+    await selectAll().trigger('click');
     store.commit('setSearch', 'Item 00');
     await flushPromises();
     expect(checkedIds()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(header.attributes('aria-checked')).toBe('true');
+    expect(selectAll().element.checked).toBe(true);
   });
 
   it('shows the select all checkbox as mixed when only some messages are selected', async () => {
@@ -361,18 +380,48 @@ describe('the translations list', () => {
 
     await wrapper.find('#source-message-2').setValue(true);
 
-    expect(wrapper.find('th.checkbox-cell').attributes('aria-checked')).toBe('mixed');
-    expect(wrapper.find('th.checkbox-cell .checkbox').classes()).toContain('indeterminate');
+    const selectAll = wrapper.find('.select-all-checkbox').element;
+    expect(selectAll.checked).toBe(false);
+    expect(selectAll.indeterminate).toBe(true);
   });
 
-  it('selects all the messages with the keyboard', async () => {
+  it('keeps the select all checkbox in sync with the selection when it is clicked', async () => {
     const { wrapper } = await mountList(items(3));
-    const header = wrapper.find('th.checkbox-cell');
+    const selectAll = wrapper.find('.select-all-checkbox').element;
 
-    await header.trigger('keydown', { key: ' ' });
+    // Some messages selected: the click clears the selection, the checkbox (toggled by the click) is unchecked again
+    await wrapper.find('#source-message-2').setValue(true);
+    selectAll.click();
+    await flushPromises();
+    expect(checkedIds()).toEqual([]);
+    expect(selectAll.checked).toBe(false);
+    expect(selectAll.indeterminate).toBe(false);
+
+    selectAll.click();
+    await flushPromises();
+    expect(checkedIds()).toEqual([1, 2, 3]);
+    expect(selectAll.checked).toBe(true);
+    expect(selectAll.indeterminate).toBe(false);
+  });
+
+  it('passes the clicks around a checkbox in its cell to the checkbox', async () => {
+    const { wrapper } = await mountList(items(3));
+
+    await wrapper.findAll('tbody td.checkbox-cell')[1].trigger('click');
+    expect(checkedIds()).toEqual([2]);
+
+    await wrapper.find('th.checkbox-cell').trigger('click');
+    expect(checkedIds()).toEqual([]);
+  });
+
+  it('selects all the messages, and clears the selection, with the select all checkbox', async () => {
+    const { wrapper } = await mountList(items(3));
+    const selectAll = wrapper.find('.select-all-checkbox');
+
+    await selectAll.trigger('click');
     expect(checkedIds()).toEqual([1, 2, 3]);
 
-    await header.trigger('keydown', { key: 'Enter' });
+    await selectAll.trigger('click');
     expect(checkedIds()).toEqual([]);
   });
 });

@@ -11,3 +11,6 @@
 /tests/_craft/config/license.key
 # Published by the tests that render control panel pages
 /cpresources
+
+# Vite dev server
+/public/hot

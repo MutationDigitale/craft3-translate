@@ -1,8 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
+import { showError, showSuccess, useShortcut } from '@craftcms/cp';
 import SaveTranslations from '../../assets/components/SaveTranslations.vue';
 import { store } from '../../assets/store/TranslationsStore';
 import { mountComponent, sendActionRequest } from './helpers';
+
+// Ctrl+S on the page
+function pressSave (options = {}) {
+  const event = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true, ...options });
+  document.body.dispatchEvent(event);
+  return event;
+}
 
 async function mountSave (modifiedMessages) {
   const mounted = mountComponent(SaveTranslations);
@@ -15,11 +23,11 @@ async function mountSave (modifiedMessages) {
 describe('the save button', () => {
   it('sends the translations as JSON, which keeps their line breaks', async () => {
     sendActionRequest.mockResolvedValue({ data: { success: true, deletedIds: [] } });
-    const { wrapper, craft, emitter } = await mountSave({ fr: { 1: 'Ligne 1\nLigne 2' } });
+    const { wrapper, emitter } = await mountSave({ fr: { 1: 'Ligne 1\nLigne 2' } });
     const saved = vi.fn();
     emitter.on('translations-saved', saved);
 
-    await wrapper.find('button').trigger('click');
+    await wrapper.find('.save-button').trigger('click');
     await flushPromises();
 
     expect(sendActionRequest).toHaveBeenCalledWith(
@@ -29,44 +37,33 @@ describe('the save button', () => {
     );
     expect(saved).toHaveBeenCalledWith({ messages: { fr: { 1: 'Ligne 1\nLigne 2' } }, loadCount: 0 });
     // The success style of the notifications of Craft
-    expect(craft.cp.displaySuccess).toHaveBeenCalledWith('Translations saved');
+    expect(showSuccess).toHaveBeenCalledWith('Translations saved');
   });
 
-  it('saves with the Ctrl+S shortcut of Craft, but not with Shift', async () => {
+  it('saves with the Ctrl+S shortcut, but not with Shift', async () => {
     sendActionRequest.mockReturnValue(new Promise(() => {}));
-    const { garnish } = await mountSave({ fr: { 1: 'x' } });
+    await mountSave({ fr: { 1: 'x' } });
 
-    expect(garnish.uiLayerManager.registerShortcut).toHaveBeenCalledWith({ keyCode: 83, ctrl: true }, expect.any(Function), 0);
-
-    garnish.uiLayerManager.press({ keyCode: 83, ctrl: true, shift: true });
+    expect(pressSave({ shiftKey: true }).defaultPrevented).toBe(false);
     expect(sendActionRequest).not.toHaveBeenCalled();
 
-    garnish.uiLayerManager.press({ keyCode: 83, ctrl: true });
+    // The "Save page as" dialog of the browser isn't opened
+    expect(pressSave().defaultPrevented).toBe(true);
     expect(sendActionRequest).toHaveBeenCalledTimes(1);
 
-    // Not again while saving
-    garnish.uiLayerManager.press({ keyCode: 83, ctrl: true });
+    // Cmd+S on a Mac, not again while saving
+    pressSave({ ctrlKey: false, metaKey: true });
     expect(sendActionRequest).toHaveBeenCalledTimes(1);
   });
 
-  it('saves with Ctrl+S while the Filter or Columns menu is open, but not another layer', async () => {
-    sendActionRequest.mockReturnValue(new Promise(() => {}));
-    const { garnish } = await mountSave({ fr: { 1: 'x' } });
-    const menu = document.createElement('div');
-    menu.className = 'menu translations-menu';
+  it('registers Ctrl+S with the shortcuts of the control panel, also in the fields', async () => {
+    await mountSave({ fr: { 1: 'x' } });
 
-    garnish.uiLayerManager.addLayer(document.createElement('div'));
-    garnish.uiLayerManager.press({ keyCode: 83, ctrl: true });
-    expect(sendActionRequest, 'A modal of Craft').not.toHaveBeenCalled();
-    garnish.uiLayerManager.removeLayer();
-
-    garnish.uiLayerManager.addLayer(menu);
-    garnish.uiLayerManager.press({ keyCode: 83, ctrl: true });
-    expect(sendActionRequest).toHaveBeenCalledTimes(1);
-
-    // Removed with the menu's layer
-    garnish.uiLayerManager.removeLayer();
-    expect(garnish.uiLayerManager.shortcuts).toHaveLength(1);
+    expect(useShortcut).toHaveBeenCalledWith('Control+S', expect.any(Function), expect.objectContaining({
+      description: 'Save',
+      ignoreInputs: false,
+      preventDefault: 'always',
+    }));
   });
 
   it('marks the translations as being saved during the request: changing category doesn\'t lose them', async () => {
@@ -75,7 +72,7 @@ describe('the save button', () => {
     const { wrapper } = await mountSave({ fr: { 1: 'x' } });
 
     expect(store.getters.hasUnsavedChanges).toBe(true);
-    await wrapper.find('button').trigger('click');
+    await wrapper.find('.save-button').trigger('click');
     expect(store.getters.hasUnsavedChanges).toBe(false);
     expect(store.getters.isModified, 'Still modified until the response').toBe(true);
 
@@ -89,26 +86,55 @@ describe('the save button', () => {
   });
 
   it('does not save without changes, and removes the shortcut when it is unmounted', async () => {
-    const { wrapper, garnish } = await mountSave({});
+    const { wrapper } = await mountSave({});
 
-    garnish.uiLayerManager.press({ keyCode: 83, ctrl: true });
+    pressSave();
     expect(sendActionRequest).not.toHaveBeenCalled();
 
+    await store.dispatch('updateModifiedMessages', { fr: { 1: 'x' } });
     wrapper.unmount();
-    expect(garnish.uiLayerManager.shortcuts).toEqual([]);
-    expect(garnish.uiLayerManager.off).toHaveBeenCalledWith('addLayer', expect.any(Function));
+    expect(pressSave().defaultPrevented).toBe(false);
+    expect(sendActionRequest).not.toHaveBeenCalled();
+    expect(sendActionRequest).not.toHaveBeenCalled();
   });
 
+  it('shows why the translations are not saved', async () => {
+    sendActionRequest.mockResolvedValue({ data: { success: false, error: 'Translations not saved: the syntax of “{” is invalid.' } });
+    const { wrapper } = await mountSave({ fr: { 1: '{' } });
+
+    await wrapper.find('.save-button').trigger('click');
+    await flushPromises();
+
+    expect(showError).toHaveBeenCalledWith('Translations not saved: the syntax of “{” is invalid.');
+    expect(store.state.modifiedMessages).toEqual({ fr: { 1: '{' } });
+  });
+
+  it('leaves the state of the next page alone when the save completes after the page was left', async () => {
+    let respond;
+    sendActionRequest.mockReturnValue(new Promise((resolve) => {
+      respond = resolve;
+    }));
+    const { wrapper } = await mountSave({ fr: { 1: 'x' } });
+    await wrapper.find('.save-button').trigger('click');
+    wrapper.unmount();
+
+    // The next page saves its own translations meanwhile
+    store.commit('setSavingMessages', { fr: { 2: 'y' } });
+    respond({ data: { success: true } });
+    await flushPromises();
+
+    expect(store.state.savingMessages).toEqual({ fr: { 2: 'y' } });
+  });
 
   it('keeps the changes when the translations are not saved', async () => {
     sendActionRequest.mockRejectedValue(new Error('Network Error'));
-    const { wrapper, craft } = await mountSave({ fr: { 1: 'x' } });
+    const { wrapper } = await mountSave({ fr: { 1: 'x' } });
 
-    await wrapper.find('button').trigger('click');
+    await wrapper.find('.save-button').trigger('click');
     await flushPromises();
 
-    expect(craft.cp.displayError).toHaveBeenCalledWith('Translations not saved');
+    expect(showError).toHaveBeenCalledWith('Translations not saved');
     expect(store.state.modifiedMessages).toEqual({ fr: { 1: 'x' } });
-    expect(wrapper.find('button').element.disabled).toBe(false);
+    expect(wrapper.find('.save-button').attributes('disabled')).toBeUndefined();
   });
 });

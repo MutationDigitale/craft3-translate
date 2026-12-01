@@ -1,93 +1,78 @@
 <template>
-  <div id="translations-toolbar" class="flex flex-grow">
-    <div>
-      <button ref="filterButton" type="button" class="btn menubtn statusmenubtn" :aria-label="t('Filter: {filter}', { filter: filterLabel })"><span class="status" :class="{'disabled': emptyMessages, 'all': !emptyMessages}"></span>{{
-          filterLabel
-        }}</button>
-      <div class="menu translations-menu">
-        <ul class="padded">
-          <li>
-            <a :class="{'sel': !emptyMessages}"
-               @click="setEmptyMessages(false)">
-              <span class="status all"></span>{{ t('All') }}
-            </a>
-          </li>
+  <div id="translations-toolbar" class="translations-toolbar">
+    <div class="translations-toolbar__filter">
+      <craft-select label-sr-only :label="t('Filter')">
+        <select slot="input" class="form-control filter-select" :aria-label="t('Filter: {filter}', { filter: filterLabel })"
+                :value="filterValue" @change="setFilter($event.target.value)">
+          <option value="">{{ t('All') }}</option>
           <!-- The languages of the displayed columns, like the previous versions -->
-          <li>
-            <a :class="{'sel': emptyMessages === true}"
-               @click="setEmptyMessages(true)">
-              <span class="status disabled"></span>{{ t('Empty in any displayed language') }}
-            </a>
-          </li>
+          <option value="*">{{ t('Empty in any displayed language') }}</option>
           <!-- The messages without a translation in a language, even when its column is hidden -->
-          <li v-for="language in languages" :key="language.id" :id="'filter-aria-option-' + language.id">
-            <a :id="'filter-option-' + language.id"
-               :class="{'sel': emptyMessages === language.id}"
-               @click="setEmptyMessages(language.id)">
-              <span class="status disabled"></span>{{ t('Empty in {language}', { language: language.displayName }) }}
-            </a>
-          </li>
-        </ul>
+          <option v-for="language in languages" :key="language.id" :value="language.id">
+            {{ t('Empty in {language}', { language: language.displayName }) }}
+          </option>
+        </select>
+      </craft-select>
+    </div>
+    <craft-input-search class="translations-toolbar__search" label-sr-only :label="t('Search')">
+      <input type="text" inputmode="search" slot="input" class="form-control" autocomplete="off" enterkeyhint="search"
+             :placeholder="t('Search')" :aria-label="t('Search')" v-model="search">
+      <craft-icon slot="prefix" name="search" appearance="plain" aria-hidden="true"></craft-icon>
+    </craft-input-search>
+    <craft-popover placement="bottom-end" class="columns-menu">
+      <craft-button slot="invoker" type="button" icon="sliders" :aria-label="t('Columns')">{{ t('Columns') }}</craft-button>
+      <div slot="content" class="translations-menu columns-menu__content">
+        <craft-checkbox v-for="language in languages" :key="language.id" :label="language.displayName">
+          <input :id="`language-checkbox-${language.id}`" type="checkbox" slot="input" class="form-control"
+                 :checked="language.checked"
+                 @input="setLanguages(language.id, $event.target.checked)">
+          <label slot="label" :for="`language-checkbox-${language.id}`">
+            <span>{{ language.displayName }}</span>
+            <span class="text-quiet" v-if="language.nativeName"> – {{ language.nativeName }}</span>
+          </label>
+        </craft-checkbox>
+        <craft-checkbox v-for="column in columns" :key="column.key" :label="t(column.name)">
+          <input :id="`column-checkbox-${column.key}`" type="checkbox" slot="input" class="form-control"
+                 :checked="column.checked"
+                 @input="setColumns(column.key, $event.target.checked)">
+          <label slot="label" :for="`column-checkbox-${column.key}`">{{ t(column.name) }}</label>
+        </craft-checkbox>
       </div>
-    </div>
-    <div class="flex-grow texticon search icon search-container">
-      <input class="text fullwidth" type="text" autocomplete="off" :placeholder="t('Search')" :aria-label="t('Search')"
-             v-model="search">
-    </div>
-    <div>
-      <button type="button" class="btn menubtn" data-icon="sliders" :aria-label="t('Columns')">{{ t('Columns') }}</button>
-      <div class="menu translations-menu">
-        <ul class="padded checkbox-menu">
-          <li v-for="language in languages" :key="language.id" class="checkbox-menu-item">
-            <input :id="`language-checkbox-${language.id}`"
-                   class="checkbox"
-                   type="checkbox"
-                   :checked="language.checked"
-                   @input="setLanguages(language.id, $event.target.checked)">
-            <label :for="`language-checkbox-${language.id}`">
-              <span>{{ language.displayName }}</span>
-              <span class="light" v-if="language.nativeName"> – {{ language.nativeName }}</span>
-            </label>
-          </li>
-          <li v-for="column in columns" :key="column.key" class="checkbox-menu-item">
-            <input :id="`column-checkbox-${column.key}`"
-                   class="checkbox"
-                   type="checkbox"
-                   :checked="column.checked"
-                   @input="setColumns(column.key, $event.target.checked)">
-            <label :for="`column-checkbox-${column.key}`">
-              {{ t(column.name) }}
-            </label>
-          </li>
-        </ul>
-      </div>
-    </div>
-    <div v-if="addPermission" class="textarea-container">
-      <textarea class="text" rows="1" v-model="messageToAdd" :placeholder="t('Message')" :aria-label="t('Message')"></textarea>
-    </div>
-    <div v-if="addPermission">
-      <button class="btn" type="button" @click="addMessage()"
-              :disabled="isAdding || messageToAdd === null || messageToAdd.trim() === ''">
-        {{ t('Add') }}
-      </button>
+    </craft-popover>
+    <div v-if="addPermission || savePermission" class="translations-toolbar__actions">
+      <template v-if="addPermission">
+        <!-- A textarea, for the messages on several lines: one line high like the other controls, and taller with more lines -->
+        <craft-textarea label-sr-only :label="t('Message')" class="translations-toolbar__message"
+                        :class="{'translations-toolbar__message--multiline': messageLines > 1}" :rows="messageLines">
+          <textarea slot="input" class="form-control" :rows="messageLines" v-model="messageToAdd"
+                    :placeholder="t('Message')" :aria-label="t('Message')"></textarea>
+        </craft-textarea>
+        <craft-button type="button" icon="plus" class="add-button" @click="canAdd && addMessage()"
+                      :disabled="!canAdd || null" :loading="isAdding || null">
+          {{ t('Add') }}
+        </craft-button>
+      </template>
+      <SaveTranslations v-if="savePermission" class="translations-toolbar__save"></SaveTranslations>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useStore } from 'vuex';
+import { showError, showSuccess } from '@craftcms/cp';
 import { postAction, useCraft } from '../helpers';
+import SaveTranslations from './SaveTranslations.vue';
 
 defineProps({
   addPermission: Boolean,
+  savePermission: Boolean,
 });
 
 const store = useStore();
-const { craft, jquery, t } = useCraft();
+const { t } = useCraft();
 
 const messageToAdd = ref('');
-const filterButton = ref(null);
 
 const isAdding = computed(() => store.state.isAdding);
 const languages = computed(() => store.state.languages);
@@ -110,30 +95,21 @@ const filterLabel = computed(() => {
   return t('Empty in {language}', { language: language?.displayName ?? emptyMessages.value });
 });
 
-// The menu of Craft only knows the options rendered when the page loaded: the options of the languages are added once
-// they're loaded, so the menu closes when they're chosen, and they can be reached with the keyboard
-function registerFilterOptions () {
-  const menu = jquery?.(filterButton.value).data('menubtn')?.menu;
-  if (!menu) {
-    return;
+// The value of the filter select: '' for all, '*' for empty in any displayed language, or a language ID
+const filterValue = computed(() => {
+  if (!emptyMessages.value) {
+    return '';
   }
-  // The options of the previous category's languages aren't in the menu anymore (it's detached from the page when closed)
-  const inMenu = (index, option) => menu.$container[0].contains(option);
-  menu.$options = menu.$options.filter(inMenu);
-  if (menu.$ariaOptions) {
-    menu.$ariaOptions = menu.$ariaOptions.filter(inMenu);
-  }
-  const $options = menu.$container.find('a').not(menu.$options);
-  if ($options.length > 0) {
-    menu.addOptions($options);
-  }
-}
+  return emptyMessages.value === true ? '*' : emptyMessages.value;
+});
 
-// Once the options of the languages are rendered
-watch(languages, registerFilterOptions, { flush: 'post' });
+// The lines of the message to add, at most 6 (then it scrolls)
+const messageLines = computed(() => Math.min((messageToAdd.value ?? '').split(/\r\n|\r|\n/).length, 6));
 
-function setEmptyMessages (value) {
-  store.commit('setEmptyMessages', value);
+const canAdd = computed(() => !isAdding.value && messageToAdd.value !== null && messageToAdd.value.trim() !== '');
+
+function setFilter (value) {
+  store.commit('setEmptyMessages', value === '' ? false : (value === '*' ? true : value));
 }
 
 function setLanguages (languageId, checked) {
@@ -150,10 +126,10 @@ function addMessage () {
   const message = messageToAdd.value;
   const addCategory = category.value;
 
-  postAction(craft, 'translations-admin/messages/add', { message, category: addCategory })
+  postAction('translations-admin/messages/add', { message, category: addCategory })
     .then((response) => {
       if (response.data.success) {
-        craft.cp.displaySuccess(t('Translation added'));
+        showSuccess(t('Translation added'));
         // Kept when it was changed during the request
         if (messageToAdd.value === message) {
           messageToAdd.value = '';
@@ -164,11 +140,11 @@ function addMessage () {
         }
       } else {
         // The message is kept, to change it or try again
-        craft.cp.displayError(response.data.error || t('Translation not added'));
+        showError(response.data.error || t('Translation not added'));
       }
     })
     .catch(() => {
-      craft.cp.displayError(t('Translation not added'));
+      showError(t('Translation not added'));
     })
     .finally(() => {
       store.commit('setIsAdding', false);
@@ -176,35 +152,62 @@ function addMessage () {
 }
 </script>
 
-<style lang="scss" scoped>
-@use "craftcms-sass/mixins" as *;
-
-#translations-toolbar {
+<style scoped>
+.translations-toolbar {
+  display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--c-spacing-md);
+  margin-block-end: var(--c-spacing-lg);
 }
 
-.search-container {
-  flex: 2;
+.translations-toolbar__filter {
+  flex: 0 0 auto;
+  width: 14rem;
 }
 
-.textarea-container {
-  height: 34px;
+.translations-toolbar__search {
+  flex: 1 1 14rem;
+}
+
+.translations-toolbar__actions {
+  display: flex;
+  flex: 1 1 22rem;
+  align-items: flex-start;
+  gap: var(--c-spacing-md);
+}
+
+.translations-toolbar__message {
   flex: 1;
+  min-width: 10rem;
 }
 
-textarea {
-  min-width: 160px;
-  overflow-x: hidden;
-  min-height: 34px;
-  height: 34px;
-  width: 100%;
+/* One line high, like the other controls of the toolbar */
+.translations-toolbar__message textarea {
+  box-sizing: border-box;
+  height: var(--c-size-control-md);
+  min-height: var(--c-size-control-md);
+  padding-block: 0;
+  line-height: calc(var(--c-size-control-md) - 2px);
+  resize: none;
+  overflow: hidden;
 }
 
-.checkbox-menu {
-  padding: 6px 0;
+.translations-toolbar__message--multiline textarea {
+  height: auto;
+  padding-block: 6px;
+  line-height: 1.5;
+  overflow-y: auto;
 }
 
-.checkbox-menu-item {
-  padding: 7px 0;
+.translations-toolbar__save {
+  margin-inline-start: auto;
+}
+
+.columns-menu__content {
+  display: grid;
+  gap: var(--c-spacing-sm);
+  padding: var(--c-spacing-md);
+  min-width: 14rem;
 }
 </style>

@@ -2,84 +2,66 @@
 
 namespace mutation\translate\controllers;
 
-use Craft;
-use mutation\translate\base\Controller;
-use mutation\translate\Translate;
+use CraftCms\Cms\Http\Responses\CpScreenResponse;
+use mutation\translate\models\Settings;
+use mutation\translate\services\ExportService;
+use mutation\translate\services\ImportService;
+use mutation\translate\services\MessagesService;
+use mutation\translate\services\TemplateService;
+use Symfony\Component\HttpFoundation\Response;
+
+use function CraftCms\Cms\t;
 
 class UtilitiesController extends Controller
 {
-    public function actionIndex()
-    {
-        $this->requirePermission(Translate::TRANSLATIONS_UTILITIES_PERMISSION);
-
-        return $this->renderCpPage(
-            'translations-admin/utilities',
-            Craft::t('translations-admin', 'Utilities'),
-            'translations-admin/translations-utilities',
-            'utilities',
-            [
-                'fullPageForm' => false,
-            ]
-        );
+    public function __construct(
+        Settings $settings,
+        private readonly TemplateService $template,
+        private readonly ImportService $import,
+        private readonly ExportService $export,
+        private readonly MessagesService $messages,
+    ) {
+        parent::__construct($settings);
     }
 
-    public function actionMissing()
+    public function index(): CpScreenResponse
     {
-        $this->requirePermission(Translate::TRANSLATIONS_UTILITIES_PERMISSION);
-        $this->requirePostRequest();
-
-        $translationsImported = Translate::getInstance()->template->parseTemplates();
-
-        return $this->asSuccess(Craft::t(
-            'translations-admin',
-            '{count} translation(s) imported.',
-            ['count' => $translationsImported]
-        ));
+        return $this->cpPage('Utilities', t('Utilities', category: 'translations-admin'), 'utilities');
     }
 
-    public function actionImport()
+    public function missing(): Response
     {
-        $this->requirePermission(Translate::TRANSLATIONS_UTILITIES_PERMISSION);
-        $this->requirePostRequest();
+        $count = $this->template->parseTemplates();
 
-        $translationsImported = Translate::getInstance()->import->importPhpTranslationsToDatabase();
+        return $this->asSuccess(t('{count} translation(s) imported.', ['count' => $count], 'translations-admin'));
+    }
 
-        if (!is_int($translationsImported)) {
-            return $this->asFailure(Craft::t('translations-admin', 'Translations couldn’t be imported to the database.'));
+    public function import(): Response
+    {
+        $count = $this->import->importPhpTranslationsToDatabase();
+
+        if (! is_int($count)) {
+            return $this->asFailure(t('Translations couldn’t be imported to the database.', category: 'translations-admin'));
         }
 
-        return $this->asSuccess(Craft::t(
-            'translations-admin',
-            '{count} translation(s) imported to the database.',
-            ['count' => $translationsImported]
-        ));
+        return $this->asSuccess(t('{count} translation(s) imported to the database.', ['count' => $count], 'translations-admin'));
     }
 
-    public function actionExport()
+    public function export(): Response
     {
-        $this->requirePermission(Translate::TRANSLATIONS_UTILITIES_PERMISSION);
-        $this->requirePostRequest();
+        $count = $this->export->exportDatabaseTranslationsToPhp();
 
-        $translationsExported = Translate::getInstance()->export->exportDatabaseTranslationsToPhp();
-
-        if (!is_int($translationsExported)) {
-            return $this->asFailure(Craft::t('translations-admin', 'Translations couldn’t be exported to PHP files.'));
+        if (! is_int($count)) {
+            return $this->asFailure(t('Translations couldn’t be exported to PHP files.', category: 'translations-admin'));
         }
 
-        return $this->asSuccess(Craft::t(
-            'translations-admin',
-            '{count} translation(s) exported to PHP files.',
-            ['count' => $translationsExported]
-        ));
+        return $this->asSuccess(t('{count} translation(s) exported to PHP files.', ['count' => $count], 'translations-admin'));
     }
 
-    public function actionDelete()
+    public function delete(): Response
     {
-        $this->requirePermission(Translate::TRANSLATIONS_UTILITIES_PERMISSION);
-        $this->requirePostRequest();
+        $this->messages->deleteAllMessages();
 
-        Translate::getInstance()->messages->deleteAllMessages();
-
-        return $this->asSuccess(Craft::t('translations-admin', 'All translations deleted.'));
+        return $this->asSuccess(t('All translations deleted.', category: 'translations-admin'));
     }
 }

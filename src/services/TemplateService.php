@@ -2,9 +2,16 @@
 
 namespace mutation\translate\services;
 
-use Craft;
-use craft\helpers\FileHelper;
-use mutation\translate\Translate;
+use CraftCms\Aliases\Aliases;
+use CraftCms\Cms\Support\Facades\Deprecator;
+use CraftCms\Cms\Support\Facades\Path;
+use CraftCms\Cms\Support\Facades\Twig;
+use CraftCms\Cms\Support\File;
+use CraftCms\Cms\View\TemplateMode;
+use CraftCms\Cms\View\TemplateRoots;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Log;
+use mutation\translate\models\Settings;
 use Throwable;
 use Twig\Node\CheckToStringNode;
 use Twig\Node\Expression\ArrayExpression;
@@ -13,10 +20,16 @@ use Twig\Node\Expression\FilterExpression;
 use Twig\Node\ModuleNode;
 use Twig\Node\Node;
 use Twig\Source;
-use yii\base\Component;
 
-class TemplateService extends Component
+class TemplateService
 {
+    public function __construct(
+        private readonly MessagesService $messages,
+        private readonly SourceMessageService $sourceMessages,
+        private readonly Settings $settings,
+        private readonly TemplateRoots $templateRoots,
+    ) {}
+
     private const TRANSLATE_FILTERS = ['t', 'translate'];
 
     /**
@@ -26,35 +39,32 @@ class TemplateService extends Component
      */
     public function parseTemplates(): int
     {
-        $view = Craft::$app->getView();
-        $oldTemplateMode = $view->getTemplateMode();
-        $view->setTemplateMode('site');
-        $twig = $view->getTwig();
+        $twig = Twig::get(TemplateMode::Site);
 
         $messages = [];
 
-        try {
-            foreach ($this->getTemplateFiles() as $file) {
-                $contents = file_get_contents($file);
-                if ($contents === false || str_contains($contents, "\0")) {
-                    // Not a template (e.g. an image)
-                    continue;
-                }
+        foreach ($this->getTemplateFiles() as $file) {
+            $contents = file_get_contents($file);
+            if ($contents === false || str_contains($contents, "\0")) {
+                // Not a template (e.g. an image)
+                continue;
+            }
 
-                try {
+            try {
+                if (str_ends_with($file, '.blade.php')) {
+                    $this->listBladeCalls($contents, $messages);
+                } elseif (! str_ends_with($file, '.php')) {
                     $twigSource = new Source($contents, basename($file), $file);
                     $this->listFunctionCalls($twig->parse($twig->tokenize($twigSource)), $messages);
-                } catch (Throwable $e) {
-                    Craft::warning("Failed to parse template: {$file} ({$e->getMessage()})", __METHOD__);
                 }
+            } catch (Throwable $e) {
+                Log::warning("Failed to parse template: {$file} ({$e->getMessage()})");
             }
-        } finally {
-            $view->setTemplateMode($oldTemplateMode);
         }
 
-        $settings = Translate::getInstance()->settings;
+        $settings = $this->settings;
         $categories = $settings->getCategories();
-        $sourceMessageService = Translate::getInstance()->sourceMessage;
+        $sourceMessageService = $this->sourceMessages;
         $count = 0;
 
         foreach ($messages as $message) {
@@ -71,7 +81,7 @@ class TemplateService extends Component
 
         // Added without a translation: the other GraphQL results don't change
         if ($count > 0) {
-            Translate::getInstance()->messages->invalidateStaticMessagesCaches();
+            $this->messages->invalidateStaticMessagesCaches();
         }
 
         return $count;
@@ -86,7 +96,9 @@ class TemplateService extends Component
 
         foreach ($this->getTemplatePaths() as $path) {
             if (is_dir($path)) {
-                $files = array_merge($files, FileHelper::findFiles($path));
+                foreach (File::allFiles($path, true) as $file) {
+                    $files[] = $file->getPathname();
+                }
             }
         }
 
@@ -95,32 +107,169 @@ class TemplateService extends Component
 
     private function getTemplatePaths(): array
     {
-        $view = Craft::$app->getView();
-
         // Get template roots from registered site templates
-        $paths = array_merge(...array_values($view->getSiteTemplateRoots()));
+        $paths = array_merge(...array_values($this->templateRoots->roots(TemplateMode::Site)));
 
-        // Get additional paths from the `config/translations.php` file
-        $config = Craft::$app->getConfig()->getConfigFromFile('translations');
-        foreach ((array)($config['templatePaths'] ?? []) as $path) {
+        // Additional paths: the `templatePaths` setting (e.g. in `config/craft/translations-admin.php`), and the
+        // `config/translations.php` file of the Craft 5 versions
+        $additionalPaths = $this->settings->templatePaths;
+        $legacyPaths = (array) config('translations.templatePaths', []);
+        if ($legacyPaths !== []) {
+            Deprecator::log(
+                'translations-admin.templatePaths',
+                'The `templatePaths` of `config/translations.php` should be moved to the `templatePaths` setting of `config/craft/translations-admin.php`.',
+            );
+            $additionalPaths = [...$additionalPaths, ...$legacyPaths];
+        }
+
+        foreach ($additionalPaths as $path) {
             if (!is_string($path) || trim($path) === '') {
                 continue;
             }
 
             // Skipped instead of failing, so the other templates are still parsed (e.g. an alias that isn't defined)
-            $directory = Craft::getAlias($path, false);
+            $directory = Aliases::get($path, false);
             if ($directory === false || !is_dir($directory)) {
-                Craft::warning("Skipped the \"{$path}\" template path, it isn't a directory.", __METHOD__);
+                Log::warning("Skipped the \"{$path}\" template path, it isn't a directory.");
                 continue;
             }
 
             $paths[] = $directory;
         }
 
-        // Add default templates path
-        $paths[] = Craft::getAlias('@templates');
+        // The default templates path, and the Blade views of the site
+        $paths[] = Path::siteTemplates();
+        foreach ((array) config('view.paths', []) as $path) {
+            if (is_string($path)) {
+                $paths[] = $path;
+            }
+        }
 
-        return array_unique(array_map(fn($path) => FileHelper::normalizePath($path), $paths));
+        return array_unique(array_map(fn ($path) => File::normalizePath($path), $paths));
+    }
+
+    /**
+     * Lists the messages of the `t()` calls of a Blade view (e.g. `{{ t('Home', category: 'site') }}`), when the message and
+     * the category are texts (not variables or expressions, which can't be known by parsing). Like the helper, the category
+     * is `app` when it's omitted.
+     */
+    private function listBladeCalls(string $contents, array &$list): void
+    {
+        $tokens = array_values(array_filter(
+            token_get_all(Blade::compileString($contents)),
+            fn ($token) => ! is_array($token) || ! in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true),
+        ));
+
+        foreach ($tokens as $index => $token) {
+            if (! $this->isTranslateFunction($token) || ($tokens[$index + 1] ?? null) !== '(') {
+                continue;
+            }
+
+            // Not a method, a static method or a function declaration named `t`
+            $previous = $tokens[$index - 1] ?? null;
+            if (is_array($previous) && in_array($previous[0], [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW], true)) {
+                continue;
+            }
+
+            $arguments = $this->getCallArguments($tokens, $index + 1);
+            $message = $this->getStringValue($arguments[0] ?? []);
+            if ($message === null) {
+                continue;
+            }
+
+            $category = 'app';
+            if (isset($arguments['category'])) {
+                $category = $this->getStringValue($arguments['category']);
+            } elseif (isset($arguments[2])) {
+                $category = $this->getStringValue($arguments[2]);
+            }
+
+            if ($category !== null) {
+                $list[] = ['value' => $message, 'category' => $category];
+            }
+        }
+    }
+
+    /**
+     * Returns whether a token is the `t()` helper of Craft: `t`, `\CraftCms\Cms\t` or `CraftCms\Cms\t`.
+     */
+    private function isTranslateFunction(mixed $token): bool
+    {
+        if (! is_array($token)) {
+            return false;
+        }
+
+        return match ($token[0]) {
+            T_STRING => $token[1] === 't',
+            T_NAME_FULLY_QUALIFIED, T_NAME_QUALIFIED => ltrim($token[1], '\\') === 'CraftCms\\Cms\\t',
+            default => false,
+        };
+    }
+
+    /**
+     * Returns the tokens of the arguments of a call, indexed by position or by name (e.g. `category:`).
+     *
+     * @param int $openIndex The index of the opening parenthesis
+     * @return array<int|string, array>
+     */
+    private function getCallArguments(array $tokens, int $openIndex): array
+    {
+        $arguments = [];
+        $current = [];
+        $position = 0;
+        $name = null;
+        $depth = 0;
+
+        for ($i = $openIndex + 1, $count = count($tokens); $i < $count; $i++) {
+            $token = $tokens[$i];
+            $text = is_array($token) ? $token[1] : $token;
+
+            if ($depth === 0 && ($text === ',' || $text === ')')) {
+                $arguments[$name ?? $position++] = $current;
+                $current = [];
+                $name = null;
+                if ($text === ')') {
+                    break;
+                }
+
+                continue;
+            }
+
+            if (in_array($text, ['(', '[', '{'], true) || (is_array($token) && in_array($token[0], [T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES], true))) {
+                $depth++;
+            } elseif (in_array($text, [')', ']', '}'], true)) {
+                $depth--;
+            }
+
+            // A named argument: the name followed by a colon
+            if ($depth === 0 && $current === [] && is_array($token) && $token[0] === T_STRING && ($tokens[$i + 1] ?? null) === ':') {
+                $name = $token[1];
+                $i++;
+
+                continue;
+            }
+
+            $current[] = $token;
+        }
+
+        return $arguments;
+    }
+
+    /**
+     * Returns the value of an argument when it's a text (a single quoted or double quoted string without variables).
+     */
+    private function getStringValue(array $tokens): ?string
+    {
+        if (count($tokens) !== 1 || ! is_array($tokens[0]) || $tokens[0][0] !== T_CONSTANT_ENCAPSED_STRING) {
+            return null;
+        }
+
+        $literal = $tokens[0][1];
+        $value = substr($literal, 1, -1);
+
+        return $literal[0] === "'"
+            ? str_replace(['\\\\', "\\'"], ['\\', "'"], $value)
+            : stripcslashes($value);
     }
 
     private function listFunctionCalls(Node $node, array &$list): void

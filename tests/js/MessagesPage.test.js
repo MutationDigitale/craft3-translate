@@ -1,0 +1,68 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { router } from '@inertiajs/vue3';
+import MessagesPage from '../../assets/pages/Messages.vue';
+import { store } from '../../assets/store/TranslationsStore';
+import { sendActionRequest } from './helpers';
+
+const props = {
+  title: 'Messages',
+  categories: ['site', 'emails'],
+  category: 'site',
+  categoriesUrl: '/admin/translations-admin',
+  permissions: { save: true, add: true, delete: true, export: true },
+};
+
+// The listener of the Inertia visits registered by the page
+function beforeVisit (url) {
+  const listener = router.on.mock.calls.find(([event]) => event === 'before')[1];
+  const event = { detail: { visit: { url: new URL(url, window.location.origin), method: 'get' } }, preventDefault: vi.fn() };
+  listener(event);
+  return event;
+}
+
+describe('the messages page', () => {
+  beforeEach(() => {
+    // The messages aren't loaded
+    sendActionRequest.mockReturnValue(new Promise(() => {}));
+  });
+
+  it('starts with a new state, and changes category with its props', async () => {
+    store.commit('setSearch', 'from another visit');
+    const wrapper = mount(MessagesPage, { props, attachTo: document.getElementById('main') });
+
+    expect(store.state.search).toBe('');
+    expect(store.state.category).toBe('site');
+
+    await wrapper.setProps({ category: 'emails' });
+    expect(store.state.category).toBe('emails');
+  });
+
+  it('asks to confirm leaving the unsaved changes, but not the ones being saved for another category', async () => {
+    mount(MessagesPage, { props, attachTo: document.getElementById('main') });
+    await flushPromises();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+    expect(beforeVisit('/admin/translations-admin/export-messages').preventDefault).not.toHaveBeenCalled();
+
+    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Unsaved' } });
+    expect(beforeVisit('/admin/translations-admin/emails').preventDefault).toHaveBeenCalled();
+    expect(beforeVisit('/admin/translations-admin/export-messages').preventDefault).toHaveBeenCalled();
+    expect(confirm).toHaveBeenCalledTimes(2);
+
+    // Being saved: the request goes on when another category is opened, not when the page is left
+    store.commit('setSavingMessages', { fr: { 1: 'Unsaved' } });
+    expect(beforeVisit('/admin/translations-admin/emails').preventDefault).not.toHaveBeenCalled();
+    expect(beforeVisit('/admin/translations-admin/export-messages').preventDefault).toHaveBeenCalled();
+  });
+
+  it('stops listening to the visits once left', () => {
+    const removeListener = vi.fn();
+    router.on.mockReturnValueOnce(removeListener);
+    const wrapper = mount(MessagesPage, { props, attachTo: document.getElementById('main') });
+
+    wrapper.unmount();
+
+    expect(removeListener).toHaveBeenCalled();
+  });
+});

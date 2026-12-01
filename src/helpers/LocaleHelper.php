@@ -2,8 +2,8 @@
 
 namespace mutation\translate\helpers;
 
-use Craft;
-use craft\i18n\Locale;
+use CraftCms\Cms\Support\Facades\I18N;
+use CraftCms\Cms\Translation\Locale;
 
 /**
  * Locale helpers
@@ -19,10 +19,10 @@ class LocaleHelper
      */
     public static function getSiteLocales(): array
     {
-        $siteLocales = Craft::$app->getI18n()->getSiteLocales();
-        usort($siteLocales, fn(Locale $a, Locale $b) => strcmp($a->id, $b->id));
-
-        return $siteLocales;
+        return I18N::getSiteLocales()
+            ->sort(fn (Locale $a, Locale $b) => strcmp($a->id, $b->id))
+            ->values()
+            ->all();
     }
 
     /**
@@ -30,6 +30,6 @@ class LocaleHelper
      */
     public static function getSiteLocaleIds(): array
     {
-        return array_map(fn(Locale $locale) => $locale->id, self::getSiteLocales());
+        return array_map(fn (Locale $locale) => $locale->id, self::getSiteLocales());
     }
 }

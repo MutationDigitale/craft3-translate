@@ -1,5 +1,33 @@
 # Changelog
 
+## 5.0.0-beta.1 - Unreleased
+
+> [!IMPORTANT]
+> This is a beta release for Craft 6 (currently in beta), and requires PHP 8.5. Update to 4.3.0 on Craft 5 and run its migrations before upgrading to Craft 6.
+
+### Added
+- Add support for Craft 6
+- The "Parse templates" utility also finds the translations of the Blade templates (e.g. `{{ t('Home', category: 'site') }}`)
+- The "Add missing translations from templates only" setting also includes the translations of the Blade templates
+- Add the `templatePaths` setting, to set the additional folders of templates to parse in `config/craft/translations-admin.php`
+- Add the "Save HTML in translations" permission: the translations with HTML can change the site and the control panel (e.g. the instructions of the fields), so the users without it (except the admins) can't save, paste or import new or changed translations with HTML
+- Translations with an invalid syntax (e.g. a brace that isn't closed) aren't saved or imported, and the ones already saved are shown as they are instead of failing the pages
+
+### Changed
+- The pages of the plugin open without reloading the control panel, and use the design of the Craft 6 control panel
+- The messages without a translation fall back to the other locales (e.g. `fr-CA` to `fr`) and to the PHP translation files of the category
+- Leaving the messages page for another page of the control panel, or with the Back and Forward buttons, asks to confirm when there are unsaved changes
+- The "Export DB translations to PHP" utility doesn't write the messages without a translation, so they fall back to the message or another language
+- Imports and utilities show their result without reloading the page
+- The console commands are now `php artisan translations-admin:import`, `translations-admin:export` and `translations-admin:delete`
+
+### Deprecated
+- The `templatePaths` of `config/translations.php`: use the `templatePaths` setting
+
+### Removed
+- The categories can only contain letters, numbers, hyphens and underscores (a limit of Craft 6): the other categories (e.g. `forms/contact`) are skipped, and can't be saved in the settings
+- The "Source Language" setting: Craft 6 always translates the messages
+
 ## 4.3.0 - 2026-12-01
 
 > [!IMPORTANT]
