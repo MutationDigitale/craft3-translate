@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { showNotice } from '@craftcms/cp';
 import { flushPromises } from '@vue/test-utils';
 import TranslationsList from '../../assets/components/TranslationsList.vue';
 import { clone } from '../../assets/helpers';
-import { store } from '../../assets/store/TranslationsStore';
+import { keepChanges, store } from '../../assets/store/TranslationsStore';
 import { items, languages, mountComponent, sendActionRequest, sourceMessage } from './helpers';
 
 async function mountList (sourceMessages, { savePermission = true } = {}) {
@@ -423,5 +424,22 @@ describe('the translations list', () => {
 
     await selectAll.trigger('click');
     expect(checkedIds()).toEqual([]);
+  });
+
+  it('restores the changes kept for the category when its messages are loaded', async () => {
+    keepChanges('site', { fr: { 1: 'Gardé', 99: 'Deleted meanwhile' } });
+    const { wrapper } = await mountList([sourceMessage(1, 'Kept', { fr: 'Bonjour' })]);
+
+    expect(textarea(wrapper, 'Kept', 'fr').element.value).toBe('Gardé');
+    expect(store.state.modifiedMessages).toEqual({ fr: { 1: 'Gardé' } });
+    expect(showNotice).toHaveBeenCalledWith('Your unsaved changes were restored.');
+  });
+
+  it('says the translations couldn\'t be loaded instead of an empty category', async () => {
+    sendActionRequest.mockRejectedValue(new Error('Network Error'));
+    const { wrapper } = mountComponent(TranslationsList, { currentCategory: 'site', savePermission: true });
+    await flushPromises();
+
+    expect(wrapper.find('craft-empty').attributes('label')).toBe('Translations could not be loaded');
   });
 });

@@ -2,4 +2,12 @@
 /.ddev export-ignore
 /.github export-ignore
 /tests export-ignore
-/codeception.yml export-ignore
+/assets export-ignore
+/.editorconfig export-ignore
+/eslint.config.mjs export-ignore
+/package.json export-ignore
+/package-lock.json export-ignore
+/pint.json export-ignore
+/TODO.md export-ignore
+/vite.config.mjs export-ignore
+/vitest.config.mjs export-ignore

@@ -111,6 +111,26 @@ class SourceMessageService
     }
 
     /**
+     * Returns the translations of source messages, indexed by source message ID and language.
+     *
+     * @param  int[]  $ids
+     * @return array<int, array<string, string|null>>
+     *
+     * @internal
+     */
+    public function getTranslationsByIds(array $ids): array
+    {
+        $translations = [];
+        foreach (array_chunk(array_values(array_unique($ids)), 1000) as $chunk) {
+            foreach (DB::table(Message::TABLE)->whereIn('id', $chunk)->get(['id', 'language', 'translation']) as $row) {
+                $translations[(int) $row->id][$row->language] = $row->translation;
+            }
+        }
+
+        return $translations;
+    }
+
+    /**
      * Returns the translations of a category, indexed by source message ID and language.
      *
      * @return array<int, array<string, string|null>>

@@ -3,7 +3,7 @@
   "description": "Translate messages in the control panel",
   "type": "craft-plugin",
   "support": {
-    "docs": "https://github.com/MutationDigitale/craft3-translate/blob/master/README.md",
+    "docs": "https://github.com/MutationDigitale/craft3-translate/blob/5.0.0/README.md",
     "issues": "https://github.com/MutationDigitale/craft3-translate/issues"
   },
   "license": "proprietary",
@@ -34,7 +34,7 @@
     "hasCpSettings": true,
     "hasCpSection": true,
     "schemaVersion": "5.0.0",
-    "changelogUrl": "https://raw.githubusercontent.com/MutationDigitale/craft3-translate/master/CHANGELOG.md",
+    "changelogUrl": "https://raw.githubusercontent.com/MutationDigitale/craft3-translate/5.0.0/CHANGELOG.md",
     "class": "mutation\\translate\\Translate"
   },
   "config": {

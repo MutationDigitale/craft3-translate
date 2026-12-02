@@ -5,10 +5,12 @@ namespace mutation\translate\controllers;
 use CraftCms\Cms\Http\Responses\CpScreenResponse;
 use CraftCms\Cms\Support\Url;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use mutation\translate\models\Settings;
 use mutation\translate\services\ImportService;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 use function CraftCms\Cms\t;
 
@@ -26,7 +28,7 @@ class ImportController extends Controller
         return $this->cpPage('Import', t('Import', category: 'translations-admin'), 'import', [
             'categories' => $this->getCategoryOptions(),
             'languageHeaders' => $this->import->getLanguageHeaders(),
-            'selectedCategory' => (string) $request->input('category', ''),
+            'selectedCategory' => is_string($category = $request->input('category')) ? $category : '',
         ]);
     }
 
@@ -52,6 +54,11 @@ class ImportController extends Controller
             $result = $this->import->importCsv($tempPath, $category);
         } catch (InvalidArgumentException $e) {
             return $this->asFailure($e->getMessage());
+        } catch (Throwable $e) {
+            // E.g. a database error: an error message instead of an error page
+            Log::error('The translations couldn’t be imported: '.$e->getMessage(), ['exception' => $e]);
+
+            return $this->asFailure(t('The file couldn’t be imported.', category: 'translations-admin'));
         } finally {
             @unlink($tempPath);
             @rmdir($tempDir);

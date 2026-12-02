@@ -104,7 +104,7 @@ return [
     '{count} translation(s) imported to the database.' => '{count} traduction(s) importée(s) dans la base de données.',
     '{count} translation(s) imported.' => '{count} traduction(s) importée(s).',
     '{created, plural, =1{# key} other{# keys}} created.' => '{created, plural, one{# clé créée} other{# clés créées}}.',
-    '{first} – {last} of {total, plural, =1{# translation} other{# translations}}' => '{first} – {last} sur {total, plural, =1{# traduction} other{# traductions}}',
+    '{first} – {last} of {total, plural, =1{# translation} other{# translations}}' => '{first} – {last} sur {total, plural, one{# traduction} other{# traductions}}',
     'Categories can only contain letters, numbers, hyphens and underscores: {categories}.' => 'Les catégories ne peuvent contenir que des lettres, des chiffres, des traits d’union et des traits de soulignement : {categories}.',
     'Choose a file' => 'Choisir un fichier',
     'Filter' => 'Filtre',
@@ -120,4 +120,7 @@ return [
     'Translations not saved: you aren’t allowed to save HTML in the translations (“{translation}”).' => 'Traductions non enregistrées : vous n’avez pas la permission d’enregistrer du HTML dans les traductions (« {translation} »).',
     'Translations not pasted: you aren’t allowed to save HTML in the translations (“{translation}”).' => 'Traductions non collées : vous n’avez pas la permission d’enregistrer du HTML dans les traductions (« {translation} »).',
     'You aren’t allowed to save HTML in the translations (“{translation}” of “{key}”).' => 'Vous n’avez pas la permission d’enregistrer du HTML dans les traductions (« {translation} » de « {key} »).',
+    'The file couldn’t be imported.' => 'Le fichier n’a pas pu être importé.',
+    'Your unsaved changes are kept: they’ll be restored when you open the “{category}” category again.' => 'Vos modifications non enregistrées sont conservées : elles seront restaurées à la prochaine ouverture de la catégorie « {category} ».',
+    'Your unsaved changes were restored.' => 'Vos modifications non enregistrées ont été restaurées.',
 ];

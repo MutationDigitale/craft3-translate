@@ -4,7 +4,7 @@
       <craft-spinner></craft-spinner>
     </div>
     <craft-empty v-else-if="!isLoading && displayedSourceMessages.length === 0"
-                 :label="sourceMessages.length === 0 ? t('No translations yet.') : t('No translations match the search and filters.')"></craft-empty>
+                 :label="loadFailed ? t('Translations could not be loaded') : sourceMessages.length === 0 ? t('No translations yet.') : t('No translations match the search and filters.')"></craft-empty>
     <div v-else class="translations-list__scroller">
       <table class="cp-table cp-table--editable translate-table" ref="translateTable">
         <thead>
@@ -12,6 +12,7 @@
           <th class="cp-table-cell cp-table-cell--header cp-table-cell--select checkbox-cell thin" scope="col"
               @click="onCheckboxCellClick">
             <!-- The state is set on the component, which sets it on its input -->
+            <span class="mobile-only select-all-label" aria-hidden="true">{{ t('Select all') }}</span>
             <craft-checkbox ref="selectAllCheckbox" label-sr-only :label="t('Select all')"
                             :checked.prop="ariaChecked === 'true'"
                             :indeterminate.prop="ariaChecked === 'mixed'">
@@ -45,7 +46,8 @@
         <tr v-for="sourceMessage in displayedSourceMessages" v-bind:key="sourceMessage.id"
             class="cp-table-row" :class="{'sel': checkedSourceMessages.includes(sourceMessage.id)}">
           <td class="cp-table-cell cp-table-cell--select checkbox-cell thin" @click="onCheckboxCellClick">
-            <craft-checkbox label-sr-only :label="t('Select')">
+            <!-- Without a label: the input is named by its own (a label of the component would be added to its name) -->
+            <craft-checkbox>
               <input :id="'source-message-' + sourceMessage.id"
                      type="checkbox"
                      slot="input"
@@ -70,7 +72,7 @@
               <span>{{ language.displayName }}</span>
               <span class="text-quiet" v-if="language.nativeName"> – {{ language.nativeName }}</span>
             </div>
-            <craft-textarea label-sr-only :label="language.displayName" :readonly="!savePermission || null"
+            <craft-textarea :readonly="!savePermission || null"
                             :rows="getNumberOfLines(sourceMessage.languages[language.id])">
               <!-- Not keyup: the translations can be changed without the keyboard (e.g. pasted with the mouse or corrected by the spell checker) -->
               <!-- Named by the language and the key -->
@@ -101,8 +103,9 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useStore } from 'vuex';
-import { showError } from '@craftcms/cp';
+import { showError, showNotice } from '@craftcms/cp';
 import { formatDbDate, getAction, readLocalStorage, searchable, useCraft } from '../helpers';
+import { takeKeptChanges } from '../store/TranslationsStore';
 
 const props = defineProps({
   currentCategory: String,
@@ -117,6 +120,8 @@ const selectAllCheckbox = ref(null);
 let lastCheckbox = null;
 // Identifies the last load, the responses of the previous ones are ignored (e.g. after changing category)
 let loadRequest = 0;
+// The last load failed: the list isn't the category's
+const loadFailed = ref(false);
 
 const isLoading = computed(() => store.state.isLoading);
 const isAdding = computed(() => store.state.isAdding);
@@ -164,6 +169,7 @@ function changeCategory () {
 function loadSourceMessages () {
   const request = ++loadRequest;
   store.commit('setIsLoading', true);
+  loadFailed.value = false;
 
   getAction('translations-admin/messages/get-translations', { category: category.value })
     .then((response) => {
@@ -178,9 +184,11 @@ function loadSourceMessages () {
       });
       store.dispatch('updateLanguages', loadedLanguages);
       store.dispatch('loadSourceMessages', response.data.sourceMessages);
+      restoreKeptChanges();
     })
     .catch(() => {
       if (request === loadRequest) {
+        loadFailed.value = true;
         showError(t('Translations could not be loaded'));
       }
     })
@@ -189,6 +197,33 @@ function loadSourceMessages () {
         store.commit('setIsLoading', false);
       }
     });
+}
+
+// The unsaved changes of the category that couldn't stay on the page (see keepChanges())
+function restoreKeptChanges () {
+  const kept = takeKeptChanges(category.value);
+  if (!kept) {
+    return;
+  }
+  const byId = new Map(sourceMessages.value.map(sourceMessage => [sourceMessage.id, sourceMessage]));
+  let restored = 0;
+  for (const [languageId, translations] of Object.entries(kept)) {
+    for (const [sourceMessageId, translation] of Object.entries(translations)) {
+      const sourceMessage = byId.get(Number(sourceMessageId));
+      // Not the messages deleted meanwhile, nor the languages without a site anymore, nor the ones changed again since
+      if (!sourceMessage || !(languageId in sourceMessage.languages) || sourceMessageId in (modifiedMessages.value[languageId] ?? {})) {
+        continue;
+      }
+      sourceMessage.languages[languageId] = translation;
+      change(sourceMessage, { id: languageId });
+      if (isChanged(sourceMessage, { id: languageId })) {
+        restored++;
+      }
+    }
+  }
+  if (restored > 0) {
+    showNotice(t('Your unsaved changes were restored.'));
+  }
 }
 
 function loadColumns () {
@@ -375,6 +410,10 @@ watch(ariaChecked, () => nextTick(syncSelectAllCheckbox));
 watch(category, changeCategory);
 // Back to the top of the list, like the pagination of the element indexes
 watch(page, () => {
+  // Not while typing a search or choosing a filter: the page goes back to the first one, and the field would move
+  if (document.activeElement?.closest?.('.translations-toolbar')) {
+    return;
+  }
   translateTable.value?.closest('.translations-list')?.scrollIntoView?.({ block: 'start' });
 });
 
@@ -400,8 +439,10 @@ function onTranslationsSaved ({ messages: savedMessages, loadCount }) {
 }
 
 emitter.on('translations-saved', onTranslationsSaved);
+emitter.on('restore-kept-changes', restoreKeptChanges);
 onBeforeUnmount(() => {
   emitter.off('translations-saved', onTranslationsSaved);
+  emitter.off('restore-kept-changes', restoreKeptChanges);
   // A load still running is ignored: the store is the next page's (e.g. after Back, the page is created again)
   loadRequest++;
 });
@@ -586,8 +627,23 @@ tr.sel:hover td {
 }
 
 @media (max-width: 767px) {
-  .translate-table thead {
+  /* Only the "Select all" checkbox of the header */
+  .translate-table thead,
+  .translate-table thead tr {
+    display: block;
+  }
+
+  .translate-table thead th:not(.checkbox-cell) {
     display: none;
+  }
+
+  .translate-table thead .checkbox-cell {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--c-spacing-sm);
+    width: 100%;
   }
 
   .translate-table,

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { router } from '@inertiajs/vue3';
 import MessagesPage from '../../assets/pages/Messages.vue';
-import { store } from '../../assets/store/TranslationsStore';
+import { store, takeKeptChanges } from '../../assets/store/TranslationsStore';
 import { sendActionRequest } from './helpers';
 
 const props = {
@@ -66,6 +66,28 @@ describe('the messages page', () => {
     expect(beforeVisit('/admin/translations-admin/site', { except: ['categories'] }).preventDefault).not.toHaveBeenCalled();
     expect(beforeVisit('/admin/translations-admin/site', { async: true }).preventDefault).not.toHaveBeenCalled();
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('keeps the unsaved changes when the page is left without a confirmation (a Back that couldn\'t be canceled)', async () => {
+    const wrapper = mount(MessagesPage, { props, attachTo: document.getElementById('main') });
+    await flushPromises();
+    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Unsaved' } });
+
+    wrapper.unmount();
+
+    expect(takeKeptChanges('site')).toEqual({ fr: { 1: 'Unsaved' } });
+  });
+
+  it('doesn\'t keep the unsaved changes the user confirmed leaving', async () => {
+    const wrapper = mount(MessagesPage, { props, attachTo: document.getElementById('main') });
+    await flushPromises();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Unsaved' } });
+
+    expect(beforeVisit('/admin/translations-admin/export-messages').preventDefault).not.toHaveBeenCalled();
+    wrapper.unmount();
+
+    expect(takeKeptChanges('site')).toBeNull();
   });
 
   it('stops listening to the visits once left', () => {

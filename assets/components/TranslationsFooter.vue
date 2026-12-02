@@ -66,7 +66,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import { showError, showNotice, showSuccess } from '@craftcms/cp';
 import { clone, downloadFile, postAction, useCraft } from '../helpers';
@@ -78,6 +78,13 @@ defineProps({
 });
 
 const store = useStore();
+
+// Whether the page is still displayed: a request completing after the page was left (e.g. with Back) mustn't change the
+// next page's store
+let isMounted = true;
+onBeforeUnmount(() => {
+  isMounted = false;
+});
 const { t } = useCraft();
 
 const copiedMessages = ref([]);
@@ -141,7 +148,7 @@ function deleteMessages () {
       if (response.data.success) {
         showSuccess(t('{count, plural, =1{Translation deleted} other{# translations deleted}}', { count: sourceMessageIds.length }));
         // Not the list and selection of another category, if it was changed during the request
-        if (deleteCategory === category.value) {
+        if (isMounted && deleteCategory === category.value) {
           store.dispatch('removeSourceMessages', sourceMessageIds);
           // The changes of the deleted messages can't be saved anymore
           store.dispatch('forgetModifiedMessages', { sourceMessageIds });
@@ -155,7 +162,9 @@ function deleteMessages () {
       showError(t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
     })
     .finally(() => {
-      store.commit('setIsDeleting', false);
+      if (isMounted) {
+        store.commit('setIsDeleting', false);
+      }
     });
 }
 
@@ -186,7 +195,7 @@ function pasteMessages () {
           ? t('Translations pasted, except {count, plural, =1{one message} other{# messages}} already in the category.', { count: skipped })
           : t('Translations pasted'));
         // Not in the list of another category, if it was changed during the request
-        if (pasteCategory === category.value) {
+        if (isMounted && pasteCategory === category.value) {
           store.dispatch('addSourceMessages', response.data.sourceMessages);
         }
       } else {
@@ -201,7 +210,9 @@ function pasteMessages () {
       showError(t('Translations not pasted'));
     })
     .finally(() => {
-      store.commit('setIsAdding', false);
+      if (isMounted) {
+        store.commit('setIsAdding', false);
+      }
     });
 }
 

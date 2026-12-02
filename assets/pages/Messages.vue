@@ -20,10 +20,10 @@
 <script setup>
 import { onBeforeUnmount, provide, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { CpContainer, useAppLayout } from '@craftcms/cp';
+import { CpContainer, showNotice, useAppLayout } from '@craftcms/cp';
 import { translate as t } from '../helpers';
 import { providePageGlobals } from './usePage';
-import { resetStore, store } from '../store/TranslationsStore';
+import { keepChanges, resetStore, store } from '../store/TranslationsStore';
 import TranslationsFooter from '../components/TranslationsFooter.vue';
 import TranslationsList from '../components/TranslationsList.vue';
 import TranslationsMenu from '../components/TranslationsMenu.vue';
@@ -67,6 +67,9 @@ function confirmLeave () {
   return window.confirm(t('You have unsaved changes. Are you sure you want to leave?'));
 }
 
+// Leaving the unsaved changes was confirmed: they aren't kept when the page is left
+let leaveConfirmed = false;
+
 // The links and the menu (Inertia visits)
 const removeBeforeListener = router.on('before', (event) => {
   const visit = event.detail.visit;
@@ -74,64 +77,39 @@ const removeBeforeListener = router.on('before', (event) => {
   if (visit.method !== 'get' || visit.prefetch || visit.async || visit.only?.length || visit.except?.length) {
     return;
   }
-  if (wouldLoseChanges(visit.url) && !confirmLeave()) {
+  if (!wouldLoseChanges(visit.url)) {
+    return;
+  }
+  if (confirmLeave()) {
+    leaveConfirmed = true;
+  } else {
     event.preventDefault();
   }
 });
 
-// Back and Forward: Inertia shows the page of the history entry without a `before` event (the page is created again, and
-// the changes lost), so they're confirmed with the Navigation API of the browser. Its event can cancel the traversal when
-// the user interacted with the page (e.g. typed a translation); otherwise the `popstate` event is caught before Inertia's,
-// and the browser is moved back to the page's entry.
+// Back and Forward: Inertia shows the page of the history entry without a `before` event (the page is created again), so
+// they're confirmed with the Navigation API of the browser. The browser only lets the page cancel them when the user
+// interacted with it since the last one (e.g. typed a translation): otherwise, or without the Navigation API, the unsaved
+// changes are kept, and restored when the category is opened again.
 const navigation = window.navigation;
-// The history entry of the page, to go back to it
-let entryIndex = navigation?.currentEntry?.index ?? null;
-// A traversal confirmed by the `navigate` event, and the move back to the page's entry: their `popstate` isn't confirmed
-let confirmedTraversal = false;
-let restoringEntry = false;
-
-const removeNavigateListener = router.on('navigate', () => {
-  entryIndex = navigation?.currentEntry?.index ?? entryIndex;
-});
 
 function onNavigate (event) {
   if (event.navigationType !== 'traverse' || !event.cancelable || !wouldLoseChanges(event.destination.url)) {
     return;
   }
   if (confirmLeave()) {
-    confirmedTraversal = true;
+    leaveConfirmed = true;
   } else {
     event.preventDefault();
   }
 }
 
-function onPopState (event) {
-  if (restoringEntry) {
-    // Back on the page's entry: nothing to show
-    restoringEntry = false;
-    event.stopImmediatePropagation();
-    return;
-  }
-  if (confirmedTraversal) {
-    confirmedTraversal = false;
-    return;
-  }
-  if (!wouldLoseChanges(window.location.href) || confirmLeave()) {
-    return;
-  }
-  const currentIndex = navigation?.currentEntry?.index;
-  if (entryIndex === null || currentIndex === undefined || currentIndex === entryIndex) {
-    // The entry can't be found: the traversal goes on
-    return;
-  }
-  // Before Inertia's listener: the page stays, and the browser goes back to its entry
-  event.stopImmediatePropagation();
-  restoringEntry = true;
-  window.history.go(entryIndex - currentIndex);
-}
-
 navigation?.addEventListener('navigate', onNavigate);
-window.addEventListener('popstate', onPopState, { capture: true });
+
+// The page stays (e.g. another category of the menu): a confirmation is only for its visit
+watch(() => props.category, () => {
+  leaveConfirmed = false;
+});
 
 // The browser can cancel the request
 function onBeforeUnload (event) {
@@ -144,10 +122,14 @@ window.addEventListener('beforeunload', onBeforeUnload);
 
 onBeforeUnmount(() => {
   removeBeforeListener();
-  removeNavigateListener();
   navigation?.removeEventListener('navigate', onNavigate);
-  window.removeEventListener('popstate', onPopState, { capture: true });
   window.removeEventListener('beforeunload', onBeforeUnload);
+
+  // Left without confirming (a Back or Forward that couldn't be canceled): the unsaved changes are kept for the category
+  if (!leaveConfirmed && store.getters.hasUnsavedChanges && store.state.category) {
+    keepChanges(store.state.category, store.state.modifiedMessages);
+    showNotice(t('Your unsaved changes are kept: they’ll be restored when you open the “{category}” category again.', { category: store.state.category }));
+  }
 });
 </script>
 

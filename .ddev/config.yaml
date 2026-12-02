@@ -1,7 +1,7 @@
 name: craft3-translate
 type: php
 docroot: .
-php_version: "8.2"
+php_version: "8.5"
 webserver_type: nginx-fpm
 xdebug_enabled: false
 additional_hostnames: []
@@ -12,12 +12,6 @@ database:
 omit_containers: [ddev-ssh-agent]
 use_dns_when_possible: true
 composer_version: "2"
-web_environment:
-    - CRAFT_DB_DSN=mysql:host=db;port=3306;dbname=db
-    - CRAFT_DB_USER=db
-    - CRAFT_DB_PASSWORD=db
-    - CRAFT_DB_TABLE_PREFIX=
-    - CRAFT_SECURITY_KEY=translations-admin-tests
 nodejs_version: "24"
 corepack_enable: false
 

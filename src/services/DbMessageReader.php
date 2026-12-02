@@ -43,8 +43,15 @@ class DbMessageReader implements MessageReaderInterface
                 return true;
             }
 
-            // The compiled PHP of a Blade view
-            if ($compiledViews !== null && isset($frame['file']) && str_starts_with($frame['file'], $compiledViews)) {
+            // The `t()` helper called by the compiled PHP of a Blade view (not the PHP code the view calls, e.g. a site name
+            // translated by Craft while the view renders)
+            if (
+                $compiledViews !== null
+                && in_array($frame['function'] ?? null, ['CraftCms\\Cms\\t', 't'], true)
+                && ! isset($frame['class'])
+                && isset($frame['file'])
+                && str_starts_with($frame['file'], $compiledViews)
+            ) {
                 return true;
             }
         }

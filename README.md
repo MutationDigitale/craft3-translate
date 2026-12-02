@@ -54,7 +54,7 @@ Translations can contain HTML, which can change the site and the control panel (
 
 ## Settings
 
-You can either go the **settings page** or create a file `translations-admin.php` in your `config/craft` directory (the Craft 5 versions read `config/translations-admin.php`, which isn't read anymore) (published with `php artisan vendor:publish --tag=translations-admin`). The values of the file override the ones of the settings page.
+You can either go to the **settings page** or create a `config/craft/translations-admin.php` file (`php artisan vendor:publish --tag=translations-admin` creates it). The values of the file override the ones of the settings page. The file of the Craft 5 versions, `config/translations-admin.php`, isn't read anymore.
 
 - **Plugin Name**: How the plugin should be named in the CP
 - **Categories**: Choose the source message categories you want to have in your database and control panel. They can only contain letters, numbers, hyphens and underscores. Don't add the categories of Craft and plugins (e.g. `app` or a plugin handle): their translations in the database would replace the ones of Craft and the plugins. The categories with other characters (e.g. `forms/contact`, from Craft 5) aren't used to translate the site (a warning is logged), but their messages can still be seen, exported and copied in the control panel.

@@ -15,7 +15,7 @@
     "name": "usePage"
   },
   "assets/cp.js": {
-    "file": "assets/cp-fWAD8YhP.js",
+    "file": "assets/cp-CgQ-FAY9.js",
     "name": "cp",
     "src": "assets/cp.js",
     "isEntry": true,
@@ -55,7 +55,7 @@
     ]
   },
   "assets/pages/Messages.vue": {
-    "file": "assets/Messages-B2mWcd04.js",
+    "file": "assets/Messages-C55bfT4I.js",
     "name": "Messages",
     "src": "assets/pages/Messages.vue",
     "isDynamicEntry": true,
@@ -64,7 +64,7 @@
       "__plugin-vue_export-helper-BDNMzG2s.js"
     ],
     "css": [
-      "assets/Messages-DyQZkQbf.css"
+      "assets/Messages-B4mUeyOB.css"
     ]
   },
   "assets/pages/Utilities.vue": {

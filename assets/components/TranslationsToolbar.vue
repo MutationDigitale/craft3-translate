@@ -1,7 +1,8 @@
 <template>
   <div id="translations-toolbar" class="translations-toolbar">
     <div class="translations-toolbar__filter">
-      <craft-select label-sr-only :label="t('Filter')">
+      <!-- Without a label: the select is named with its current filter (a label of the component would replace it) -->
+      <craft-select>
         <select slot="input" class="form-control filter-select" :aria-label="t('Filter: {filter}', { filter: filterLabel })"
                 :value="filterValue" @change="setFilter($event.target.value)">
           <option value="">{{ t('All') }}</option>
@@ -58,7 +59,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { useStore } from 'vuex';
 import { showError, showSuccess } from '@craftcms/cp';
 import { postAction, useCraft } from '../helpers';
@@ -70,6 +71,13 @@ defineProps({
 });
 
 const store = useStore();
+
+// Whether the page is still displayed: a request completing after the page was left (e.g. with Back) mustn't change the
+// next page's store
+let isMounted = true;
+onBeforeUnmount(() => {
+  isMounted = false;
+});
 const { t } = useCraft();
 
 const messageToAdd = ref('');
@@ -135,7 +143,7 @@ function addMessage () {
           messageToAdd.value = '';
         }
         // Not in the list of another category, if it was changed during the request
-        if (addCategory === category.value) {
+        if (isMounted && addCategory === category.value) {
           store.dispatch('addSourceMessages', [response.data.sourceMessage]);
         }
       } else {
@@ -147,7 +155,9 @@ function addMessage () {
       showError(t('Translation not added'));
     })
     .finally(() => {
-      store.commit('setIsAdding', false);
+      if (isMounted) {
+        store.commit('setIsAdding', false);
+      }
     });
 }
 </script>

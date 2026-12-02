@@ -8,7 +8,7 @@
 > - Move the config file from `config/translations-admin.php` to `config/craft/translations-admin.php`: the old file isn't read anymore
 > - Give the new "Save HTML in translations" permission to the users (other than admins) who need to save translations with HTML
 > - The categories can only contain letters, numbers, hyphens and underscores on Craft 6 (e.g. not `forms/contact`)
-> - Modules listening to the events of the plugin need to listen to its new event classes
+> - Modules using the plugin's PHP API need to be updated: its events, models and services changed (see Removed)
 
 ### Added
 - Add support for Craft 6
@@ -18,6 +18,7 @@
 - Translations with an invalid syntax (e.g. a brace that isn't closed) aren't saved, pasted or imported from CSV files, and are skipped by the "Import PHP translations to DB" and "Export DB translations to PHP" utilities
 - Add a `templatePaths` setting (in the config file), for the additional folders of templates the "Parse templates" utility parses
 - Add the `mutation\translate\events\MessageAdded`, `MessagesSaved` and `MessagesDeleted` events (Laravel events)
+- When the browser doesn't let the messages page cancel a Back or Forward, or a save is refused after changing category, the unsaved changes are kept and restored when the category is opened again
 
 ### Changed
 - The config file is now `config/craft/translations-admin.php` (`php artisan vendor:publish --tag=translations-admin` creates it)
@@ -35,6 +36,9 @@
 - Remove the "Source Language" setting, which has no effect on Craft 6
 - Remove the `MessagesService::EVENT_AFTER_ADD_MESSAGE`, `EVENT_AFTER_SAVE_MESSAGES` and `EVENT_AFTER_DELETE_MESSAGES` events: use the new event classes
 - Remove `MessagesService::saveMessages()` (deprecated in 4.3.0): use `saveTranslations()`
+- The `SourceMessage` and `Message` models aren't Active Record classes anymore (e.g. no `SourceMessage::find()`), and the services aren't Yii components anymore (`Translate::getInstance()->messages` still works). Their methods have typed parameters
+- Remove the `DbMessageSource` service, the GraphQL interface, arguments and resolver classes (replaced by `mutation\translate\gql\StaticMessagesQuery`, the GraphQL schema is the same) and the console controller (replaced by the `translations-admin:*` commands)
+- Remove the `translations-admin/utilities/missing` site URL: use `actions/translations-admin/utilities/missing`
 
 ## 4.3.0 - 2026-12-01
 

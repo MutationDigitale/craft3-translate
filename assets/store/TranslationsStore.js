@@ -186,3 +186,24 @@ const initialState = clone(store.state);
 export function resetStore () {
   store.replaceState(clone(initialState));
 }
+
+// The unsaved changes that couldn't stay on the page, indexed by category, language and source message ID: a Back or Forward
+// that the browser didn't let the page cancel, or a save refused after changing category. They're restored when the messages
+// of their category are loaded again (until the control panel is reloaded).
+const keptChanges = new Map();
+
+export function keepChanges (category, messages) {
+  const kept = keptChanges.get(category) ?? {};
+  for (const [languageId, translations] of Object.entries(messages)) {
+    kept[languageId] = { ...kept[languageId], ...translations };
+  }
+  if (Object.keys(kept).length > 0) {
+    keptChanges.set(category, kept);
+  }
+}
+
+export function takeKeptChanges (category) {
+  const kept = keptChanges.get(category) ?? null;
+  keptChanges.delete(category);
+  return kept;
+}

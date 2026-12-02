@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
-import { showError, showSuccess, useShortcut } from '@craftcms/cp';
+import { showError, showNotice, showSuccess, useShortcut } from '@craftcms/cp';
 import SaveTranslations from '../../assets/components/SaveTranslations.vue';
-import { store } from '../../assets/store/TranslationsStore';
+import { store, takeKeptChanges } from '../../assets/store/TranslationsStore';
 import { mountComponent, sendActionRequest } from './helpers';
 
 // Ctrl+S on the page
@@ -136,5 +136,37 @@ describe('the save button', () => {
     expect(showError).toHaveBeenCalledWith('Translations not saved');
     expect(store.state.modifiedMessages).toEqual({ fr: { 1: 'x' } });
     expect(wrapper.find('.save-button').attributes('disabled')).toBeUndefined();
+  });
+
+  it('keeps the changes for their category when the save is refused after changing category', async () => {
+    let respond;
+    sendActionRequest.mockReturnValue(new Promise((resolve) => {
+      respond = resolve;
+    }));
+    store.commit('setCategory', 'site');
+    const { wrapper } = await mountSave({ fr: { 1: 'Bonjour {name' } });
+    await wrapper.find('.save-button').trigger('click');
+
+    // Another category: its changes are cleared
+    store.commit('setCategory', 'emails');
+    await store.dispatch('updateModifiedMessages', {});
+    respond({ data: { success: false, error: 'Translations not saved' } });
+    await flushPromises();
+
+    expect(showNotice).toHaveBeenCalledWith(expect.stringContaining('“site”'));
+    expect(takeKeptChanges('site')).toEqual({ fr: { 1: 'Bonjour {name' } });
+    expect(takeKeptChanges('emails')).toBeNull();
+  });
+
+  it('doesn\'t keep the changes still in the list when the save is refused', async () => {
+    sendActionRequest.mockResolvedValue({ data: { success: false, error: 'Translations not saved' } });
+    store.commit('setCategory', 'site');
+    const { wrapper } = await mountSave({ fr: { 1: 'x' } });
+
+    await wrapper.find('.save-button').trigger('click');
+    await flushPromises();
+
+    expect(takeKeptChanges('site')).toBeNull();
+    expect(showNotice).not.toHaveBeenCalled();
   });
 });

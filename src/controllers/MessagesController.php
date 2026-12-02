@@ -103,9 +103,14 @@ class MessagesController extends Controller
         abort_if(! is_array($sourceMessages), 400, 'Invalid source messages.');
         $category = $this->getRequiredCategoryParam($request);
 
-        // Not when a pasted translation has HTML the user isn't allowed to save, or has an invalid syntax
+        // Not when a pasted translation has HTML the user isn't allowed to save, or has an invalid syntax. The messages already
+        // in the category aren't pasted (their translations aren't changed), so they aren't checked.
         $canSaveHtml = HtmlHelper::canSaveHtml();
+        $existingIds = $this->sourceMessages->getSourceMessageIdsByCategory($category);
         foreach ($sourceMessages as $sourceMessage) {
+            if (! is_array($sourceMessage) || ! is_string($sourceMessage['message'] ?? null) || isset($existingIds[SourceMessage::hash($sourceMessage['message'])])) {
+                continue;
+            }
             foreach ((array) ($sourceMessage['languages'] ?? []) as $language => $translation) {
                 if (! is_string($translation)) {
                     continue;
@@ -175,9 +180,16 @@ class MessagesController extends Controller
         // Nothing is saved when a translation has an invalid syntax (it would fail the pages translating its message), or has
         // HTML the user isn't allowed to save
         $canSaveHtml = HtmlHelper::canSaveHtml();
+        // Like the import, the HTML that's already saved (e.g. by an admin) can be sent again
+        $currentTranslations = $canSaveHtml ? [] : $this->sourceMessages->getTranslationsByIds(array_keys($allowedIds));
         foreach ($allowedTranslations as $language => $items) {
-            foreach ((array) $items as $translation) {
-                if (! $canSaveHtml && is_string($translation) && HtmlHelper::containsHtml($translation)) {
+            foreach ((array) $items as $id => $translation) {
+                if (
+                    ! $canSaveHtml
+                    && is_string($translation)
+                    && HtmlHelper::containsHtml($translation)
+                    && $translation !== ($currentTranslations[(int) $id][$language] ?? null)
+                ) {
                     return $this->translationErrorResponse($translation, 'Translations not saved: you aren’t allowed to save HTML in the translations (“{translation}”).');
                 }
                 if (is_string($translation) && ! MessageFormatHelper::isValid($translation, (string) $language)) {

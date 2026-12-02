@@ -173,7 +173,7 @@ class TemplateService
             }
 
             $arguments = $this->getCallArguments($tokens, $index + 1);
-            $message = $this->getStringValue($arguments[0] ?? []);
+            $message = $this->getStringValue($arguments[0] ?? $arguments['id'] ?? []);
             if ($message === null) {
                 continue;
             }
