@@ -2,7 +2,15 @@
   <CpContainer class="py-lg translations-admin-page">
     <div class="translations-admin-layout" :class="{'translations-admin-layout--categories': categories.length > 1}">
       <aside v-if="categories.length > 1" class="translations-admin-layout__sidebar">
-        <TranslationsMenu :categories="categories"></TranslationsMenu>
+        <!-- On small screens, the categories are behind a toggle, like the sidebar of the control panel -->
+        <craft-button type="button" class="categories-toggle" :icon="categoriesOpen ? 'chevron-up' : 'chevron-down'"
+                      :aria-expanded="categoriesOpen ? 'true' : 'false'" aria-controls="translations-categories"
+                      @click="categoriesOpen = !categoriesOpen">
+          {{ t('Categories') }}: {{ category }}
+        </craft-button>
+        <div id="translations-categories" class="categories-list" :class="{'categories-list--open': categoriesOpen}">
+          <TranslationsMenu :categories="categories"></TranslationsMenu>
+        </div>
       </aside>
       <div class="translations-admin-layout__main">
         <TranslationsToolbar :add-permission="permissions.add" :save-permission="permissions.save"></TranslationsToolbar>
@@ -18,8 +26,8 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, provide, watch } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { onBeforeUnmount, provide, reactive, ref, watch } from 'vue';
+import { router, useRemember } from '@inertiajs/vue3';
 import { CpContainer, showNotice, useAppLayout } from '@craftcms/cp';
 import { translate as t } from '../helpers';
 import { providePageGlobals } from './usePage';
@@ -43,12 +51,27 @@ useAppLayout(() => ({ title: props.title }));
 // A new page: the store is kept by the control panel between its pages
 resetStore();
 
+// The search and the sort are kept in the history entry: Back and Forward create the page again, and restore them, like the
+// previous versions kept them when going back to a category
+// (a reactive object: Inertia returns a ref for a plain one)
+const remembered = useRemember(reactive({ search: '', sortProperty: 'message', sortDirection: 'asc' }), 'translations-admin:messages');
+store.commit('setSearch', remembered.search);
+store.commit('setSortProperty', remembered.sortProperty);
+store.commit('setSortDirection', remembered.sortDirection);
+watch(() => [store.state.search, store.state.sortProperty, store.state.sortDirection], ([search, sortProperty, sortDirection]) => {
+  Object.assign(remembered, { search, sortProperty, sortDirection });
+});
+
 provide('store', store);
 providePageGlobals();
+
+// The categories toggle of the small screens, closed after choosing one
+const categoriesOpen = ref(false);
 
 // Another category of the menu (an Inertia visit keeping the page)
 watch(() => props.category, (category) => {
   store.commit('setCategory', category);
+  categoriesOpen.value = false;
 });
 
 // Whether a visit stays on the messages page (another category): the changes being saved aren't lost then
@@ -146,6 +169,10 @@ onBeforeUnmount(() => {
   top: var(--c-spacing-md);
 }
 
+.categories-toggle {
+  display: none;
+}
+
 @media (max-width: 767px) {
   .translations-admin-layout--categories {
     grid-template-columns: minmax(0, 1fr);
@@ -153,6 +180,18 @@ onBeforeUnmount(() => {
 
   .translations-admin-layout__sidebar {
     position: static;
+  }
+
+  .categories-toggle {
+    display: inline-flex;
+  }
+
+  .categories-list:not(.categories-list--open) {
+    display: none;
+  }
+
+  .categories-list--open {
+    margin-block-start: var(--c-spacing-sm);
   }
 }
 </style>

@@ -140,14 +140,20 @@ describe('the footer', () => {
     store.commit('setFilteredSourceMessages', store.state.sourceMessages.slice(0, 50));
     await flushPromises();
     expect(store.state.page).toBe(2);
-    expect(wrapper.find('.page-info').text()).toContain('41 – 50');
+    expect(wrapper.find('.page-info').text()).toContain('41-50');
+
+    // A single page: the buttons are disabled
+    store.commit('setFilteredSourceMessages', store.state.sourceMessages.slice(0, 5));
+    await flushPromises();
+    expect(pageNumbers()).toEqual(['1']);
+    expect(wrapper.find('.page-last').attributes('disabled')).toBeDefined();
   });
 
   it('tells the displayed messages in one translatable text', () => {
     setSourceMessages(items(45));
     mountComponent(TranslationsFooter, permissions);
 
-    expect(t).toHaveBeenCalledWith('{first} – {last} of {total, plural, =1{# translation} other{# translations}}', { first: 1, last: 40, total: 45 }, 'translations-admin');
+    expect(t).toHaveBeenCalledWith('{first}-{last} of {total, plural, =1{# translation} other{# translations}}', { first: 1, last: 40, total: 45 }, 'translations-admin');
   });
 
   it('keeps the selection of another category when a deletion completes after changing category', async () => {

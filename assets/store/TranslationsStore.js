@@ -188,8 +188,8 @@ export function resetStore () {
 }
 
 // The unsaved changes that couldn't stay on the page, indexed by category, language and source message ID: a Back or Forward
-// that the browser didn't let the page cancel, or a save refused after changing category. They're restored when the messages
-// of their category are loaded again (until the control panel is reloaded).
+// that the browser didn't let the page cancel. They're restored when the messages of their category are loaded again (until
+// the control panel is reloaded).
 const keptChanges = new Map();
 
 export function keepChanges (category, messages) {
@@ -201,6 +201,14 @@ export function keepChanges (category, messages) {
     keptChanges.set(category, kept);
   }
 }
+
+// The kept changes would be lost by reloading or closing the control panel, also from its other pages
+window.addEventListener('beforeunload', (event) => {
+  if (keptChanges.size > 0) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+});
 
 export function takeKeptChanges (category) {
   const kept = keptChanges.get(category) ?? null;

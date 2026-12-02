@@ -12,7 +12,7 @@ This plugin adds a control panel interface for your clients to edit your static 
 
 - Export all or a subset of your translations to a CSV file and import it back after translators worked on it.
 
-- Translations will be kept inside your database instead of PHP files for a better workflow. A message without a translation falls back to the parent language (e.g. `fr-CA` to `fr`), then to the base language of the app's fallback locale (`APP_FALLBACK_LOCALE`, e.g. `en`). In the `site` category, it also falls back to the PHP translation files (`lang/<language>/site.php`).
+- Translations will be kept inside your database instead of PHP files for a better workflow.
 
 - Optionally, missing translations are automatically added to the database when a page is visited.
 
@@ -55,6 +55,7 @@ Translations can contain HTML, which can change the site and the control panel (
 You can either go to the **settings page** or create a `config/craft/translations-admin.php` file (`php artisan vendor:publish --tag=translations-admin` creates it). The values of the file override the ones of the settings page. The file of the Craft 5 versions, `config/translations-admin.php`, isn't read anymore.
 
 - **Plugin Name**: How the plugin should be named in the CP
+- **Source Language**: By default, the plugin uses the primary site for the source language, but you can override it with this setting. The messages without a translation are formatted in this language (e.g. their plurals and numbers).
 - **Categories**: Choose the source message categories you want to have in your database and control panel. They can only contain letters, numbers, hyphens and underscores. Don't add the categories of Craft and plugins (e.g. `app` or a plugin handle): their translations in the database would replace the ones of Craft and the plugins. The categories with other characters (e.g. `forms/contact`, from Craft 5) aren't used to translate the site (a warning is logged), but their messages can still be seen, exported and copied in the control panel.
 - **Add missing translations**: Controls whether missing translations are automatically added to the database when a page is visited.
 - **Add missing translations for site request only**: Controls whether missing translations are only added when the request is from the site.
@@ -69,6 +70,7 @@ Config file example:
 
 return [
     'pluginName' => 'Translations',
+    'sourceLanguage' => 'fr-CA',
     'categories' => [
         'site',
         'emails'
@@ -99,7 +101,7 @@ The Export button of the messages page exports the selected messages, or the who
 
 The files saved by spreadsheet apps can be imported as is: the delimiter (comma, semicolon or tab) and the encoding (UTF-8, UTF-16 or Windows-1252) are detected automatically. An empty cell clears the translation, and when a key is in the file more than once, its last row wins.
 
-A file isn't imported when it has new or changed translations with an invalid syntax (e.g. a brace that isn't closed), or with HTML when the user can't save HTML in translations (see [Permissions](#permissions)). The same applies to the translations saved or pasted in the messages page.
+A file isn't imported when it has new or changed translations with HTML and the user can't save HTML in translations (see [Permissions](#permissions)). The same applies to the translations saved or pasted in the messages page.
 
 ## Console commands
 
@@ -109,7 +111,7 @@ php artisan translations-admin:export   # Export database translations to PHP fi
 php artisan translations-admin:delete   # Delete all database translations
 ```
 
-The PHP translation files are in the `lang` folder (e.g. `lang/fr-CA/site.php`). The translations with an invalid syntax are skipped (a warning is logged). The commands of the Craft 5 versions (`php craft translations-admin/utilities/import`, etc.) still work.
+The PHP translation files are in the `lang` folder (e.g. `lang/fr-CA/site.php`). The commands of the Craft 5 versions (`php craft translations-admin/utilities/import`, etc.) still work.
 
 ## GraphQL
 

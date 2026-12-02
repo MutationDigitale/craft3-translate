@@ -91,7 +91,7 @@
 
           <td v-if="columns['dateCreated'].checked" class="cp-table-cell date-column thin">
             <span class="mobile-only-inline">{{ t('Date Created') }}: </span>
-            <time :datetime="sourceMessage.dateCreated" :title="formatDbDate(sourceMessage.dateCreated, true)">{{ formatDbDate(sourceMessage.dateCreated) }}</time>
+            {{ sourceMessage.dateCreated }}
           </td>
         </tr>
         </tbody>
@@ -104,7 +104,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import { showError, showNotice } from '@craftcms/cp';
-import { formatDbDate, getAction, readLocalStorage, searchable, useCraft } from '../helpers';
+import { getAction, readLocalStorage, searchable, useCraft } from '../helpers';
 import { takeKeptChanges } from '../store/TranslationsStore';
 
 const props = defineProps({
@@ -439,10 +439,8 @@ function onTranslationsSaved ({ messages: savedMessages, loadCount }) {
 }
 
 emitter.on('translations-saved', onTranslationsSaved);
-emitter.on('restore-kept-changes', restoreKeptChanges);
 onBeforeUnmount(() => {
   emitter.off('translations-saved', onTranslationsSaved);
-  emitter.off('restore-kept-changes', restoreKeptChanges);
   // A load still running is ignored: the store is the next page's (e.g. after Back, the page is created again)
   loadRequest++;
 });
@@ -478,7 +476,7 @@ store.commit('setCategory', props.currentCategory);
 }
 
 .translate-table th.key-column {
-  width: 24%;
+  width: 28%;
 }
 
 .translate-table th.language-column {
@@ -486,7 +484,8 @@ store.commit('setCategory', props.currentCategory);
 }
 
 .translate-table th.date-column {
-  width: 8.5rem;
+  /* The date and the time (e.g. 2026-12-01 19:15:40) */
+  width: 12rem;
 }
 
 .translate-table .cp-table-cell--select {

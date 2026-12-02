@@ -12,6 +12,7 @@ use CraftCms\Cms\View\TemplateRoots;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Log;
 use mutation\translate\models\Settings;
+use Symfony\Component\Finder\Finder;
 use Throwable;
 use Twig\Node\CheckToStringNode;
 use Twig\Node\Expression\ArrayExpression;
@@ -96,7 +97,8 @@ class TemplateService
 
         foreach ($this->getTemplatePaths() as $path) {
             if (is_dir($path)) {
-                foreach (File::allFiles($path, true) as $file) {
+                // Also the symlinked folders, like the previous versions
+                foreach (Finder::create()->files()->in($path)->ignoreDotFiles(false)->followLinks()->sortByName() as $file) {
                     $files[] = $file->getPathname();
                 }
             }

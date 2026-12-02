@@ -2,8 +2,8 @@
   <div class="translations-footer">
     <div id="count-container" class="translations-footer__count page-info">{{ pageInfo }}</div>
 
+    <!-- Also with a single page, like the previous versions (the buttons are disabled) -->
     <nav class="translations-footer__pagination" :aria-label="t('Pagination')">
-      <template v-if="lastPage > 1">
         <craft-button type="button" variant="plain" size="small" icon="angles-left" class="page-first"
                       :aria-label="t('First Page')" :title="t('First Page')"
                       :disabled="page === 1 || null" @click="page !== 1 && setPage(1)"></craft-button>
@@ -25,7 +25,6 @@
         <craft-button type="button" variant="plain" size="small" icon="angles-right" class="page-last"
                       :aria-label="t('Last Page')" :title="t('Last Page')"
                       :disabled="page >= lastPage || null" @click="page < lastPage && setPage(lastPage)"></craft-button>
-      </template>
     </nav>
 
     <div class="translations-footer__actions">
@@ -104,7 +103,7 @@ const displayedSourceMessages = computed(() => store.getters.displayedSourceMess
 const firstDisplayed = computed(() => displayedSourceMessages.value.length > 0 ? (page.value - 1) * perPage.value + 1 : 0);
 const lastDisplayed = computed(() => (page.value - 1) * perPage.value + displayedSourceMessages.value.length);
 // One text, so translators can change the word order (e.g. "41-80 of 100 translations")
-const pageInfo = computed(() => t('{first} – {last} of {total, plural, =1{# translation} other{# translations}}', {
+const pageInfo = computed(() => t('{first}-{last} of {total, plural, =1{# translation} other{# translations}}', {
   first: firstDisplayed.value,
   last: lastDisplayed.value,
   total: filteredSourceMessages.value.length,

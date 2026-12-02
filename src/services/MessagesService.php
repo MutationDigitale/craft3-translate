@@ -345,9 +345,12 @@ class MessagesService
     /**
      * @param  int[]  $sourceMessageIds
      */
-    public function deleteMessages(array $sourceMessageIds): void
+    /**
+     * @param  int|int[]  $sourceMessageIds
+     */
+    public function deleteMessages(int|array $sourceMessageIds): void
     {
-        $this->delete(array_map('intval', $sourceMessageIds));
+        $this->delete(array_map('intval', (array) $sourceMessageIds));
     }
 
     public function deleteAllMessages(): void

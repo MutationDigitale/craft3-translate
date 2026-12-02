@@ -1,6 +1,5 @@
 <?php
 
-use CraftCms\Cms\Http\Middleware\RequireCpRequest;
 use Illuminate\Support\Facades\Route;
 use mutation\translate\controllers\ExportController;
 use mutation\translate\controllers\ImportController;
@@ -24,12 +23,12 @@ Route::middleware(['auth', 'can:accessCp', 'can:'.Translate::ACCESS_PLUGIN_PERMI
     Route::middleware('can:'.Translate::TRANSLATIONS_UTILITIES_PERMISSION)->group(function () {
         // Also from the site: it parses the site templates (the site URL rule of the previous versions)
         Route::post('utilities/missing', [UtilitiesController::class, 'missing']);
-        Route::post('utilities/import', [UtilitiesController::class, 'import'])->middleware(RequireCpRequest::class);
-        Route::post('utilities/export', [UtilitiesController::class, 'export'])->middleware(RequireCpRequest::class);
-        Route::post('utilities/delete', [UtilitiesController::class, 'delete'])->middleware(RequireCpRequest::class);
+        Route::post('utilities/import', [UtilitiesController::class, 'import']);
+        Route::post('utilities/export', [UtilitiesController::class, 'export']);
+        Route::post('utilities/delete', [UtilitiesController::class, 'delete']);
     });
 
-    Route::middleware(['can:'.Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION, RequireCpRequest::class])->group(function () {
+    Route::middleware('can:'.Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION)->group(function () {
         Route::post('settings/save', [SettingsController::class, 'save']);
         Route::post('settings/render-ui', [SettingsController::class, 'renderUi']);
     });

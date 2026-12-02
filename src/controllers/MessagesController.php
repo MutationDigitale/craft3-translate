@@ -11,7 +11,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use mutation\translate\helpers\HtmlHelper;
 use mutation\translate\helpers\LocaleHelper;
-use mutation\translate\helpers\MessageFormatHelper;
 use mutation\translate\models\Settings;
 use mutation\translate\models\SourceMessage;
 use mutation\translate\services\MessagesService;
@@ -103,23 +102,17 @@ class MessagesController extends Controller
         abort_if(! is_array($sourceMessages), 400, 'Invalid source messages.');
         $category = $this->getRequiredCategoryParam($request);
 
-        // Not when a pasted translation has HTML the user isn't allowed to save, or has an invalid syntax. The messages already
-        // in the category aren't pasted (their translations aren't changed), so they aren't checked.
+        // Not when a pasted translation has HTML the user isn't allowed to save. The messages already in the category aren't
+        // pasted (their translations aren't changed), so they aren't checked.
         $canSaveHtml = HtmlHelper::canSaveHtml();
         $existingIds = $this->sourceMessages->getSourceMessageIdsByCategory($category);
         foreach ($sourceMessages as $sourceMessage) {
             if (! is_array($sourceMessage) || ! is_string($sourceMessage['message'] ?? null) || isset($existingIds[SourceMessage::hash($sourceMessage['message'])])) {
                 continue;
             }
-            foreach ((array) ($sourceMessage['languages'] ?? []) as $language => $translation) {
-                if (! is_string($translation)) {
-                    continue;
-                }
-                if (! $canSaveHtml && HtmlHelper::containsHtml($translation)) {
+            foreach ((array) ($sourceMessage['languages'] ?? []) as $translation) {
+                if (! $canSaveHtml && is_string($translation) && HtmlHelper::containsHtml($translation)) {
                     return $this->translationErrorResponse($translation, 'Translations not pasted: you aren’t allowed to save HTML in the translations (“{translation}”).');
-                }
-                if (! MessageFormatHelper::isValid($translation, (string) $language)) {
-                    return $this->translationErrorResponse($translation, 'Translations not pasted: the syntax of “{translation}” is invalid (e.g. a brace that isn’t closed).');
                 }
             }
         }
@@ -177,8 +170,7 @@ class MessagesController extends Controller
         // The messages deleted in the meantime are ignored, only the ones of other categories are a failure
         $hasForbiddenIds = count($allowedIds) < count($categories);
 
-        // Nothing is saved when a translation has an invalid syntax (it would fail the pages translating its message), or has
-        // HTML the user isn't allowed to save
+        // Nothing is saved when a translation has HTML the user isn't allowed to save
         $canSaveHtml = HtmlHelper::canSaveHtml();
         // Like the import, the HTML that's already saved (e.g. by an admin) can be sent again
         $currentTranslations = $canSaveHtml ? [] : $this->sourceMessages->getTranslationsByIds(array_keys($allowedIds));
@@ -191,9 +183,6 @@ class MessagesController extends Controller
                     && $translation !== ($currentTranslations[(int) $id][$language] ?? null)
                 ) {
                     return $this->translationErrorResponse($translation, 'Translations not saved: you aren’t allowed to save HTML in the translations (“{translation}”).');
-                }
-                if (is_string($translation) && ! MessageFormatHelper::isValid($translation, (string) $language)) {
-                    return $this->translationErrorResponse($translation, 'Translations not saved: the syntax of “{translation}” is invalid (e.g. a brace that isn’t closed).');
                 }
             }
         }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import { router } from '@inertiajs/vue3';
+import { router, useRemember } from '@inertiajs/vue3';
+import { reactive } from 'vue';
 import MessagesPage from '../../assets/pages/Messages.vue';
 import { store, takeKeptChanges } from '../../assets/store/TranslationsStore';
 import { sendActionRequest } from './helpers';
@@ -88,6 +89,26 @@ describe('the messages page', () => {
     wrapper.unmount();
 
     expect(takeKeptChanges('site')).toBeNull();
+  });
+
+  it('restores the search and the sort of the history entry (Back and Forward)', async () => {
+    useRemember.mockReturnValueOnce(reactive({ search: 'saved', sortProperty: 'dateCreated', sortDirection: 'desc' }));
+    mount(MessagesPage, { props, attachTo: document.getElementById('main') });
+    await flushPromises();
+
+    expect(store.state.search).toBe('saved');
+    expect(store.state.sortProperty).toBe('dateCreated');
+    expect(store.state.sortDirection).toBe('desc');
+  });
+
+  it('remembers the search and the sort in the history entry', async () => {
+    mount(MessagesPage, { props, attachTo: document.getElementById('main') });
+    const remembered = useRemember.mock.results.at(-1).value;
+    store.commit('setSearch', 'home');
+    store.commit('setSortDirection', 'desc');
+    await flushPromises();
+
+    expect(remembered).toMatchObject({ search: 'home', sortProperty: 'message', sortDirection: 'desc' });
   });
 
   it('stops listening to the visits once left', () => {

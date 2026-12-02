@@ -1,5 +1,5 @@
 import { getCurrentInstance, inject } from 'vue';
-import { formatDate as craftFormatDate, getActionUrl, http, t as craftT } from '@craftcms/cp';
+import { getActionUrl, http, t as craftT } from '@craftcms/cp';
 
 // Deep copies a JSON value (not structuredClone(), which fails on the reactive proxies of Vue)
 export function clone (value) {
@@ -80,16 +80,6 @@ export async function downloadFile (action, data) {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-}
-
-// Formats a date of the database (UTC, e.g. `2026-12-01 19:15:40`) like the element indexes, with the formatting locale of
-// the control panel: the short date, or the full date and time (e.g. for a title)
-export function formatDbDate (value, full = false) {
-  if (!value) {
-    return '';
-  }
-  const iso = String(value).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? '' : 'Z');
-  return craftFormatDate(iso, full ? { dateStyle: 'medium', timeStyle: 'short' } : { year: 'numeric', month: 'numeric', day: 'numeric' }) || String(value);
 }
 
 // The key of the globals provided by the pages (see pages/Messages.vue)

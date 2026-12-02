@@ -11,15 +11,22 @@ use Yiisoft\Translator\MessageReaderInterface;
 /**
  * Reads the translations of the database, for the translator of Craft (one `CategorySource` per category).
  *
- * A message without a translation in a language returns null, so the translator falls back to the other locales and
- * message sources (e.g. `fr-CA` to `fr`, then the PHP translation files of the `site` category).
+ * Like the Craft 5 versions, a message of the database without a translation in a language (empty) is shown as it is. Only
+ * the messages that aren't in the database for a language return null: the translator then looks for them in the other
+ * locales and message sources (e.g. `fr-CA` to `fr`, or the PHP translation files of the `site` category).
  */
 class DbMessageReader implements MessageReaderInterface
 {
     /**
-     * @var array<string, array<string, string|null>> The translations, by category and locale, indexed by message
+     * @var array<string, array<string, string|null>> The translations, by category and locale, indexed by message (null
+     *                                                when the message has no translation in the locale)
      */
     private array $translations = [];
+
+    /**
+     * @var array<string, array<string, array<string, true>>> The translations, by category and locale, indexed by translation
+     */
+    private array $translationValues = [];
 
     /**
      * @var array<string, array<string, true>> The messages of each category, indexed by message
@@ -77,7 +84,31 @@ class DbMessageReader implements MessageReaderInterface
 
     public function getMessage(string $id, string $category, string $locale, array $parameters = []): ?string
     {
-        return $this->loadTranslations($category, $locale)[$id] ?? null;
+        $translations = $this->loadTranslations($category, $locale);
+
+        if (! array_key_exists($id, $translations)) {
+            return null;
+        }
+
+        return $translations[$id] ?? $id;
+    }
+
+    /**
+     * Returns whether a text is a translation of the database in a locale (the formatter receives the translations, and the
+     * messages that aren't translated).
+     *
+     * @internal
+     */
+    public function isTranslation(string $text, string $category, string $locale): bool
+    {
+        if (! isset($this->translationValues[$category][$locale])) {
+            $this->translationValues[$category][$locale] = array_fill_keys(
+                array_map('strval', array_filter($this->loadTranslations($category, $locale), fn ($translation) => $translation !== null)),
+                true
+            );
+        }
+
+        return isset($this->translationValues[$category][$locale][$text]);
     }
 
     public function getMessages(string $category, string $locale): array
@@ -121,6 +152,7 @@ class DbMessageReader implements MessageReaderInterface
     public function reset(): void
     {
         $this->translations = [];
+        $this->translationValues = [];
         $this->messages = [];
     }
 
@@ -137,15 +169,19 @@ class DbMessageReader implements MessageReaderInterface
             ->join(Message::TABLE.' as m', 'm.id', '=', 's.id')
             ->where('s.category', $category)
             ->where('m.language', $locale)
-            ->whereNotNull('m.translation')
             ->orderBy('s.id')
             ->get(['s.message', 'm.translation']);
 
         $translations = [];
         foreach ($rows as $row) {
-            if ($row->message !== null && trim((string) $row->translation) !== '') {
-                // The oldest message wins when it was added more than once
-                $translations[$row->message] ??= $row->translation;
+            if ($row->message === null) {
+                continue;
+            }
+            // An empty translation is null (the message is shown as it is). The oldest message wins when it was added more
+            // than once.
+            $translation = trim((string) $row->translation) !== '' ? $row->translation : null;
+            if (! array_key_exists($row->message, $translations) || ($translations[$row->message] === null && $translation !== null)) {
+                $translations[$row->message] = $translation;
             }
         }
 
