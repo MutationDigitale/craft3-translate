@@ -7,6 +7,7 @@ use CraftCms\Cms\Translation\Locale;
 use Illuminate\Support\Facades\Log;
 use mutation\translate\helpers\CsvHelper;
 use mutation\translate\helpers\LocaleHelper;
+use mutation\translate\helpers\MessageFormatHelper;
 use mutation\translate\helpers\TranslationFileHelper;
 use mutation\translate\models\Settings;
 use Throwable;
@@ -49,6 +50,13 @@ class ExportService
                     // Not the messages without a translation: Craft 6 would use an empty string in the file as the
                     // translation (e.g. a blank text instead of the message, or instead of the fallback language)
                     $translated = array_filter($messages, fn ($translation) => trim((string) $translation) !== '');
+                    // Nor the translations with an invalid syntax: Craft fails the pages translating them from the files
+                    foreach ($translated as $message => $translation) {
+                        if (! MessageFormatHelper::isValid((string) $translation, $language)) {
+                            Log::warning("Skipped the \"{$message}\" translation of the \"{$category}\" category in {$language}, its syntax is invalid (e.g. a brace that isn't closed).");
+                            unset($translated[$message]);
+                        }
+                    }
                     $this->saveMessagesToFile($file, $translated);
                     $count += count($translated);
                 }

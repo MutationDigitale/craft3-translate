@@ -70,6 +70,8 @@ function submit () {
   router.post(getActionUrl('translations-admin/import/import'), { category: category.value, file: file.value }, {
     forceFormData: true,
     preserveScroll: true,
+    // After an error, the page shows the error without being created again: the chosen category is kept for the next try
+    preserveState: true,
     onStart: () => {
       isImporting.value = true;
     },

@@ -12,7 +12,7 @@ This plugin adds a control panel interface for your clients to edit your static 
 
 - Export all or a subset of your translations to a CSV file and import it back after translators worked on it.
 
-- Translations will be kept inside your database instead of PHP files for a better workflow. A message without a translation falls back to the PHP translation files of its category, to the parent language (e.g. `fr-CA` to `fr`), then to the app's fallback language (`APP_FALLBACK_LOCALE`).
+- Translations will be kept inside your database instead of PHP files for a better workflow. A message without a translation falls back to the parent language (e.g. `fr-CA` to `fr`), then to the base language of the app's fallback locale (`APP_FALLBACK_LOCALE`, e.g. `en`). In the `site` category, it also falls back to the PHP translation files (`lang/<language>/site.php`).
 
 - Optionally, missing translations are automatically added to the database when a page is visited.
 
@@ -30,9 +30,9 @@ To upgrade from Craft CMS 5, update the plugin to 4.3.0 or later on Craft 5 and 
 
 ## Installation
 
-Install the plugin via the **Plugin Store** or by command line:
+Install the plugin by command line (the Craft 6 versions are in beta):
 ```
-composer require mutation/translate
+composer require mutation/translate:^5.0@beta
 php artisan craft:plugin:install translations-admin
 ```
 
@@ -54,10 +54,10 @@ Translations can contain HTML, which can change the site and the control panel (
 
 ## Settings
 
-You can either go the **settings page** or create a file `translations-admin.php` in your `config/craft` directory (published with `php artisan vendor:publish --tag=translations-admin`). The values of the file override the ones of the settings page.
+You can either go the **settings page** or create a file `translations-admin.php` in your `config/craft` directory (the Craft 5 versions read `config/translations-admin.php`, which isn't read anymore) (published with `php artisan vendor:publish --tag=translations-admin`). The values of the file override the ones of the settings page.
 
 - **Plugin Name**: How the plugin should be named in the CP
-- **Categories**: Choose the source message categories you want to have in your database and control panel. They can only contain letters, numbers, hyphens and underscores. Don't add the categories of Craft and plugins (e.g. `app` or a plugin handle): the control panel would then use the translations of the database.
+- **Categories**: Choose the source message categories you want to have in your database and control panel. They can only contain letters, numbers, hyphens and underscores. Don't add the categories of Craft and plugins (e.g. `app` or a plugin handle): their translations in the database would replace the ones of Craft and the plugins. The categories with other characters (e.g. `forms/contact`, from Craft 5) aren't used to translate the site (a warning is logged), but their messages can still be seen, exported and copied in the control panel.
 - **Add missing translations**: Controls whether missing translations are automatically added to the database when a page is visited.
 - **Add missing translations for site request only**: Controls whether missing translations are only added when the request is from the site.
 - **Add missing translations from templates only**: Controls whether missing translations are only added when they are translated in a template, with the `t` filter of Twig or the `t()` function of Blade (disabled by default). When disabled, the messages translated in PHP code are also added, including the names Craft translates itself in the `site` category (e.g. sites, sections and fields).
@@ -89,7 +89,7 @@ return [
 ];
 ```
 
-The "Parse templates" utility parses the site templates (Twig templates and Blade views), and the directories of the **Template paths** setting. It adds the messages of the `t` filters and `t()` functions whose message and category are texts (not variables). The `templatePaths` of a `config/translations.php` file (Craft 5 versions) still work, but are deprecated.
+The "Parse templates" utility parses the site templates (Twig templates and Blade views), and the directories of the **Template paths** setting. It adds the messages of the `t` filters and `t()` functions whose message and category are texts (not variables). In Blade, pass the category (e.g. `t('Home', category: 'site')`): without it, `t()` uses the `app` category. The `templatePaths` of a `config/translations.php` file (Craft 5 versions) still work while the file stays there, but are deprecated.
 
 ## Import and export
 
@@ -101,17 +101,17 @@ The Export button of the messages page exports the selected messages, or the who
 
 The files saved by spreadsheet apps can be imported as is: the delimiter (comma, semicolon or tab) and the encoding (UTF-8, UTF-16 or Windows-1252) are detected automatically. An empty cell clears the translation, and when a key is in the file more than once, its last row wins.
 
-A file isn't imported when a translation has an invalid syntax (e.g. a brace that isn't closed), or when it has new or changed translations with HTML and the user can't save HTML in translations (see [Permissions](#permissions)). The same applies to the translations saved in the messages page.
+A file isn't imported when it has new or changed translations with an invalid syntax (e.g. a brace that isn't closed), or with HTML when the user can't save HTML in translations (see [Permissions](#permissions)). The same applies to the translations saved or pasted in the messages page.
 
 ## Console commands
 
 ```
 php artisan translations-admin:import   # Import PHP translations to the database
-php artisan translations-admin:export   # Export database translations to PHP files (only the messages with a translation)
+php artisan translations-admin:export   # Export database translations to PHP files (only the valid translations)
 php artisan translations-admin:delete   # Delete all database translations
 ```
 
-The commands of the Craft 5 versions (`php craft translations-admin/utilities/import`, etc.) still work.
+The PHP translation files are in the `lang` folder (e.g. `lang/fr-CA/site.php`). The translations with an invalid syntax are skipped (a warning is logged). The commands of the Craft 5 versions (`php craft translations-admin/utilities/import`, etc.) still work.
 
 ## GraphQL
 
@@ -145,6 +145,8 @@ Event::listen(MessagesSaved::class, function (MessagesSaved $event) { ... });
 Event::listen(MessageAdded::class, function (MessageAdded $event) { ... }); // $event->sourceMessage
 Event::listen(MessagesDeleted::class, function (MessagesDeleted $event) { ... });
 ```
+
+`MessageAdded` is dispatched for the messages added (or pasted) in the messages page and with `addMessage()`, not for the missing translations added when the pages are visited, by the "Parse templates" utility or by the imports. These classes replace the `MessagesService::EVENT_AFTER_*` events of the Craft 5 versions.
 
 ## Methods
 

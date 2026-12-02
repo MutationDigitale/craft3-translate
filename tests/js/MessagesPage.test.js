@@ -14,9 +14,9 @@ const props = {
 };
 
 // The listener of the Inertia visits registered by the page
-function beforeVisit (url) {
+function beforeVisit (url, options = {}) {
   const listener = router.on.mock.calls.find(([event]) => event === 'before')[1];
-  const event = { detail: { visit: { url: new URL(url, window.location.origin), method: 'get' } }, preventDefault: vi.fn() };
+  const event = { detail: { visit: { url: new URL(url, window.location.origin), method: 'get', ...options } }, preventDefault: vi.fn() };
   listener(event);
   return event;
 }
@@ -54,6 +54,18 @@ describe('the messages page', () => {
     store.commit('setSavingMessages', { fr: { 1: 'Unsaved' } });
     expect(beforeVisit('/admin/translations-admin/emails').preventDefault).not.toHaveBeenCalled();
     expect(beforeVisit('/admin/translations-admin/export-messages').preventDefault).toHaveBeenCalled();
+  });
+
+  it('doesn\'t ask to confirm the background reloads of the page', async () => {
+    mount(MessagesPage, { props, attachTo: document.getElementById('main') });
+    await flushPromises();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Unsaved' } });
+
+    expect(beforeVisit('/admin/translations-admin/site', { only: ['alerts'] }).preventDefault).not.toHaveBeenCalled();
+    expect(beforeVisit('/admin/translations-admin/site', { except: ['categories'] }).preventDefault).not.toHaveBeenCalled();
+    expect(beforeVisit('/admin/translations-admin/site', { async: true }).preventDefault).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it('stops listening to the visits once left', () => {

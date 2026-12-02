@@ -193,7 +193,7 @@ class MessagesService
             return;
         }
 
-        $now = now()->format('Y-m-d H:i:s');
+        $now = now('UTC')->format('Y-m-d H:i:s');
         $values = array_map(fn ($row) => $row + [
             'dateCreated' => $now,
             'dateUpdated' => $now,
@@ -214,7 +214,7 @@ class MessagesService
      */
     private function insertSourceMessages(string $category, array $newMessages, array $siteLocaleIds, array &$counts): array
     {
-        $now = now()->format('Y-m-d H:i:s');
+        $now = now('UTC')->format('Y-m-d H:i:s');
 
         // Each row gets its own uid, to know which rows the import inserted
         $uids = [];

@@ -65,6 +65,12 @@ class ImportService
 
                             continue;
                         }
+                        // Like the CSV import: it would fail the pages translating its message
+                        if ($translation !== null && ! MessageFormatHelper::isValid((string) $translation, $locale)) {
+                            Log::warning("Skipped the \"{$key}\" translation of {$categoryFile}, its syntax is invalid (e.g. a brace that isn't closed).");
+
+                            continue;
+                        }
                         $messages[$key]['message'] = (string) $key;
                         $messages[$key]['languages'][$locale] = $translation;
                     }
@@ -160,29 +166,38 @@ class ImportService
             ];
         }
 
-        // Nothing is imported when a translation has an invalid syntax (it would fail the pages translating its message), or a
-        // new or changed translation has HTML the user isn't allowed to save
+        // Nothing is imported when a new or changed translation has an invalid syntax (it would fail the pages translating its
+        // message), or has HTML the user isn't allowed to save. The unchanged ones are left as is, so a file exported from the
+        // category can always be imported again.
         $canSaveHtml = HtmlHelper::canSaveHtml();
-        $ids = $canSaveHtml ? [] : $this->sourceMessages->getSourceMessageIdsByCategory($category);
-        $currentTranslations = $canSaveHtml ? [] : $this->sourceMessages->getTranslationsByCategory($category);
+        $ids = null;
+        $currentTranslations = null;
+        $isUnchanged = function (string $message, string $language, ?string $translation) use ($category, &$ids, &$currentTranslations): bool {
+            // Loaded only when a translation needs it
+            $ids ??= $this->sourceMessages->getSourceMessageIdsByCategory($category);
+            $currentTranslations ??= $this->sourceMessages->getTranslationsByCategory($category);
+            $id = $ids[SourceMessage::hash($message)] ?? null;
+
+            return $id !== null && $translation === ($currentTranslations[$id][$language] ?? null);
+        };
         foreach ($messages as $item) {
             foreach ($item['languages'] as $language => $translation) {
-                if (! $canSaveHtml && HtmlHelper::containsHtml($translation)) {
-                    $id = $ids[SourceMessage::hash($item['message'])] ?? null;
-                    $current = $id !== null ? ($currentTranslations[$id][$language] ?? null) : null;
-                    if ($translation !== $current) {
-                        throw new InvalidArgumentException(t('You aren’t allowed to save HTML in the translations (“{translation}” of “{key}”).', [
-                            'translation' => mb_strimwidth((string) $translation, 0, 80, '…'),
-                            'key' => mb_strimwidth($item['message'], 0, 80, '…'),
-                        ], 'translations-admin'));
-                    }
+                $hasForbiddenHtml = ! $canSaveHtml && HtmlHelper::containsHtml($translation);
+                $isInvalid = ! MessageFormatHelper::isValid($translation, $language);
+                if (! $hasForbiddenHtml && ! $isInvalid) {
+                    continue;
                 }
-                if (! MessageFormatHelper::isValid($translation, $language)) {
-                    throw new InvalidArgumentException(t('The syntax of the “{translation}” translation of “{key}” is invalid (e.g. a brace that isn’t closed).', [
-                        'translation' => mb_strimwidth((string) $translation, 0, 80, '…'),
-                        'key' => mb_strimwidth($item['message'], 0, 80, '…'),
-                    ], 'translations-admin'));
+                if ($isUnchanged($item['message'], $language, $translation)) {
+                    continue;
                 }
+                $parameters = [
+                    'translation' => mb_strimwidth((string) $translation, 0, 80, '…'),
+                    'key' => mb_strimwidth($item['message'], 0, 80, '…'),
+                ];
+                if ($hasForbiddenHtml) {
+                    throw new InvalidArgumentException(t('You aren’t allowed to save HTML in the translations (“{translation}” of “{key}”).', $parameters, 'translations-admin'));
+                }
+                throw new InvalidArgumentException(t('The syntax of the “{translation}” translation of “{key}” is invalid (e.g. a brace that isn’t closed).', $parameters, 'translations-admin'));
             }
         }
 

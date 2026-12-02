@@ -222,7 +222,7 @@ class Translate extends Plugin
                 ->instructions(t('How the plugin should be named in the CP', category: $c))
                 ->required(),
             UiField::make(t('Categories', category: $c))
-                ->instructions(t("Choose the source message categories you want to have in your database and control panel. Don't add the categories of Craft and plugins (e.g. `app`), the control panel would lose its own translations.", category: $c))
+                ->instructions(t("Choose the source message categories you want to have in your database and control panel (only letters, numbers, hyphens and underscores). Don't add the categories of Craft and plugins (e.g. `app`): their translations in the database would replace the ones of Craft and the plugins.", category: $c))
                 ->required()
                 ->control(Table::make('categories')
                     ->columns([
@@ -237,7 +237,7 @@ class Translate extends Plugin
             UiField::make(t('Add missing translations for site request only', category: $c), Lightswitch::make('addMissingSiteRequestOnly'))
                 ->instructions(t('Controls whether missing translations are only added when the request is from the site.', category: $c)),
             UiField::make(t('Add missing translations from templates only', category: $c), Lightswitch::make('addMissingFromTemplatesOnly'))
-                ->instructions(t('Controls whether missing translations are only added when they are translated in a template with the `t` filter. When disabled, the messages translated in PHP code are also added, including the names Craft translates itself (e.g. sites, sections and fields).', category: $c)),
+                ->instructions(t('Controls whether missing translations are only added when they are translated in a template (with the `t` filter in Twig, or `t()` in Blade). When disabled, the messages translated in PHP code are also added, including the names Craft translates itself (e.g. sites, sections and fields).', category: $c)),
             UiField::make(t('Excluded messages', category: $c))
                 ->instructions(t('Messages that should not be added to the database, identified by a part of the string (basic matching, no regex)', category: $c))
                 ->control(Table::make('excludedMessages')

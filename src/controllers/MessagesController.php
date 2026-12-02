@@ -103,13 +103,18 @@ class MessagesController extends Controller
         abort_if(! is_array($sourceMessages), 400, 'Invalid source messages.');
         $category = $this->getRequiredCategoryParam($request);
 
-        // Not when a pasted translation has HTML the user isn't allowed to save
-        if (! HtmlHelper::canSaveHtml()) {
-            foreach ($sourceMessages as $sourceMessage) {
-                foreach ((array) ($sourceMessage['languages'] ?? []) as $translation) {
-                    if (is_string($translation) && HtmlHelper::containsHtml($translation)) {
-                        return $this->htmlNotAllowedResponse($translation, 'Translations not pasted: you aren’t allowed to save HTML in the translations (“{translation}”).');
-                    }
+        // Not when a pasted translation has HTML the user isn't allowed to save, or has an invalid syntax
+        $canSaveHtml = HtmlHelper::canSaveHtml();
+        foreach ($sourceMessages as $sourceMessage) {
+            foreach ((array) ($sourceMessage['languages'] ?? []) as $language => $translation) {
+                if (! is_string($translation)) {
+                    continue;
+                }
+                if (! $canSaveHtml && HtmlHelper::containsHtml($translation)) {
+                    return $this->translationErrorResponse($translation, 'Translations not pasted: you aren’t allowed to save HTML in the translations (“{translation}”).');
+                }
+                if (! MessageFormatHelper::isValid($translation, (string) $language)) {
+                    return $this->translationErrorResponse($translation, 'Translations not pasted: the syntax of “{translation}” is invalid (e.g. a brace that isn’t closed).');
                 }
             }
         }
@@ -173,16 +178,10 @@ class MessagesController extends Controller
         foreach ($allowedTranslations as $language => $items) {
             foreach ((array) $items as $translation) {
                 if (! $canSaveHtml && is_string($translation) && HtmlHelper::containsHtml($translation)) {
-                    return $this->htmlNotAllowedResponse($translation, 'Translations not saved: you aren’t allowed to save HTML in the translations (“{translation}”).');
+                    return $this->translationErrorResponse($translation, 'Translations not saved: you aren’t allowed to save HTML in the translations (“{translation}”).');
                 }
                 if (is_string($translation) && ! MessageFormatHelper::isValid($translation, (string) $language)) {
-                    return new JsonResponse([
-                        'success' => false,
-                        'error' => t('Translations not saved: the syntax of “{translation}” is invalid (e.g. a brace that isn’t closed).', [
-                            'translation' => Str::limit($translation, 80),
-                        ], 'translations-admin'),
-                        'messages' => [],
-                    ]);
+                    return $this->translationErrorResponse($translation, 'Translations not saved: the syntax of “{translation}” is invalid (e.g. a brace that isn’t closed).');
                 }
             }
         }
@@ -193,7 +192,10 @@ class MessagesController extends Controller
         return new JsonResponse(['success' => $success && ! $hasForbiddenIds, 'messages' => []]);
     }
 
-    private function htmlNotAllowedResponse(string $translation, string $message): JsonResponse
+    /**
+     * Returns the error of a translation that can't be saved, as a failure of the save and paste actions.
+     */
+    private function translationErrorResponse(string $translation, string $message): JsonResponse
     {
         return new JsonResponse([
             'success' => false,

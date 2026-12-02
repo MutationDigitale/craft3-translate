@@ -3,20 +3,12 @@
 namespace mutation\translate\models;
 
 use CraftCms\Cms\Plugin\PluginSettings;
-use CraftCms\Cms\Support\Facades\Sites;
 use Illuminate\Validation\Rule;
 
 use function CraftCms\Cms\t;
 
 class Settings extends PluginSettings
 {
-    /**
-     * The value of the primary site language option in the settings page, saved as an empty source language.
-     *
-     * @internal
-     */
-    public const PRIMARY_SITE_LANGUAGE = '__primary__';
-
     /**
      * Every cached GraphQL result is cleared when the translations change (the default).
      */
@@ -45,8 +37,7 @@ class Settings extends PluginSettings
     public string $pluginName = 'Translations';
 
     /**
-     * @deprecated in 5.0.0. Craft 6 always translates the messages, whatever the source language. Kept so the stored
-     * settings stay valid.
+     * @deprecated in 5.0.0. It has no effect on Craft 6. Kept so the stored settings stay valid.
      */
     public ?string $sourceLanguage = '';
 
@@ -82,7 +73,6 @@ class Settings extends PluginSettings
         // The labels of the settings page, used by the validation errors (e.g. "Plugin Name cannot be blank.")
         return [
             'pluginName' => t('Plugin Name', category: 'translations-admin'),
-            'sourceLanguage' => t('Source Language', category: 'translations-admin'),
             'categories' => t('Categories', category: 'translations-admin'),
             'addMissingTranslations' => t('Add missing translations', category: 'translations-admin'),
             'addMissingSiteRequestOnly' => t('Add missing translations for site request only', category: 'translations-admin'),
@@ -97,10 +87,6 @@ class Settings extends PluginSettings
         // Stored as the rows of the settings page, like the previous versions
         $this->categories = array_map(fn ($category) => ['category' => $category], self::normalizeCategories($this->categories));
         $this->excludedMessages = array_map(fn ($message) => ['message' => $message], $this->getExcludedMessages());
-        // An empty source language means the primary site language
-        if ($this->sourceLanguage === self::PRIMARY_SITE_LANGUAGE) {
-            $this->sourceLanguage = '';
-        }
     }
 
     public function getRules(): array
@@ -117,11 +103,6 @@ class Settings extends PluginSettings
             }],
             'gqlCacheInvalidation' => [Rule::in([self::GQL_CACHE_INVALIDATION_ALL, self::GQL_CACHE_INVALIDATION_STATIC_MESSAGES])],
         ];
-    }
-
-    public function getSourceLanguage(): string
-    {
-        return $this->sourceLanguage ?: Sites::getPrimarySite()->language;
     }
 
     /**

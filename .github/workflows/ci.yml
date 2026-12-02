@@ -36,3 +36,5 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      # The committed build must match the sources
+      - run: git diff --exit-code -- public/build

@@ -4,26 +4,37 @@
 
 > [!IMPORTANT]
 > This is a beta release for Craft 6 (currently in beta), and requires PHP 8.5. Update to 4.3.0 on Craft 5 and run its migrations before upgrading to Craft 6.
+>
+> - Move the config file from `config/translations-admin.php` to `config/craft/translations-admin.php`: the old file isn't read anymore
+> - Give the new "Save HTML in translations" permission to the users (other than admins) who need to save translations with HTML
+> - The categories can only contain letters, numbers, hyphens and underscores on Craft 6 (e.g. not `forms/contact`)
+> - Modules listening to the events of the plugin need to listen to its new event classes
 
 ### Added
 - Add support for Craft 6
 - The "Parse templates" utility also finds the translations of the Blade templates (e.g. `{{ t('Home', category: 'site') }}`)
 - The "Add missing translations from templates only" setting also includes the translations of the Blade templates
 - Add the "Save HTML in translations" permission: the translations with HTML can change the site and the control panel (e.g. the instructions of the fields), so the users without it (except the admins) can't save, paste or import new or changed translations with HTML
-- Translations with an invalid syntax (e.g. a brace that isn't closed) aren't saved or imported
+- Translations with an invalid syntax (e.g. a brace that isn't closed) aren't saved, pasted or imported from CSV files, and are skipped by the "Import PHP translations to DB" and "Export DB translations to PHP" utilities
+- Add a `templatePaths` setting (in the config file), for the additional folders of templates the "Parse templates" utility parses
+- Add the `mutation\translate\events\MessageAdded`, `MessagesSaved` and `MessagesDeleted` events (Laravel events)
 
 ### Changed
+- The config file is now `config/craft/translations-admin.php` (`php artisan vendor:publish --tag=translations-admin` creates it)
 - The pages of the plugin, and their forms, don't reload the control panel, and use the design of the Craft 6 control panel
-- The messages without a translation now fall back to the PHP translation files of the category, to the parent language (e.g. `fr-CA` to `fr`), then to the app's fallback language (`APP_FALLBACK_LOCALE`), instead of showing the message
+- The messages without a translation now fall back to the parent language (e.g. `fr-CA` to `fr`), then to the base language of the app's fallback locale (`APP_FALLBACK_LOCALE`, e.g. `en`), instead of showing the message. In the `site` category, they also fall back to the PHP translation files
+- The PHP translation files of the "Import PHP translations to DB" and "Export DB translations to PHP" utilities are now in the `lang` folder of Craft 6 (e.g. `lang/fr/site.php`)
 - The "Export DB translations to PHP" utility doesn't write the messages without a translation in the files anymore
 - The console commands are now `php artisan translations-admin:import`, `translations-admin:export` and `translations-admin:delete` (`php craft translations-admin/utilities/*` still works)
+- The categories can only contain letters, numbers, hyphens and underscores (a limit of Craft 6): the other categories (e.g. `forms/contact`) don't translate the site anymore (a warning is logged), and can't be saved in the settings. Their messages can still be seen, exported and copied in the control panel
 
 ### Deprecated
 - The `templatePaths` of `config/translations.php`: use the `templatePaths` setting in `config/craft/translations-admin.php`
 
 ### Removed
-- The categories can only contain letters, numbers, hyphens and underscores (a limit of Craft 6): the other categories (e.g. `forms/contact`) are skipped, and can't be saved in the settings
-- The "Source Language" setting: Craft 6 always translates the messages
+- Remove the "Source Language" setting, which has no effect on Craft 6
+- Remove the `MessagesService::EVENT_AFTER_ADD_MESSAGE`, `EVENT_AFTER_SAVE_MESSAGES` and `EVENT_AFTER_DELETE_MESSAGES` events: use the new event classes
+- Remove `MessagesService::saveMessages()` (deprecated in 4.3.0): use `saveTranslations()`
 
 ## 4.3.0 - 2026-12-01
 

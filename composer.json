@@ -18,7 +18,7 @@
   "require": {
     "php": "^8.5",
     "craftcms/cms": "^6.0.0-beta.1",
-    "phpoffice/phpspreadsheet": "^5.3"
+    "phpoffice/phpspreadsheet": "^5.4.0"
   },
   "require-dev": {
     "laravel/pint": "^1.27"
@@ -39,7 +39,6 @@
   },
   "config": {
     "allow-plugins": {
-      "yiisoft/yii2-composer": true,
       "craftcms/plugin-installer": true,
       "php-http/discovery": true
     },

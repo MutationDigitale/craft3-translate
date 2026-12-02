@@ -12,7 +12,10 @@
 
     <div class="py-4">
       <h2 class="cp-h2 mb-3">{{ t('Delete all database translations') }}</h2>
-      <craft-callout variant="danger" class="mb-3">{{ t('Warning! This action is irreversible!') }}</craft-callout>
+      <!-- The callout is `display: contents`: the margin goes on its wrapper -->
+      <div class="mb-3">
+        <craft-callout variant="danger">{{ t('Warning! This action is irreversible!') }}</craft-callout>
+      </div>
       <craft-button type="button" variant="danger" icon="trash" :loading="running === deleteAction || null"
                     :disabled="running !== null || null" @click="deleteAll()">{{ t('Delete all') }}</craft-button>
     </div>

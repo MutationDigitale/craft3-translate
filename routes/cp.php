@@ -14,5 +14,7 @@ Route::middleware(['can:'.Translate::ACCESS_PLUGIN_PERMISSION])->prefix('transla
     Route::get('import-messages', [ImportController::class, 'index'])->middleware('can:'.Translate::IMPORT_TRANSLATIONS_PERMISSION);
     Route::get('translations-utilities', [UtilitiesController::class, 'index'])->middleware('can:'.Translate::TRANSLATIONS_UTILITIES_PERMISSION);
     Route::get('plugin-settings', [SettingsController::class, 'index'])->middleware('can:'.Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION);
-    Route::get('{category?}', [MessagesController::class, 'index'])->where('category', '[^/]+');
+    // Also the categories with slashes (e.g. `forms/contact`, from the config file or a previous version): Craft 6 doesn't
+    // translate them, but their messages can still be seen, exported and copied to a new category
+    Route::get('{category?}', [MessagesController::class, 'index'])->where('category', '.+');
 });

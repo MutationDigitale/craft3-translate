@@ -70,7 +70,8 @@ function confirmLeave () {
 // The links and the menu (Inertia visits)
 const removeBeforeListener = router.on('before', (event) => {
   const visit = event.detail.visit;
-  if (visit.method !== 'get' || visit.prefetch) {
+  // Not the background reloads of the current page (e.g. the Refresh button of the alerts), like Craft's own guards
+  if (visit.method !== 'get' || visit.prefetch || visit.async || visit.only?.length || visit.except?.length) {
     return;
   }
   if (wouldLoseChanges(visit.url) && !confirmLeave()) {

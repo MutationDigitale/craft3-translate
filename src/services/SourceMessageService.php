@@ -161,7 +161,7 @@ class SourceMessageService
 
         $db = DB::connection();
         $inTransaction = $db->transactionLevel() > 0;
-        $now = now()->format('Y-m-d H:i:s');
+        $now = now('UTC')->format('Y-m-d H:i:s');
 
         try {
             // In a transaction (or a savepoint), so the current transaction can go on after a refused insert on PostgreSQL

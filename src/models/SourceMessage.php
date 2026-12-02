@@ -47,9 +47,4 @@ class SourceMessage
     {
         return $this->languages;
     }
-
-    public function getTranslation(string $language): ?string
-    {
-        return $this->languages[$language] ?? null;
-    }
 }
