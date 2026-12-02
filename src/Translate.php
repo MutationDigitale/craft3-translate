@@ -51,12 +51,19 @@ use function CraftCms\Cms\t;
 class Translate extends Plugin
 {
     public const SAVE_TRANSLATIONS_PERMISSION = 'saveTranslations';
+
     public const SAVE_HTML_TRANSLATIONS_PERMISSION = 'saveHtmlTranslations';
+
     public const ADD_TRANSLATIONS_PERMISSION = 'addTranslations';
+
     public const DELETE_TRANSLATIONS_PERMISSION = 'deleteTranslations';
+
     public const EXPORT_TRANSLATIONS_PERMISSION = 'exportTranslations';
+
     public const IMPORT_TRANSLATIONS_PERMISSION = 'importTranslations';
+
     public const TRANSLATIONS_UTILITIES_PERMISSION = 'translationsUtilities';
+
     public const CHANGE_TRANSLATIONS_SETTINGS_PERMISSION = 'changeTranslationsSettings';
 
     public const ACCESS_PLUGIN_PERMISSION = 'accessPlugin-translations-admin';
@@ -141,7 +148,7 @@ class Translate extends Plugin
     #[\Override]
     protected static function createSettings(): ?PluginSettings
     {
-        return new Settings();
+        return new Settings;
     }
 
     #[\Override]
@@ -206,7 +213,7 @@ class Translate extends Plugin
     }
 
     #[\Override]
-    public function settingsUi(UiContext $context = new UiContext()): ?Ui
+    public function settingsUi(UiContext $context = new UiContext): ?Ui
     {
         $c = 'translations-admin';
 
@@ -271,7 +278,7 @@ class Translate extends Plugin
     {
         $this->callAfterResolving(I18N::class, function (I18N $i18n) {
             $reader = $this->app->make(DbMessageReader::class);
-            $formatter = new SafeMessageFormatter();
+            $formatter = new SafeMessageFormatter;
 
             foreach ($this->getSettings()->getCategories() as $category) {
                 if (! Settings::isValidCategoryName($category)) {

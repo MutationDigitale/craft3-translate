@@ -16,7 +16,7 @@ use Yiisoft\Translator\MessageFormatterInterface;
 class SafeMessageFormatter implements MessageFormatterInterface
 {
     public function __construct(
-        private readonly MessageFormatterInterface $formatter = new IntlMessageFormatter(),
+        private readonly MessageFormatterInterface $formatter = new IntlMessageFormatter,
     ) {}
 
     public function format(string $message, array $parameters, string $locale): string

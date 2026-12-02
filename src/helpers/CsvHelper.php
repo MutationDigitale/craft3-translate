@@ -27,7 +27,7 @@ class CsvHelper
      */
     public static function escapeFormula(?string $value): ?string
     {
-        return $value !== null && preg_match(self::FORMULA_PATTERN, $value) ? "'" . $value : $value;
+        return $value !== null && preg_match(self::FORMULA_PATTERN, $value) ? "'".$value : $value;
     }
 
     /**

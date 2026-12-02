@@ -19,7 +19,7 @@ class MessageFormatHelper
     public static function isValid(?string $translation, string $locale): bool
     {
         // Only the braces are ICU syntax
-        if ($translation === null || !str_contains($translation, '{')) {
+        if ($translation === null || ! str_contains($translation, '{')) {
             return true;
         }
 

@@ -3,6 +3,7 @@
 namespace mutation\translate\helpers;
 
 use Illuminate\Database\Connection;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -48,7 +49,7 @@ class DbHelper
      */
     public static function isLockError(\Throwable $e): bool
     {
-        $errorInfo = $e instanceof \PDOException || $e instanceof \Illuminate\Database\QueryException ? ($e->errorInfo ?? []) : [];
+        $errorInfo = $e instanceof \PDOException || $e instanceof QueryException ? ($e->errorInfo ?? []) : [];
         $sqlState = $errorInfo[0] ?? null;
         $driverCode = (int) ($errorInfo[1] ?? 0);
 

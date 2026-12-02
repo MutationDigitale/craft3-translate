@@ -64,7 +64,7 @@ class Settings extends PluginSettings
 
     /**
      * @var string[] Additional folders of site templates the "Parse templates" utility parses (paths or aliases), besides the
-     * site template roots. Set in `config/craft/translations-admin.php`.
+     *               site template roots. Set in `config/craft/translations-admin.php`.
      */
     public array $templatePaths = [];
 

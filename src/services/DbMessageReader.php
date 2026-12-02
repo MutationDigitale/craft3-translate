@@ -62,7 +62,7 @@ class DbMessageReader implements MessageReaderInterface
         if ($path === false) {
             $compiled = config('view.compiled');
             $real = is_string($compiled) ? realpath($compiled) : false;
-            $path = $real !== false ? rtrim($real, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR : null;
+            $path = $real !== false ? rtrim($real, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR : null;
         }
 
         return $path;
@@ -127,7 +127,7 @@ class DbMessageReader implements MessageReaderInterface
         }
 
         $rows = DB::table(SourceMessage::TABLE, 's')
-            ->join(Message::TABLE . ' as m', 'm.id', '=', 's.id')
+            ->join(Message::TABLE.' as m', 'm.id', '=', 's.id')
             ->where('s.category', $category)
             ->where('m.language', $locale)
             ->whereNotNull('m.translation')

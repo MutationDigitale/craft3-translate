@@ -9,20 +9,17 @@
 - Add support for Craft 6
 - The "Parse templates" utility also finds the translations of the Blade templates (e.g. `{{ t('Home', category: 'site') }}`)
 - The "Add missing translations from templates only" setting also includes the translations of the Blade templates
-- Add the `templatePaths` setting, to set the additional folders of templates to parse in `config/craft/translations-admin.php`
 - Add the "Save HTML in translations" permission: the translations with HTML can change the site and the control panel (e.g. the instructions of the fields), so the users without it (except the admins) can't save, paste or import new or changed translations with HTML
-- Translations with an invalid syntax (e.g. a brace that isn't closed) aren't saved or imported, and the ones already saved are shown as they are instead of failing the pages
+- Translations with an invalid syntax (e.g. a brace that isn't closed) aren't saved or imported
 
 ### Changed
-- The pages of the plugin open without reloading the control panel, and use the design of the Craft 6 control panel
-- The messages without a translation fall back to the other locales (e.g. `fr-CA` to `fr`) and to the PHP translation files of the category
-- Leaving the messages page for another page of the control panel, or with the Back and Forward buttons, asks to confirm when there are unsaved changes
-- The "Export DB translations to PHP" utility doesn't write the messages without a translation, so they fall back to the message or another language
-- Imports and utilities show their result without reloading the page
-- The console commands are now `php artisan translations-admin:import`, `translations-admin:export` and `translations-admin:delete`
+- The pages of the plugin, and their forms, don't reload the control panel, and use the design of the Craft 6 control panel
+- The messages without a translation now fall back to the PHP translation files of the category, to the parent language (e.g. `fr-CA` to `fr`), then to the app's fallback language (`APP_FALLBACK_LOCALE`), instead of showing the message
+- The "Export DB translations to PHP" utility doesn't write the messages without a translation in the files anymore
+- The console commands are now `php artisan translations-admin:import`, `translations-admin:export` and `translations-admin:delete` (`php craft translations-admin/utilities/*` still works)
 
 ### Deprecated
-- The `templatePaths` of `config/translations.php`: use the `templatePaths` setting
+- The `templatePaths` of `config/translations.php`: use the `templatePaths` setting in `config/craft/translations-admin.php`
 
 ### Removed
 - The categories can only contain letters, numbers, hyphens and underscores (a limit of Craft 6): the other categories (e.g. `forms/contact`) are skipped, and can't be saved in the settings

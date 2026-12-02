@@ -69,7 +69,7 @@ class TemplateService
 
         foreach ($messages as $message) {
             // Like the missing translations added when the pages are visited
-            if (!in_array($message['category'], $categories, true) || $settings->getExcludedMessagePattern($message['value']) !== null) {
+            if (! in_array($message['category'], $categories, true) || $settings->getExcludedMessagePattern($message['value']) !== null) {
                 continue;
             }
 
@@ -123,14 +123,15 @@ class TemplateService
         }
 
         foreach ($additionalPaths as $path) {
-            if (!is_string($path) || trim($path) === '') {
+            if (! is_string($path) || trim($path) === '') {
                 continue;
             }
 
             // Skipped instead of failing, so the other templates are still parsed (e.g. an alias that isn't defined)
             $directory = Aliases::get($path, false);
-            if ($directory === false || !is_dir($directory)) {
+            if ($directory === false || ! is_dir($directory)) {
                 Log::warning("Skipped the \"{$path}\" template path, it isn't a directory.");
+
                 continue;
             }
 
@@ -209,7 +210,7 @@ class TemplateService
     /**
      * Returns the tokens of the arguments of a call, indexed by position or by name (e.g. `category:`).
      *
-     * @param int $openIndex The index of the opening parenthesis
+     * @param  int  $openIndex  The index of the opening parenthesis
      * @return array<int|string, array>
      */
     private function getCallArguments(array $tokens, int $openIndex): array
@@ -327,6 +328,7 @@ class TemplateService
     {
         if ($valueNode instanceof ConstantExpression) {
             $value = $valueNode->getAttribute('value');
+
             return is_string($value) ? $value : null;
         }
 
@@ -352,6 +354,7 @@ class TemplateService
             }
             if ($argument instanceof ConstantExpression) {
                 $category = $argument->getAttribute('value');
+
                 return match (true) {
                     is_string($category) => $category,
                     $category === null => 'site',

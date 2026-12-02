@@ -36,7 +36,7 @@ class ExportController extends Controller
         $csv = $this->export->exportCsv($category, $sourceMessageIds);
 
         // E.g. "translations-forms-contact.csv" for the "forms/contact" category
-        $filename = 'translations-' . str_replace(['/', '\\'], '-', $category) . '.csv';
+        $filename = 'translations-'.str_replace(['/', '\\'], '-', $category).'.csv';
         $fallback = Str::ascii($filename) ?: 'translations.csv';
 
         return response($csv, 200, [

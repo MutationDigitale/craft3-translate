@@ -28,21 +28,22 @@ class ExportService
             $count = 0;
             foreach ($sourceMessages as $language => $categories) {
                 // Not the languages that don't have a site anymore
-                if (!in_array($language, $siteLocaleIds, true)) {
+                if (! in_array($language, $siteLocaleIds, true)) {
                     continue;
                 }
                 foreach ($categories as $category => $messages) {
-                    if (!in_array($category, $settingsCategories, true)) {
+                    if (! in_array($category, $settingsCategories, true)) {
                         continue;
                     }
                     // E.g. set in the config file: the file would be outside the translations folder
                     $file = TranslationFileHelper::getCategoryFile($language, $category);
                     if ($file === null) {
                         // Logged once, not for each language
-                        if (!isset($skippedCategories[$category])) {
+                        if (! isset($skippedCategories[$category])) {
                             Log::warning("Skipped the \"{$category}\" category, its file would be outside the translations folder.");
                             $skippedCategories[$category] = true;
                         }
+
                         continue;
                     }
                     // Not the messages without a translation: Craft 6 would use an empty string in the file as the
@@ -55,7 +56,8 @@ class ExportService
 
             return $count;
         } catch (Throwable $e) {
-            Log::error('Translations couldn’t be exported to PHP files: ' . $e->getMessage(), ['exception' => $e]);
+            Log::error('Translations couldn’t be exported to PHP files: '.$e->getMessage(), ['exception' => $e]);
+
             return null;
         }
     }
@@ -63,7 +65,7 @@ class ExportService
     /**
      * Returns the messages of a category as CSV, with a UTF-8 BOM: the key, followed by a column for each language (sorted by locale ID).
      *
-     * @param int[] $sourceMessageIds Only export these messages, in this order
+     * @param  int[]  $sourceMessageIds  Only export these messages, in this order
      *
      * @internal
      */
@@ -87,7 +89,7 @@ class ExportService
         fwrite($fp, "\xEF\xBB\xBF");
 
         // The same headers as the previous versions: the native name of the languages (e.g. "français (Canada)")
-        fputcsv($fp, array_merge(['Key'], array_map(fn(Locale $locale) => $locale->getDisplayName(), LocaleHelper::getSiteLocales())), escape: '');
+        fputcsv($fp, array_merge(['Key'], array_map(fn (Locale $locale) => $locale->getDisplayName(), LocaleHelper::getSiteLocales())), escape: '');
 
         foreach ($sourceMessages as $sourceMessage) {
             // The values that would be run as formulas when the file is opened in a spreadsheet app are escaped
@@ -110,6 +112,6 @@ class ExportService
         ksort($messages);
 
         // Also clears the file from the opcache, so the new translations are used right away
-        File::writeToFile($file, "<?php\n\nreturn " . var_export($messages, true) . ";\n");
+        File::writeToFile($file, "<?php\n\nreturn ".var_export($messages, true).";\n");
     }
 }

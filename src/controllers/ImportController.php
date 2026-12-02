@@ -45,7 +45,7 @@ class ImportController extends Controller
 
         // The temp file keeps the .csv extension: the reader trusts it, otherwise it checks the MIME type, which can reject
         // valid files (e.g. UTF-16)
-        $tempDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'translations-admin-' . bin2hex(random_bytes(8));
+        $tempDir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'translations-admin-'.bin2hex(random_bytes(8));
         $tempPath = $csvFile->move($tempDir, 'import.csv')->getPathname();
 
         try {
@@ -63,10 +63,10 @@ class ImportController extends Controller
             'translations-admin'
         );
         if ($result['created'] > 0) {
-            $notice .= ' ' . t('{created, plural, =1{# key} other{# keys}} created.', ['created' => $result['created']], 'translations-admin');
+            $notice .= ' '.t('{created, plural, =1{# key} other{# keys}} created.', ['created' => $result['created']], 'translations-admin');
         }
         if (count($result['ignoredColumns']) > 0) {
-            $notice .= ' ' . t('Ignored columns: {columns}.', [
+            $notice .= ' '.t('Ignored columns: {columns}.', [
                 'columns' => implode(', ', $result['ignoredColumns']),
             ], 'translations-admin');
         }

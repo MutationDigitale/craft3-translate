@@ -222,7 +222,7 @@ class MessagesController extends Controller
     /**
      * Returns the IDs of the source messages that are in the categories of the settings.
      *
-     * @param array<int, string|null> $categories The categories, indexed by source message ID
+     * @param  array<int, string|null>  $categories  The categories, indexed by source message ID
      * @return int[]
      */
     private function getAllowedIds(array $categories): array

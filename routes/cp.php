@@ -9,10 +9,10 @@ use mutation\translate\controllers\UtilitiesController;
 use mutation\translate\Translate;
 
 // The control panel pages (under the control panel trigger, e.g. `admin/translations-admin`)
-Route::middleware(['can:' . Translate::ACCESS_PLUGIN_PERMISSION])->prefix('translations-admin')->group(function () {
-    Route::get('export-messages', [ExportController::class, 'index'])->middleware('can:' . Translate::EXPORT_TRANSLATIONS_PERMISSION);
-    Route::get('import-messages', [ImportController::class, 'index'])->middleware('can:' . Translate::IMPORT_TRANSLATIONS_PERMISSION);
-    Route::get('translations-utilities', [UtilitiesController::class, 'index'])->middleware('can:' . Translate::TRANSLATIONS_UTILITIES_PERMISSION);
-    Route::get('plugin-settings', [SettingsController::class, 'index'])->middleware('can:' . Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION);
+Route::middleware(['can:'.Translate::ACCESS_PLUGIN_PERMISSION])->prefix('translations-admin')->group(function () {
+    Route::get('export-messages', [ExportController::class, 'index'])->middleware('can:'.Translate::EXPORT_TRANSLATIONS_PERMISSION);
+    Route::get('import-messages', [ImportController::class, 'index'])->middleware('can:'.Translate::IMPORT_TRANSLATIONS_PERMISSION);
+    Route::get('translations-utilities', [UtilitiesController::class, 'index'])->middleware('can:'.Translate::TRANSLATIONS_UTILITIES_PERMISSION);
+    Route::get('plugin-settings', [SettingsController::class, 'index'])->middleware('can:'.Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION);
     Route::get('{category?}', [MessagesController::class, 'index'])->where('category', '[^/]+');
 });

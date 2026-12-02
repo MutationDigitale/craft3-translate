@@ -1,6 +1,6 @@
 # Translations admin plugin for Craft CMS
 
-This plugins adds a control panel interface for your clients to edit your static translations for each language side by side.
+This plugin adds a control panel interface for your clients to edit your static translations for each language side by side.
 
 ![Screenshot](./img/translate-plugin-screenhot.jpg)
 
@@ -12,11 +12,11 @@ This plugins adds a control panel interface for your clients to edit your static
 
 - Export all or a subset of your translations to a CSV file and import it back after translators worked on it.
 
-- Translations will be kept inside your database instead of PHP files for a better workflow.
+- Translations will be kept inside your database instead of PHP files for a better workflow. A message without a translation falls back to the PHP translation files of its category, to the parent language (e.g. `fr-CA` to `fr`), then to the app's fallback language (`APP_FALLBACK_LOCALE`).
 
 - Optionally, missing translations are automatically added to the database when a page is visited.
 
-- Ability to parse your twig templates or migrate from your existing PHP translations (and export it back to PHP files).
+- Ability to parse your Twig and Blade templates or migrate from your existing PHP translations (and export it back to PHP files).
 
 - GraphQL support to query your translations.
 
@@ -24,14 +24,16 @@ This plugins adds a control panel interface for your clients to edit your static
 
 ## Requirements
 
-This plugin requires Craft CMS 5.6.0 or later and PHP 8.2 or later.
+This plugin requires Craft CMS 6 (currently in beta) and PHP 8.5 or later. For Craft CMS 5, use the 4.x versions.
+
+To upgrade from Craft CMS 5, update the plugin to 4.3.0 or later on Craft 5 and run its migrations first.
 
 ## Installation
 
 Install the plugin via the **Plugin Store** or by command line:
 ```
 composer require mutation/translate
-php craft install/plugin translations-admin
+php artisan craft:plugin:install translations-admin
 ```
 
 You can now edit your translations in the control panel `/admin/translations-admin`.
@@ -40,6 +42,7 @@ You can now edit your translations in the control panel `/admin/translations-adm
 
 Users need the **Access Translations** permission (named after the **Plugin Name** setting) to see the translations. You also have special permissions for the Translations admin plugin:
 - Save translations
+- Save HTML in translations
 - Add translations
 - Delete translations
 - Export translations
@@ -47,18 +50,20 @@ Users need the **Access Translations** permission (named after the **Plugin Name
 - Use translations utilities
 - Change translations settings
 
+Translations can contain HTML, which can change the site and the control panel (e.g. the instructions of the fields, translated in the `site` category). Only the admins and the users with the **Save HTML in translations** permission can save, paste or import new or changed translations with HTML, so only give it to trusted users.
+
 ## Settings
 
-You can either go the **settings page** or create a file `translations-admin.php` in your `config` directory.
+You can either go the **settings page** or create a file `translations-admin.php` in your `config/craft` directory (published with `php artisan vendor:publish --tag=translations-admin`). The values of the file override the ones of the settings page.
 
 - **Plugin Name**: How the plugin should be named in the CP
-- **Source Language**: By default, the plugin uses the primary site for the source language, but you can override it with this setting.
-- **Categories**: Choose the source message categories you want to have in your database and control panel. Don't add the categories of Craft and plugins (e.g. `app`, `yii` or a plugin handle): their translations would then only come from the database, and the control panel would lose its own translations.
+- **Categories**: Choose the source message categories you want to have in your database and control panel. They can only contain letters, numbers, hyphens and underscores. Don't add the categories of Craft and plugins (e.g. `app` or a plugin handle): the control panel would then use the translations of the database.
 - **Add missing translations**: Controls whether missing translations are automatically added to the database when a page is visited.
 - **Add missing translations for site request only**: Controls whether missing translations are only added when the request is from the site.
-- **Add missing translations from templates only**: Controls whether missing translations are only added when they are translated in a template with the `t` filter (disabled by default). When disabled, the messages translated in PHP code are also added, including the names Craft translates itself in the `site` category (e.g. sites, sections and fields).
+- **Add missing translations from templates only**: Controls whether missing translations are only added when they are translated in a template, with the `t` filter of Twig or the `t()` function of Blade (disabled by default). When disabled, the messages translated in PHP code are also added, including the names Craft translates itself in the `site` category (e.g. sites, sections and fields).
 - **Excluded Messages**: Messages that should not be added to the database, identified by a part of the string (basic matching, no regex — see example).
 - **GraphQL cache invalidation**: Which cached GraphQL results are cleared when the translations change: `all` (default) or `staticMessages`. Choose `staticMessages` to keep the other cached results (e.g. entries) when editors change translations, if they don't output translations of these categories (e.g. a Twig template rendered by a field).
+- **Template paths** (config file only): The additional directories of templates the "Parse templates" utility parses (aliases are supported).
 
 Config file example:
 ```PHP
@@ -66,7 +71,6 @@ Config file example:
 
 return [
     'pluginName' => 'Translations',
-    'sourceLanguage' => 'en',
     'categories' => [
         'site',
         'emails'
@@ -78,11 +82,14 @@ return [
         'Submission triggered for',
         'Submission marked as spam'
     ],
-    'gqlCacheInvalidation' => 'staticMessages'
+    'gqlCacheInvalidation' => 'staticMessages',
+    'templatePaths' => [
+        '@root/modules/templates'
+    ]
 ];
 ```
 
-The "Parse templates" utility parses the site templates, and the other directories set as `templatePaths` in a `config/translations.php` file (aliases are supported, e.g. `'templatePaths' => ['@root/modules/templates']`).
+The "Parse templates" utility parses the site templates (Twig templates and Blade views), and the directories of the **Template paths** setting. It adds the messages of the `t` filters and `t()` functions whose message and category are texts (not variables). The `templatePaths` of a `config/translations.php` file (Craft 5 versions) still work, but are deprecated.
 
 ## Import and export
 
@@ -94,13 +101,17 @@ The Export button of the messages page exports the selected messages, or the who
 
 The files saved by spreadsheet apps can be imported as is: the delimiter (comma, semicolon or tab) and the encoding (UTF-8, UTF-16 or Windows-1252) are detected automatically. An empty cell clears the translation, and when a key is in the file more than once, its last row wins.
 
+A file isn't imported when a translation has an invalid syntax (e.g. a brace that isn't closed), or when it has new or changed translations with HTML and the user can't save HTML in translations (see [Permissions](#permissions)). The same applies to the translations saved in the messages page.
+
 ## Console commands
 
 ```
-php craft translations-admin/utilities/import   # Import PHP translations to the database
-php craft translations-admin/utilities/export   # Export database translations to PHP files
-php craft translations-admin/utilities/delete   # Delete all database translations
+php artisan translations-admin:import   # Import PHP translations to the database
+php artisan translations-admin:export   # Export database translations to PHP files (only the messages with a translation)
+php artisan translations-admin:delete   # Delete all database translations
 ```
+
+The commands of the Craft 5 versions (`php craft translations-admin/utilities/import`, etc.) still work.
 
 ## GraphQL
 
@@ -123,13 +134,16 @@ When the translations change, every cached GraphQL result is cleared by default.
 
 ## Events
 
-You can use these custom events in your plugin or module to do any actions after translations are added, saved or deleted (example: empty the cache):
+You can listen to these Laravel events in your plugin or module to do any actions after translations are added, saved or deleted (example: empty the cache):
 ```PHP
-use mutation\translate\services\MessagesService;
+use Illuminate\Support\Facades\Event;
+use mutation\translate\events\MessageAdded;
+use mutation\translate\events\MessagesDeleted;
+use mutation\translate\events\MessagesSaved;
 
-Event::on(MessagesService::class, MessagesService::EVENT_AFTER_SAVE_MESSAGES, function (Event $e) { ... });
-Event::on(MessagesService::class, MessagesService::EVENT_AFTER_ADD_MESSAGE, function (Event $e) { ... });
-Event::on(MessagesService::class, MessagesService::EVENT_AFTER_DELETE_MESSAGES, function (Event $e) { ... });
+Event::listen(MessagesSaved::class, function (MessagesSaved $event) { ... });
+Event::listen(MessageAdded::class, function (MessageAdded $event) { ... }); // $event->sourceMessage
+Event::listen(MessagesDeleted::class, function (MessagesDeleted $event) { ... });
 ```
 
 ## Methods
@@ -144,21 +158,10 @@ The second parameter is the category (site, emails, etc.)
 
 ## Tests
 
-The tests use [Codeception](https://codeception.com/) with the [Craft test framework](https://craftcms.com/docs/4.x/testing/) (only documented for Craft 4). They install Craft and the plugin in a database that is **emptied on every run**.
-
-With [DDEV](https://ddev.com/), the project's own database is used:
-```
-ddev start
-ddev composer install
-ddev composer test
-```
-
-Without DDEV, copy `tests/.env.example` to `tests/.env`, point it to an empty MySQL, MariaDB or PostgreSQL database, then run `composer test`.
-
-The control panel interface (`assets`) has its own tests, with [Vitest](https://vitest.dev/):
+The control panel interface (`assets`) has tests, with [Vitest](https://vitest.dev/):
 ```
 npm install
 npm test
 ```
 
-The tests run on GitHub Actions for the pushes to `master` and the pull requests, with PHP 8.2 and 8.4 on MySQL, MariaDB and PostgreSQL.
+The interface is built with Vite (`npm run build`, in `public/build`).

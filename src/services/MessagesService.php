@@ -92,7 +92,7 @@ class MessagesService
         });
 
         $this->invalidateCaches();
-        event(new MessagesSaved());
+        event(new MessagesSaved);
 
         return $success;
     }
@@ -100,8 +100,8 @@ class MessagesService
     /**
      * Adds or updates messages and their translations in a category.
      *
-     * @param array $messages A list of `['message' => string, 'languages' => [language => translation]]`
-     * @param bool $overwrite Whether existing translations should be replaced, or only the empty ones filled
+     * @param  array  $messages  A list of `['message' => string, 'languages' => [language => translation]]`
+     * @param  bool  $overwrite  Whether existing translations should be replaced, or only the empty ones filled
      * @return array{created: int, added: int, updated: int} The number of source messages created, and translations added and updated
      */
     public function importMessages(string $category, array $messages, bool $overwrite = true): array
@@ -126,7 +126,7 @@ class MessagesService
 
         if (array_sum($counts) > 0) {
             $this->invalidateCaches();
-            event(new MessagesSaved());
+            event(new MessagesSaved);
         }
 
         return $counts;
@@ -209,7 +209,7 @@ class MessagesService
      *
      * The messages added meanwhile by other requests are skipped by the database (unique hash).
      *
-     * @param array<string, array{message: string, languages: array}> $newMessages Indexed by hash
+     * @param  array<string, array{message: string, languages: array}>  $newMessages  Indexed by hash
      * @return array<string, int> The IDs of the messages added meanwhile by other requests, indexed by hash
      */
     private function insertSourceMessages(string $category, array $newMessages, array $siteLocaleIds, array &$counts): array
@@ -273,8 +273,9 @@ class MessagesService
     /**
      * Returns the IDs of the messages of an import that the database skipped, because other requests added them meanwhile.
      *
-     * @param array<string, array{message: string, languages: array}> $messages Indexed by hash
+     * @param  array<string, array{message: string, languages: array}>  $messages  Indexed by hash
      * @return array<string, int> Indexed by hash
+     *
      * @throws RuntimeException if a message can't be found
      */
     private function findSourceMessagesAddedMeanwhile(string $category, array $messages): array
@@ -310,7 +311,7 @@ class MessagesService
     /**
      * Returns the current translations of source messages added meanwhile by other requests, indexed by ID and language.
      *
-     * @param int[] $sourceMessageIds
+     * @param  int[]  $sourceMessageIds
      * @return array<int, array<string, string|null>>
      */
     private function getCurrentTranslations(array $sourceMessageIds): array
@@ -342,7 +343,7 @@ class MessagesService
     }
 
     /**
-     * @param int[] $sourceMessageIds
+     * @param  int[]  $sourceMessageIds
      */
     public function deleteMessages(array $sourceMessageIds): void
     {
@@ -389,7 +390,7 @@ class MessagesService
     }
 
     /**
-     * @param int[]|null $ids The source message IDs, or null for all of them
+     * @param  int[]|null  $ids  The source message IDs, or null for all of them
      */
     private function delete(?array $ids): void
     {
@@ -408,6 +409,6 @@ class MessagesService
         });
 
         $this->invalidateCaches();
-        event(new MessagesDeleted());
+        event(new MessagesDeleted);
     }
 }

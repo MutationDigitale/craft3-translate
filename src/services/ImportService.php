@@ -41,29 +41,31 @@ class ImportService
                     // E.g. set in the config file: the file would be outside the translations folder
                     if ($categoryFile === null) {
                         Log::warning("Skipped the \"{$category}\" category, its file would be outside the translations folder.");
+
                         continue 2;
                     }
 
                     // Check for fallback language if file doesn't exist
-                    if (str_contains($locale, '-') && !file_exists($categoryFile)) {
+                    if (str_contains($locale, '-') && ! file_exists($categoryFile)) {
                         $categoryFile = TranslationFileHelper::getCategoryFile(explode('-', $locale)[0], $category);
                     }
 
-                    if ($categoryFile === null || !file_exists($categoryFile)) {
+                    if ($categoryFile === null || ! file_exists($categoryFile)) {
                         continue;
                     }
 
-                    $siteCategoryTranslations = include($categoryFile);
-                    if (!is_array($siteCategoryTranslations)) {
+                    $siteCategoryTranslations = include $categoryFile;
+                    if (! is_array($siteCategoryTranslations)) {
                         continue;
                     }
 
                     foreach ($siteCategoryTranslations as $key => $translation) {
-                        if ($translation !== null && !is_scalar($translation)) {
+                        if ($translation !== null && ! is_scalar($translation)) {
                             Log::warning("Skipped the \"{$key}\" translation of {$categoryFile}, it isn't a string.");
+
                             continue;
                         }
-                        $messages[$key]['message'] = (string)$key;
+                        $messages[$key]['message'] = (string) $key;
                         $messages[$key]['languages'][$locale] = $translation;
                     }
                 }
@@ -74,7 +76,8 @@ class ImportService
 
             return $count;
         } catch (Throwable $e) {
-            Log::error('Translations couldn’t be imported to the database: ' . $e->getMessage(), ['exception' => $e]);
+            Log::error('Translations couldn’t be imported to the database: '.$e->getMessage(), ['exception' => $e]);
+
             return null;
         }
     }
@@ -84,6 +87,7 @@ class ImportService
      * (see {@see getLanguageHeaders()}). A file without a recognized language column isn't imported.
      *
      * @return array{created: int, added: int, updated: int, ignoredColumns: string[]}
+     *
      * @throws InvalidArgumentException if the file can't be read
      *
      * @internal
@@ -94,14 +98,14 @@ class ImportService
 
         $escapeCharacter = $this->getEscapeCharacter($path);
 
-        $reader = new Csv();
+        $reader = new Csv;
         $reader->setReadDataOnly(true);
         $reader->setEscapeCharacter($escapeCharacter);
         // Spreadsheet apps don't always save as UTF-8 (e.g. Excel saves "CSV (Comma delimited)" files as Windows-1252)
         $reader->setInputEncoding(Csv::GUESS_ENCODING);
         $reader->setFallbackEncoding('CP1252');
         // Keep every value as is (e.g. "007" or "=foo" shouldn't be converted to a number or a formula)
-        $reader->setValueBinder((new StringValueBinder())->setConversionForAllValueTypes(true));
+        $reader->setValueBinder((new StringValueBinder)->setConversionForAllValueTypes(true));
 
         try {
             $rows = $reader->load($path)->getActiveSheet()->toArray(null, false, false);
@@ -110,9 +114,9 @@ class ImportService
             throw new InvalidArgumentException(t('The file couldn’t be read as a CSV file.', category: 'translations-admin'), 0, $e);
         }
 
-        $this->checkUnclosedQuotes($path, (string)$reader->getDelimiter(), $escapeCharacter);
+        $this->checkUnclosedQuotes($path, (string) $reader->getDelimiter(), $escapeCharacter);
 
-        $headers = array_map(fn($header) => trim((string)$header), array_shift($rows) ?? []);
+        $headers = array_map(fn ($header) => trim((string) $header), array_shift($rows) ?? []);
         $languageNames = $this->getLanguageNames();
 
         $columns = $this->getLanguageColumns($headers, $languageNames);
@@ -132,14 +136,14 @@ class ImportService
 
         $messages = [];
         foreach ($rows as $row) {
-            $key = CsvHelper::unescapeFormula((string)($row[0] ?? ''));
+            $key = CsvHelper::unescapeFormula((string) ($row[0] ?? ''));
             $key = $keysWithCarriageReturns[$key] ?? $key;
             $currentTranslations = $translationsWithCarriageReturns[SourceMessage::hash($key)] ?? [];
 
             $languages = [];
             foreach ($columns as $index => $language) {
                 // Without the apostrophe the export adds before the values that would be run as formulas
-                $translation = isset($row[$index]) ? CsvHelper::unescapeFormula((string)$row[$index]) : null;
+                $translation = isset($row[$index]) ? CsvHelper::unescapeFormula((string) $row[$index]) : null;
 
                 // The CSV reader gives the line breaks as \n: a translation with \r\n that only differs by them is unchanged
                 $current = $currentTranslations[$language] ?? null;
@@ -163,7 +167,7 @@ class ImportService
         $currentTranslations = $canSaveHtml ? [] : $this->sourceMessages->getTranslationsByCategory($category);
         foreach ($messages as $item) {
             foreach ($item['languages'] as $language => $translation) {
-                if (!$canSaveHtml && HtmlHelper::containsHtml($translation)) {
+                if (! $canSaveHtml && HtmlHelper::containsHtml($translation)) {
                     $id = $ids[SourceMessage::hash($item['message'])] ?? null;
                     $current = $id !== null ? ($currentTranslations[$id][$language] ?? null) : null;
                     if ($translation !== $current) {
@@ -173,7 +177,7 @@ class ImportService
                         ], 'translations-admin'));
                     }
                 }
-                if (!MessageFormatHelper::isValid($translation, $language)) {
+                if (! MessageFormatHelper::isValid($translation, $language)) {
                     throw new InvalidArgumentException(t('The syntax of the “{translation}” translation of “{key}” is invalid (e.g. a brace that isn’t closed).', [
                         'translation' => mb_strimwidth((string) $translation, 0, 80, '…'),
                         'key' => mb_strimwidth($item['message'], 0, 80, '…'),
@@ -185,7 +189,7 @@ class ImportService
         $result = $this->messages->importMessages($category, $messages);
         $result['ignoredColumns'] = array_values(array_filter(
             array_diff_key(array_slice($headers, 1, null, true), $columns),
-            fn($header) => $header !== ''
+            fn ($header) => $header !== ''
         ));
 
         return $result;
@@ -204,7 +208,7 @@ class ImportService
 
         // UTF-16 files have null bytes, the other text files don't have control characters (except tabs and line breaks)
         $isUtf16 = str_starts_with($contents, "\xFF\xFE") || str_starts_with($contents, "\xFE\xFF");
-        if (!$isUtf16 && preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $contents)) {
+        if (! $isUtf16 && preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $contents)) {
             throw new InvalidArgumentException(t('The file isn’t a CSV file. Save it as CSV in your spreadsheet app (e.g. “CSV UTF-8” in Excel).', category: 'translations-admin'));
         }
     }
@@ -222,7 +226,7 @@ class ImportService
             return '';
         }
 
-        $start = (string)@file_get_contents($path, false, null, 0, 3);
+        $start = (string) @file_get_contents($path, false, null, 0, 3);
         $hasBom = str_starts_with($start, "\xEF\xBB\xBF") || str_starts_with($start, "\xFF\xFE") || str_starts_with($start, "\xFE\xFF");
 
         return $hasBom ? '' : '\\';
@@ -232,12 +236,12 @@ class ImportService
      * Rejects the files with a quote that isn't closed: the reader takes the rest of the file as one value (e.g. a key with
      * all the next rows).
      *
-     * @param string $delimiter The delimiter detected by the reader
-     * @param string $escapeCharacter The escape character of the reader
+     * @param  string  $delimiter  The delimiter detected by the reader
+     * @param  string  $escapeCharacter  The escape character of the reader
      */
     private function checkUnclosedQuotes(string $path, string $delimiter, string $escapeCharacter): void
     {
-        $contents = (string)@file_get_contents($path);
+        $contents = (string) @file_get_contents($path);
         $isUtf16 = str_starts_with($contents, "\xFF\xFE") || str_starts_with($contents, "\xFE\xFF");
         $text = $isUtf16 ? mb_convert_encoding($contents, 'UTF-8', 'UTF-16') : $contents;
 
@@ -264,7 +268,7 @@ class ImportService
 
         while ($position < $length) {
             // In a quoted value, the escape character also matters
-            $position += strcspn($text, $openedAt !== null ? '"' . $escapeCharacter : '"', $position);
+            $position += strcspn($text, $openedAt !== null ? '"'.$escapeCharacter : '"', $position);
             if ($position >= $length) {
                 break;
             }
@@ -407,7 +411,7 @@ class ImportService
     /**
      * Maps the CSV columns to the site locales, by header (see {@see getLanguageNames()}).
      *
-     * @param array<string, string> $languageNames
+     * @param  array<string, string>  $languageNames
      * @return array<int, string> The locale IDs, indexed by column
      */
     private function getLanguageColumns(array $headers, array $languageNames): array
@@ -415,7 +419,7 @@ class ImportService
         $columns = [];
         foreach (array_slice($headers, 1, null, true) as $index => $header) {
             $locale = $languageNames[$this->normalizeHeader($header)] ?? null;
-            if ($locale !== null && !in_array($locale, $columns, true)) {
+            if ($locale !== null && ! in_array($locale, $columns, true)) {
                 $columns[$index] = $locale;
             }
         }

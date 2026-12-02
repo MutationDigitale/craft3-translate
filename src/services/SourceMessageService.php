@@ -42,13 +42,13 @@ class SourceMessageService
      * Returns the translations of messages in languages and categories (only the existing translation rows, the translation
      * is null when it's empty).
      *
-     * @param string|string[] $languages
-     * @param string|string[] $categories
+     * @param  string|string[]  $languages
+     * @param  string|string[]  $categories
      */
     public function getSourceMessagesByLanguagesAndCategories(string|array $languages, string|array $categories): array
     {
         $rows = DB::table(SourceMessage::TABLE, 's')
-            ->join(Message::TABLE . ' as m', 'm.id', '=', 's.id')
+            ->join(Message::TABLE.' as m', 'm.id', '=', 's.id')
             ->whereIn('s.category', (array) $categories)
             ->whereIn('m.language', (array) $languages)
             ->get(['s.message', 's.category', 'm.translation', 'm.language', 'm.dateCreated']);
@@ -120,7 +120,7 @@ class SourceMessageService
     public function getTranslationsByCategory(string $category): array
     {
         $rows = DB::table(Message::TABLE, 'm')
-            ->join(SourceMessage::TABLE . ' as s', 'm.id', '=', 's.id')
+            ->join(SourceMessage::TABLE.' as s', 'm.id', '=', 's.id')
             ->where('s.category', $category)
             ->get(['m.id', 'm.language', 'm.translation']);
 
@@ -139,7 +139,7 @@ class SourceMessageService
      * (unique hash), including one added meanwhile by another request: it waits for that request's transaction if it's not
      * complete yet.
      *
-     * @param array<string, string|null>|null $languages The translations, indexed by language (the ones of other languages are ignored)
+     * @param  array<string, string|null>|null  $languages  The translations, indexed by language (the ones of other languages are ignored)
      *
      * @internal
      */
@@ -239,7 +239,7 @@ class SourceMessageService
     /**
      * Returns the categories of the source messages that exist, indexed by ID.
      *
-     * @param int[] $ids
+     * @param  int[]  $ids
      * @return array<int, string|null>
      *
      * @internal
@@ -268,7 +268,7 @@ class SourceMessageService
     private function getSourceMessagesWithTranslations(?\Closure $condition = null, bool $allLanguages = false): array
     {
         $query = DB::table(SourceMessage::TABLE, 's')
-            ->leftJoin(Message::TABLE . ' as m', 'm.id', '=', 's.id')
+            ->leftJoin(Message::TABLE.' as m', 'm.id', '=', 's.id')
             ->orderBy('s.id');
 
         if ($condition !== null) {

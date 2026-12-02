@@ -26,7 +26,7 @@ abstract class Controller
      * Returns a control panel screen rendered by one of the plugin's Inertia pages (see `assets/cp.js`), with the plugin
      * breadcrumbs and subnav: it's opened without reloading the control panel, unlike a Twig template.
      *
-     * @param array<string, mixed> $props
+     * @param  array<string, mixed>  $props
      */
     protected function cpPage(string $page, string $title, string $subnavItem, array $props = []): CpScreenResponse
     {
