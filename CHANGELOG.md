@@ -3,7 +3,7 @@
 ## 5.0.0-beta.1 - Unreleased
 
 > [!IMPORTANT]
-> This is a beta release for Craft 6 (currently in beta), and requires PHP 8.5. Update to 4.3.0 on Craft 5 and run its migrations before upgrading to Craft 6.
+> This is a beta release for Craft 6 (currently in beta), and requires PHP 8.5.
 >
 > - Move the config file from `config/translations-admin.php` to `config/craft/translations-admin.php`: the old file isn't read anymore
 > - Give the new "Save HTML in translations" permission to the users (other than admins) who need to save translations with HTML

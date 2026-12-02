@@ -79,12 +79,9 @@ class Translate extends Plugin
         'export' => ExportService::class,
     ];
 
+    // No minimum version to update from: the migrations of the Craft 5 versions are kept (database/migrations), and Craft 6
+    // can only be updated from Craft 5
     public string $schemaVersion = '5.0.0';
-
-    /**
-     * The 4.3.0 migrations must have run on Craft 5 before updating: the Craft 6 version only has the install migration.
-     */
-    public string $minVersionRequired = '4.3.0';
 
     public bool $hasCpSection = true;
 

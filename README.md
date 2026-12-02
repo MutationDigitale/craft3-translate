@@ -26,8 +26,6 @@ This plugin adds a control panel interface for your clients to edit your static 
 
 This plugin requires Craft CMS 6 (currently in beta) and PHP 8.5 or later. For Craft CMS 5, use the 4.x versions.
 
-To upgrade from Craft CMS 5, update the plugin to 4.3.0 or later on Craft 5 and run its migrations first.
-
 ## Installation
 
 Install the plugin by command line (the Craft 6 versions are in beta):
