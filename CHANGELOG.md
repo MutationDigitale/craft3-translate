@@ -9,7 +9,7 @@
 > - Give the new "Save HTML in translations" permission to the users (other than admins) who need to save translations with HTML
 > - The categories can only contain letters, numbers, hyphens and underscores on Craft 6 (e.g. not `forms/contact`)
 > - Modules using the plugin's PHP API need to be updated: its events, models and services changed (see Removed)
-> - Check the messages without a translation: they now fall back to the other languages (e.g. the empty French translations show the English ones), and the "Source Language" setting is removed. Fill the translations, or set `APP_FALLBACK_LOCALE` to the language of the messages (see Changed)
+> - Check the messages without a translation: they now fall back to the parent language (e.g. `fr-CA` to `fr`), then to the base language of `APP_FALLBACK_LOCALE` (e.g. `en`), and the "Source Language" setting is removed. E.g. with `en` and `fr` sites, an empty French translation shows the English one; with `en-CA` and `fr-CA` sites, it still shows the message. The `site` category also falls back to its PHP translation files, including the ones of the "Export DB translations to PHP" utility (see Changed)
 > - Check the translations with parameters: they're always formatted with the ICU syntax, so an apostrophe before a placeholder must be doubled (e.g. `l''{site}`), and the placeholder names can only contain letters, numbers and underscores (see Changed)
 
 ### Added
@@ -23,7 +23,8 @@
 ### Changed
 - The config file is now `config/craft/translations-admin.php` (`php artisan vendor:publish --tag=translations-admin` creates it)
 - The pages of the plugin, and their forms, don't reload the control panel, and use the design of the Craft 6 control panel
-- The messages without a translation now fall back like the other translations of Craft 6, instead of showing the message: to the PHP translation files of the `site` category, to the parent language (e.g. `fr-CA` to `fr`), then to the base language of the app's fallback locale (`APP_FALLBACK_LOCALE`, e.g. `en`). They're formatted in the language they fall back to (e.g. their plurals)
+- The messages without a translation now fall back like the other translations of Craft 6, instead of showing the message: to the PHP translation files of the `site` category, to the parent language (e.g. `fr-CA` to `fr`), then to the base language of the app's fallback locale (`APP_FALLBACK_LOCALE`, e.g. `en`, not `en-CA`). They're formatted in the language they fall back to (e.g. their plurals)
+- The PHP translation files of the `site` category are used by Craft 6 when the database has no translation, including the files written by the "Export DB translations to PHP" utility: a translation emptied or deleted in the control panel keeps showing the one of the files until they're exported again or deleted
 - The Date Created column shows the date and time in the user's time zone, formatted like the other dates of the control panel
 - The PHP translation files of the "Import PHP translations to DB" and "Export DB translations to PHP" utilities are now in the `lang` folder of Craft 6 (e.g. `lang/fr/site.php`)
 - The "Export DB translations to PHP" utility doesn't write the messages without a translation in the files anymore

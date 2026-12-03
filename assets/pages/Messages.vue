@@ -2,7 +2,7 @@
   <CpContainer class="py-lg translations-admin-page">
     <div class="translations-admin-layout" :class="{'translations-admin-layout--categories': categories.length > 1}">
       <aside v-if="categories.length > 1" class="translations-admin-layout__sidebar">
-        <!-- On small screens, the categories are behind a toggle, like the sidebar of the control panel -->
+        <!-- On small and medium screens, the categories are behind a toggle, like the sidebar of the control panel -->
         <craft-button type="button" class="categories-toggle" :icon="categoriesOpen ? 'chevron-up' : 'chevron-down'"
                       :aria-expanded="categoriesOpen ? 'true' : 'false'" aria-controls="translations-categories"
                       @click="categoriesOpen = !categoriesOpen">
@@ -12,7 +12,7 @@
           <TranslationsMenu :categories="categories"></TranslationsMenu>
         </div>
       </aside>
-      <div class="translations-admin-layout__main">
+      <div ref="layoutMain" class="translations-admin-layout__main">
         <TranslationsToolbar :add-permission="permissions.add" :save-permission="permissions.save"></TranslationsToolbar>
         <TranslationsList :current-category="category" :save-permission="permissions.save"></TranslationsList>
         <div id="footer">
@@ -126,7 +126,65 @@ function onBeforeUnload (event) {
 }
 window.addEventListener('beforeunload', onBeforeUnload);
 
+// The sticky toolbar and footer cover the top and the bottom of the scrolling area: its scroll padding keeps the focused
+// fields and the top of the list (e.g. after changing page) out from under them
+let stickyObserver = null;
+let scrollContainer = null;
+const layoutMain = ref(null);
+
+function scrollParent (element) {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) {
+      return parent;
+    }
+  }
+  return document.scrollingElement;
+}
+
+function clearScrollPadding () {
+  if (scrollContainer) {
+    scrollContainer.style.scrollPaddingTop = '';
+    scrollContainer.style.scrollPaddingBottom = '';
+  }
+}
+
+function updateScrollPadding () {
+  const toolbar = layoutMain.value?.querySelector('.translations-toolbar');
+  const footer = layoutMain.value?.querySelector('#footer');
+  // Not before the page is in the document (Inertia creates it before showing it)
+  if (!toolbar?.isConnected) {
+    return;
+  }
+  const container = scrollParent(toolbar);
+  if (container !== scrollContainer) {
+    clearScrollPadding();
+    scrollContainer = container;
+  }
+  const isSticky = element => element && getComputedStyle(element).position === 'sticky';
+  scrollContainer.style.scrollPaddingTop = isSticky(toolbar) ? `${toolbar.offsetHeight}px` : '';
+  scrollContainer.style.scrollPaddingBottom = isSticky(footer) ? `${footer.offsetHeight}px` : '';
+}
+
+// Once the content is rendered (Craft's container renders it after the page is mounted)
+watch(layoutMain, (element) => {
+  stickyObserver?.disconnect();
+  const toolbar = element?.querySelector('.translations-toolbar');
+  if (!toolbar || typeof ResizeObserver === 'undefined') {
+    return;
+  }
+  // Also when the toolbar or the footer change height, or stop being sticky (small screens)
+  stickyObserver = new ResizeObserver(updateScrollPadding);
+  stickyObserver.observe(toolbar);
+  const footer = element.querySelector('#footer');
+  if (footer) {
+    stickyObserver.observe(footer);
+  }
+  requestAnimationFrame(updateScrollPadding);
+}, { flush: 'post' });
+
 onBeforeUnmount(() => {
+  stickyObserver?.disconnect();
+  clearScrollPadding();
   removeBeforeListener();
   navigation?.removeEventListener('navigate', onNavigate);
   window.removeEventListener('beforeunload', onBeforeUnload);
@@ -150,7 +208,8 @@ onBeforeUnmount(() => {
   display: none;
 }
 
-@media (max-width: 767px) {
+/* Below 1200px, the categories are behind a toggle: the table needs the room (the sidebar of the control panel takes some) */
+@media (max-width: 1199px) {
   .translations-admin-layout--categories {
     grid-template-columns: minmax(0, 1fr);
   }

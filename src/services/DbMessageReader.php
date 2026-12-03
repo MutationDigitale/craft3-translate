@@ -101,6 +101,14 @@ class DbMessageReader implements MessageReaderInterface
      */
     public function hasMessage(string $category, string $message): bool
     {
+        // Usually known from the translations already loaded: a message has a row in each site language (an empty one without
+        // a translation), so the missing translations of the translator don't need another query
+        foreach ($this->translations[$category] ?? [] as $translations) {
+            if (array_key_exists($message, $translations)) {
+                return true;
+            }
+        }
+
         return isset($this->loadMessages($category)[$message]);
     }
 

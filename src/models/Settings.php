@@ -82,6 +82,19 @@ class Settings extends PluginSettings
         ];
     }
 
+    /**
+     * The settings as rows for the tables of the settings page, also when the config file sets plain lists (e.g.
+     * `'categories' => ['site', 'emails']`), like the previous versions.
+     */
+    public function validationData(): array
+    {
+        return [
+            ...parent::validationData(),
+            'categories' => array_map(fn ($category) => ['category' => $category], self::normalizeCategories($this->categories)),
+            'excludedMessages' => array_map(fn ($message) => ['message' => $message], $this->getExcludedMessages()),
+        ];
+    }
+
     public function prepareForValidation(): void
     {
         // Stored as the rows of the settings page, like the previous versions

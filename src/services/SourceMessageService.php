@@ -5,6 +5,7 @@ namespace mutation\translate\services;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use mutation\translate\helpers\DbHelper;
 use mutation\translate\helpers\LocaleHelper;
@@ -13,6 +14,11 @@ use mutation\translate\models\SourceMessage;
 
 class SourceMessageService
 {
+    /**
+     * Whether the `messageHash` column exists (only remembered once it does)
+     */
+    private bool $hasMessageHashColumn = false;
+
     public function getSourceMessagesArrayByCategory(string $category): array
     {
         $sourceMessages = $this->getSourceMessagesWithTranslations(fn ($query) => $query->where('s.category', $category));
@@ -70,11 +76,21 @@ class SourceMessageService
      */
     public function getSourceMessageId(string $category, string $message): ?int
     {
-        // Indexed: comparing the messages reads every message of the category
-        $rows = DB::table(SourceMessage::TABLE)
-            ->where('messageHash', SourceMessage::messageHash($category, $message))
-            ->orderBy('id')
-            ->get(['id', 'message']);
+        $query = DB::table(SourceMessage::TABLE)->orderBy('id');
+
+        if ($this->hasMessageHashColumn()) {
+            // Indexed: comparing the messages reads every message of the category
+            $query->where('messageHash', SourceMessage::messageHash($category, $message));
+        } elseif (DbHelper::isMysql()) {
+            // Before the migration adding the hash, like the previous versions (e.g. a queue job or a console command run before
+            // the migrations of an update from 4.2): a binary comparison, MySQL and MariaDB compare the strings case and accent
+            // insensitively, and fail to compare characters a utf8mb3 table can't contain (e.g. emojis)
+            $query->where('category', $category)->whereRaw('BINARY '.$query->getGrammar()->wrap('message').' = ?', [$message]);
+        } else {
+            $query->where('category', $category)->where('message', $message);
+        }
+
+        $rows = $query->get(['id', 'message']);
 
         foreach ($rows as $row) {
             if ($row->message === $message) {
@@ -83,6 +99,19 @@ class SourceMessageService
         }
 
         return null;
+    }
+
+    /**
+     * Returns whether the `messageHash` column exists: it's added by a migration of 4.3.0, and the console can run before it
+     * (e.g. `craft:up` itself, before the plugin migrations). Cached for the process once it exists.
+     */
+    private function hasMessageHashColumn(): bool
+    {
+        if (! $this->hasMessageHashColumn) {
+            $this->hasMessageHashColumn = Schema::hasColumn(SourceMessage::TABLE, 'messageHash');
+        }
+
+        return $this->hasMessageHashColumn;
     }
 
     /**

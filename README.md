@@ -12,7 +12,7 @@ This plugin adds a control panel interface for your clients to edit your static 
 
 - Export all or a subset of your translations to a CSV file and import it back after translators worked on it.
 
-- Translations will be kept inside your database instead of PHP files for a better workflow. A message without a translation falls back like the other translations of Craft 6: to the PHP translation files of the `site` category (`lang/<language>/site.php`), to the parent language (e.g. `fr-CA` to `fr`), then to the base language of the app's fallback locale (`APP_FALLBACK_LOCALE`, e.g. `en`).
+- Translations will be kept inside your database instead of PHP files for a better workflow. A message without a translation falls back like the other translations of Craft 6: to the PHP translation files of the `site` category (`lang/<language>/site.php`), to the parent language (e.g. `fr-CA` to `fr`), then to the base language of the app's fallback locale (`APP_FALLBACK_LOCALE`, e.g. `en`). The PHP files written by the "Export DB translations to PHP" utility are part of this fallback: export them again (or delete them) after emptying or deleting translations.
 
 - Optionally, missing translations are automatically added to the database when a page is visited.
 

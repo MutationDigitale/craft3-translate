@@ -6,7 +6,7 @@
     <craft-empty v-else-if="!isLoading && displayedSourceMessages.length === 0"
                  :label="loadFailed ? t('Translations could not be loaded') : sourceMessages.length === 0 ? t('No translations yet.') : t('No translations match the search and filters.')"></craft-empty>
     <div v-else class="translations-list__scroller">
-      <table class="cp-table cp-table--editable translate-table" ref="translateTable">
+      <table class="cp-table cp-table--editable translate-table" ref="translateTable" :style="{ '--translate-table-min-width': tableMinWidth }">
         <thead>
         <tr>
           <th class="cp-table-cell cp-table-cell--header cp-table-cell--select checkbox-cell thin" scope="col"
@@ -140,6 +140,8 @@ const checkedSourceMessages = computed({
   set: value => store.commit('setCheckedSourceMessages', value),
 });
 const checkedLanguages = computed(() => languages.value.filter(lang => lang.checked === true));
+// Enough room for each column (the language ones at least 12rem): on narrower screens, the list scrolls horizontally
+const tableMinWidth = computed(() => `${3 + 12 + checkedLanguages.value.length * 12 + (columns.value.dateCreated.checked ? 12 : 0)}rem`);
 // The saved translations, indexed by source message ID
 const originalSourceMessagesById = computed(() => new Map(store.state.originalSourceMessages.map(sourceMessage => [sourceMessage.id, sourceMessage])));
 
@@ -437,6 +439,7 @@ store.commit('setCategory', props.currentCategory);
 
 .translate-table {
   width: 100%;
+  min-width: var(--translate-table-min-width);
   /* The languages share the width equally */
   table-layout: fixed;
 }
@@ -601,6 +604,11 @@ tr.sel:hover td {
 }
 
 @media (max-width: 767px) {
+  /* One message per card: no horizontal scroll */
+  .translate-table {
+    min-width: 0;
+  }
+
   /* Only the "Select all" checkbox of the header */
   .translate-table thead,
   .translate-table thead tr {
