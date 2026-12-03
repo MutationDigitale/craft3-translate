@@ -9,6 +9,8 @@
 > - Give the new "Save HTML in translations" permission to the users (other than admins) who need to save translations with HTML
 > - The categories can only contain letters, numbers, hyphens and underscores on Craft 6 (e.g. not `forms/contact`)
 > - Modules using the plugin's PHP API need to be updated: its events, models and services changed (see Removed)
+> - Check the messages without a translation: they now fall back to the other languages (e.g. the empty French translations show the English ones), and the "Source Language" setting is removed. Fill the translations, or set `APP_FALLBACK_LOCALE` to the language of the messages (see Changed)
+> - Check the translations with parameters: they're always formatted with the ICU syntax, so an apostrophe before a placeholder must be doubled (e.g. `l''{site}`), and the placeholder names can only contain letters, numbers and underscores (see Changed)
 
 ### Added
 - Add support for Craft 6
