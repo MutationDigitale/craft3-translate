@@ -17,12 +17,13 @@ describe('the categories menu', () => {
       '/admin/translations-admin/forms/contact',
       '/admin/translations-admin/a%20b%23%3F',
     ]);
-    expect(links.map(a => a.attributes('aria-current'))).toEqual(['page', undefined, undefined, undefined]);
+    // The component sets aria-current on its link
+    expect(links.map(a => a.attributes('current'))).toEqual(['true', undefined, undefined, undefined]);
 
     // The page gets the new category from the control panel
     store.commit('setCategory', 'site.forms');
     await wrapper.vm.$nextTick();
-    expect(links.map(a => a.attributes('aria-current'))).toEqual([undefined, 'page', undefined, undefined]);
+    expect(links.map(a => a.attributes('current'))).toEqual([undefined, 'true', undefined, undefined]);
   });
 
   it('opens a category with a visit of the control panel that keeps the page', async () => {

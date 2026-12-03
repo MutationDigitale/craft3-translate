@@ -118,4 +118,5 @@ return [
     'You aren’t allowed to save HTML in the translations (“{translation}” of “{key}”).' => 'Vous n’avez pas la permission d’enregistrer du HTML dans les traductions (« {translation} » de « {key} »).',
     'The file couldn’t be imported.' => 'Le fichier n’a pas pu être importé.',
     'Categories: {category}' => 'Catégories : {category}',
+    'Loading translations' => 'Chargement des traductions',
 ];

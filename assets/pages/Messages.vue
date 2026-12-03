@@ -4,7 +4,7 @@
       <aside v-if="categories.length > 1" class="translations-admin-layout__sidebar">
         <!-- On small and medium screens, the categories are behind a toggle, like the sidebar of the control panel -->
         <craft-button type="button" class="categories-toggle" :icon="categoriesOpen ? 'chevron-up' : 'chevron-down'"
-                      :aria-expanded="categoriesOpen ? 'true' : 'false'" aria-controls="translations-categories"
+                      :aria-expanded="categoriesOpen ? 'true' : 'false'"
                       @click="categoriesOpen = !categoriesOpen">
           {{ t('Categories: {category}', { category }) }}
         </craft-button>

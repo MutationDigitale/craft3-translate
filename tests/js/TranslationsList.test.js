@@ -425,6 +425,21 @@ describe('the translations list', () => {
     expect(checkedIds()).toEqual([]);
   });
 
+  it('tells the screen readers when it loads, and can\'t be edited while busy', async () => {
+    const { wrapper } = await mountList([sourceMessage(1, 'Busy')]);
+    expect(wrapper.find('[role=status]').text()).toBe('');
+
+    store.commit('setIsLoading', true);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role=status]').text()).toBe('Loading translations');
+    expect(wrapper.find('.translations-list').attributes('aria-busy')).toBe('true');
+    expect(textarea(wrapper, 'Busy', 'fr').attributes('readonly')).toBeDefined();
+
+    store.commit('setIsLoading', false);
+    await wrapper.vm.$nextTick();
+    expect(textarea(wrapper, 'Busy', 'fr').attributes('readonly')).toBeUndefined();
+  });
+
   it('says the translations couldn\'t be loaded instead of an empty category', async () => {
     sendActionRequest.mockRejectedValue(new Error('Network Error'));
     const { wrapper } = mountComponent(TranslationsList, { currentCategory: 'site', savePermission: true });

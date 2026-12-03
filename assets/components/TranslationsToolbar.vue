@@ -16,14 +16,15 @@
       </craft-select>
     </div>
     <!-- Enter doesn't submit the form of the control panel around the page (it would post the page) -->
-    <craft-input-search class="translations-toolbar__search" label-sr-only :label="t('Search')">
+    <!-- Named by the component's own label ("Search", translated by Craft) -->
+    <craft-input-search class="translations-toolbar__search">
       <input type="text" inputmode="search" slot="input" class="form-control" autocomplete="off" enterkeyhint="search"
-             :placeholder="t('Search')" :aria-label="t('Search')" v-model="search"
+             :placeholder="t('Search')" v-model="search"
              @keydown.enter.prevent>
       <craft-icon slot="prefix" name="search" appearance="plain" aria-hidden="true"></craft-icon>
     </craft-input-search>
     <craft-popover placement="bottom-end" class="columns-menu">
-      <craft-button slot="invoker" type="button" icon="sliders" :aria-label="t('Columns')">{{ t('Columns') }}</craft-button>
+      <craft-button slot="invoker" type="button" icon="sliders">{{ t('Columns') }}</craft-button>
       <div slot="content" class="translations-menu columns-menu__content">
         <!-- Without a label attribute: it would replace the slotted label, with the native name of the language -->
         <craft-checkbox v-for="language in languages" :key="language.id">
@@ -46,7 +47,7 @@
     <div v-if="addPermission || savePermission" class="translations-toolbar__actions">
       <template v-if="addPermission">
         <!-- A textarea, for the messages on several lines: one line high like the other controls, and taller with more lines -->
-        <craft-textarea label-sr-only :label="t('Message')" class="translations-toolbar__message"
+        <craft-textarea class="translations-toolbar__message"
                         :class="{'translations-toolbar__message--multiline': messageLines > 1}" :rows="messageLines">
           <textarea slot="input" class="form-control" :rows="messageLines" v-model="messageToAdd"
                     :placeholder="t('Message')" :aria-label="t('Message')"></textarea>

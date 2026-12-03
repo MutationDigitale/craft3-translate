@@ -4,8 +4,6 @@
       <craft-nav-item v-for="cat in categories" v-bind:key="cat"
                       :href="categoryUrl(cat)"
                       :current="cat === category || null"
-                      :active="cat === category || null"
-                      :aria-current="cat === category ? 'page' : null"
                       @click="onCategoryClick($event, cat)">
         {{ cat }}
       </craft-nav-item>

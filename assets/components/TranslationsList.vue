@@ -1,5 +1,7 @@
 <template>
-  <div class="translations-list" :class="{'translations-list--busy': isLoading || isAdding || isDeleting}">
+  <div class="translations-list" :class="{'translations-list--busy': isBusy}" :aria-busy="isBusy ? 'true' : null">
+    <!-- Announced by the screen readers -->
+    <div class="sr-only" role="status">{{ isLoading ? t('Loading translations') : '' }}</div>
     <div v-if="isLoading && sourceMessages.length === 0" class="translations-list__state">
       <craft-spinner></craft-spinner>
     </div>
@@ -72,7 +74,7 @@
               <span>{{ language.displayName }}</span>
               <span class="text-quiet" v-if="language.nativeName"> – {{ language.nativeName }}</span>
             </div>
-            <craft-textarea :readonly="!savePermission || null"
+            <craft-textarea :readonly="!savePermission || isBusy || null"
                             :rows="getNumberOfLines(sourceMessage.languages[language.id])">
               <!-- Not keyup: the translations can be changed without the keyboard (e.g. pasted with the mouse or corrected by the spell checker) -->
               <!-- Named by the language and the key -->
@@ -81,7 +83,7 @@
                         :aria-labelledby="'language-header-' + language.id + ' source-message-key-' + sourceMessage.id"
                         v-model="sourceMessage.languages[language.id]"
                         @input="change(sourceMessage, language)"
-                        :readonly="!savePermission"
+                        :readonly="!savePermission || isBusy"
                         :rows="getNumberOfLines(sourceMessage.languages[language.id])"
                         autocomplete="off"></textarea>
             </craft-textarea>
@@ -124,6 +126,8 @@ const loadFailed = ref(false);
 const isLoading = computed(() => store.state.isLoading);
 const isAdding = computed(() => store.state.isAdding);
 const isDeleting = computed(() => store.state.isDeleting);
+// Loading, adding or deleting: the translations can't be changed meanwhile (also from the keyboard)
+const isBusy = computed(() => isLoading.value || isAdding.value || isDeleting.value);
 const category = computed(() => store.state.category);
 const languages = computed(() => store.state.languages);
 const sourceMessages = computed(() => store.state.sourceMessages);
