@@ -27,7 +27,6 @@ import { ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { CpContainer, getActionUrl, useAppLayout } from '@craftcms/cp';
 import { translate as t } from '../helpers';
-import { providePageGlobals } from './usePage';
 
 const props = defineProps({
   title: String,
@@ -35,7 +34,6 @@ const props = defineProps({
 
 useAppLayout(() => ({ title: props.title }));
 
-providePageGlobals();
 
 const utilities = [
   {

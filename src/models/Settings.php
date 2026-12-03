@@ -2,9 +2,7 @@
 
 namespace mutation\translate\models;
 
-use CraftCms\Cms\Cp\SelectOptions;
 use CraftCms\Cms\Plugin\PluginSettings;
-use CraftCms\Cms\Support\Facades\Sites;
 use Illuminate\Validation\Rule;
 
 use function CraftCms\Cms\t;
@@ -28,7 +26,6 @@ class Settings extends PluginSettings
      */
     public const EDITABLE_SETTINGS = [
         'pluginName',
-        'sourceLanguage',
         'categories',
         'addMissingTranslations',
         'addMissingSiteRequestOnly',
@@ -40,8 +37,7 @@ class Settings extends PluginSettings
     public string $pluginName = 'Translations';
 
     /**
-     * The language the messages are written in, to format the messages without a translation (e.g. their plurals). Empty for
-     * the language of the primary site.
+     * @deprecated in 5.0.0. It has no effect on Craft 6. Kept so the stored settings stay valid.
      */
     public ?string $sourceLanguage = '';
 
@@ -77,7 +73,6 @@ class Settings extends PluginSettings
         // The labels of the settings page, used by the validation errors (e.g. "Plugin Name cannot be blank.")
         return [
             'pluginName' => t('Plugin Name', category: 'translations-admin'),
-            'sourceLanguage' => t('Source Language', category: 'translations-admin'),
             'categories' => t('Categories', category: 'translations-admin'),
             'addMissingTranslations' => t('Add missing translations', category: 'translations-admin'),
             'addMissingSiteRequestOnly' => t('Add missing translations for site request only', category: 'translations-admin'),
@@ -111,22 +106,8 @@ class Settings extends PluginSettings
                     ], 'translations-admin'));
                 }
             }],
-            // A language of Craft, or empty for the language of the primary site
-            'sourceLanguage' => ['nullable', 'string', function (string $attribute, mixed $value, \Closure $fail) {
-                if ($value !== '' && $value !== null && ! in_array($value, array_column(SelectOptions::getLanguageOptions(), 'value'), true)) {
-                    $fail(t('“{language}” isn’t a valid language.', ['language' => $value], 'translations-admin'));
-                }
-            }],
             'gqlCacheInvalidation' => [Rule::in([self::GQL_CACHE_INVALIDATION_ALL, self::GQL_CACHE_INVALIDATION_STATIC_MESSAGES])],
         ];
-    }
-
-    /**
-     * Returns the language the messages are written in: the "Source Language" setting, or the language of the primary site.
-     */
-    public function getSourceLanguage(): string
-    {
-        return $this->sourceLanguage ?: Sites::getPrimarySite()->language;
     }
 
     /**

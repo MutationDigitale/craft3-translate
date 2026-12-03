@@ -8,10 +8,6 @@
  */
 
 return [
-    // The language the messages are written in (empty for the language of the primary site), to format the messages without
-    // a translation
-    // 'sourceLanguage' => '',
-
     // The categories of the messages managed in the control panel (letters, numbers, hyphens and underscores)
     // 'categories' => [['category' => 'site']],
 

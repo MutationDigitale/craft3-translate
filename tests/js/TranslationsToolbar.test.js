@@ -3,6 +3,8 @@ import { flushPromises } from '@vue/test-utils';
 import { showError, showSuccess } from '@craftcms/cp';
 import TranslationsToolbar from '../../assets/components/TranslationsToolbar.vue';
 import { store } from '../../assets/store/TranslationsStore';
+import { useRemember } from '@inertiajs/vue3';
+import { reactive } from 'vue';
 import { mountComponent, sendActionRequest, setSourceMessages, sourceMessage } from './helpers';
 
 async function add (wrapper, message) {
@@ -47,6 +49,26 @@ describe('adding a message', () => {
 });
 
 describe('the filter', () => {
+  it('restores the message being added from the history entry (Back or Forward)', () => {
+    useRemember.mockReturnValueOnce(reactive({ messageToAdd: 'Typed before leaving' }));
+    const { wrapper } = mountComponent(TranslationsToolbar, { addPermission: true, savePermission: true });
+
+    expect(useRemember).toHaveBeenCalledWith(expect.anything(), 'translations-admin:add');
+    expect(wrapper.find('.translations-toolbar textarea').element.value).toBe('Typed before leaving');
+  });
+
+  it('searches without submitting the form of the control panel on Enter', async () => {
+    const { wrapper } = mountComponent(TranslationsToolbar, { addPermission: true, savePermission: true });
+    const input = wrapper.find('.translations-toolbar__search input');
+
+    await input.setValue('home');
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    input.element.dispatchEvent(event);
+
+    expect(store.state.search).toBe('home');
+    expect(event.defaultPrevented).toBe(true);
+  });
+
   it('has an Empty filter for the displayed languages and for each language', async () => {
     setSourceMessages([]);
     const { wrapper } = mountComponent(TranslationsToolbar, { addPermission: true });

@@ -6,7 +6,7 @@
         <craft-button type="button" class="categories-toggle" :icon="categoriesOpen ? 'chevron-up' : 'chevron-down'"
                       :aria-expanded="categoriesOpen ? 'true' : 'false'" aria-controls="translations-categories"
                       @click="categoriesOpen = !categoriesOpen">
-          {{ t('Categories') }}: {{ category }}
+          {{ t('Categories: {category}', { category }) }}
         </craft-button>
         <div id="translations-categories" class="categories-list" :class="{'categories-list--open': categoriesOpen}">
           <TranslationsMenu :categories="categories"></TranslationsMenu>
@@ -28,10 +28,9 @@
 <script setup>
 import { onBeforeUnmount, provide, reactive, ref, watch } from 'vue';
 import { router, useRemember } from '@inertiajs/vue3';
-import { CpContainer, showNotice, useAppLayout } from '@craftcms/cp';
+import { CpContainer, t as craftT, useAppLayout } from '@craftcms/cp';
 import { translate as t } from '../helpers';
-import { providePageGlobals } from './usePage';
-import { keepChanges, resetStore, store } from '../store/TranslationsStore';
+import { resetStore, store } from '../store/TranslationsStore';
 import TranslationsFooter from '../components/TranslationsFooter.vue';
 import TranslationsList from '../components/TranslationsList.vue';
 import TranslationsMenu from '../components/TranslationsMenu.vue';
@@ -63,7 +62,6 @@ watch(() => [store.state.search, store.state.sortProperty, store.state.sortDirec
 });
 
 provide('store', store);
-providePageGlobals();
 
 // The categories toggle of the small screens, closed after choosing one
 const categoriesOpen = ref(false);
@@ -86,12 +84,10 @@ function wouldLoseChanges (url) {
   return isMessagesPageUrl(url) ? store.getters.hasUnsavedChanges : store.getters.hasPendingChanges;
 }
 
+// The message of Craft's own pages (e.g. the entries)
 function confirmLeave () {
-  return window.confirm(t('You have unsaved changes. Are you sure you want to leave?'));
+  return window.confirm(craftT('Any changes will be lost if you leave this page.', {}, 'app'));
 }
-
-// Leaving the unsaved changes was confirmed: they aren't kept when the page is left
-let leaveConfirmed = false;
 
 // The links and the menu (Inertia visits)
 const removeBeforeListener = router.on('before', (event) => {
@@ -100,39 +96,26 @@ const removeBeforeListener = router.on('before', (event) => {
   if (visit.method !== 'get' || visit.prefetch || visit.async || visit.only?.length || visit.except?.length) {
     return;
   }
-  if (!wouldLoseChanges(visit.url)) {
-    return;
-  }
-  if (confirmLeave()) {
-    leaveConfirmed = true;
-  } else {
+  if (wouldLoseChanges(visit.url) && !confirmLeave()) {
     event.preventDefault();
   }
 });
 
 // Back and Forward: Inertia shows the page of the history entry without a `before` event (the page is created again), so
-// they're confirmed with the Navigation API of the browser. The browser only lets the page cancel them when the user
-// interacted with it since the last one (e.g. typed a translation): otherwise, or without the Navigation API, the unsaved
-// changes are kept, and restored when the category is opened again.
+// they're confirmed with the Navigation API of the browser, when it lets the page cancel them (the user interacted with the
+// page since the last one, e.g. typed a translation).
 const navigation = window.navigation;
 
 function onNavigate (event) {
   if (event.navigationType !== 'traverse' || !event.cancelable || !wouldLoseChanges(event.destination.url)) {
     return;
   }
-  if (confirmLeave()) {
-    leaveConfirmed = true;
-  } else {
+  if (!confirmLeave()) {
     event.preventDefault();
   }
 }
 
 navigation?.addEventListener('navigate', onNavigate);
-
-// The page stays (e.g. another category of the menu): a confirmation is only for its visit
-watch(() => props.category, () => {
-  leaveConfirmed = false;
-});
 
 // The browser can cancel the request
 function onBeforeUnload (event) {
@@ -147,12 +130,6 @@ onBeforeUnmount(() => {
   removeBeforeListener();
   navigation?.removeEventListener('navigate', onNavigate);
   window.removeEventListener('beforeunload', onBeforeUnload);
-
-  // Left without confirming (a Back or Forward that couldn't be canceled): the unsaved changes are kept for the category
-  if (!leaveConfirmed && store.getters.hasUnsavedChanges && store.state.category) {
-    keepChanges(store.state.category, store.state.modifiedMessages);
-    showNotice(t('Your unsaved changes are kept: they’ll be restored when you open the “{category}” category again.', { category: store.state.category }));
-  }
 });
 </script>
 

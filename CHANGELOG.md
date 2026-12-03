@@ -17,14 +17,15 @@
 - Add the "Save HTML in translations" permission: the translations with HTML can change the site and the control panel (e.g. the instructions of the fields), so the users without it (except the admins) can't save, paste or import new or changed translations with HTML
 - Add a `templatePaths` setting (in the config file), for the additional folders of templates the "Parse templates" utility parses
 - Add the `mutation\translate\events\MessageAdded`, `MessagesSaved` and `MessagesDeleted` events (Laravel events)
-- When the browser doesn't let the messages page cancel a Back or Forward, the unsaved changes are kept and restored when the category is opened again
 
 ### Changed
 - The config file is now `config/craft/translations-admin.php` (`php artisan vendor:publish --tag=translations-admin` creates it)
 - The pages of the plugin, and their forms, don't reload the control panel, and use the design of the Craft 6 control panel
-- The messages that aren't in the database yet (e.g. before they're added as missing translations) fall back to the PHP translation files of the `site` category, to the parent language (e.g. `fr-CA` to `fr`) and to the app's fallback locale (`APP_FALLBACK_LOCALE`), like the other translations of Craft 6. The messages of the database without a translation are still shown as they are
+- The messages without a translation now fall back like the other translations of Craft 6, instead of showing the message: to the PHP translation files of the `site` category, to the parent language (e.g. `fr-CA` to `fr`), then to the base language of the app's fallback locale (`APP_FALLBACK_LOCALE`, e.g. `en`). They're formatted in the language they fall back to (e.g. their plurals)
+- The Date Created column shows the date and time in the user's time zone, formatted like the other dates of the control panel
 - The PHP translation files of the "Import PHP translations to DB" and "Export DB translations to PHP" utilities are now in the `lang` folder of Craft 6 (e.g. `lang/fr/site.php`)
 - The "Export DB translations to PHP" utility doesn't write the messages without a translation in the files anymore
+- The translations with parameters are always formatted with the ICU syntax, like the other translations of Craft 6: an apostrophe before a placeholder must be doubled (e.g. `l''{site}`), and the placeholder names can only contain letters, numbers and underscores (e.g. `{firstName}`, not `{first-name}`)
 - The console commands are now `php artisan translations-admin:import`, `translations-admin:export` and `translations-admin:delete` (`php craft translations-admin/utilities/*` still works)
 - The categories can only contain letters, numbers, hyphens and underscores (a limit of Craft 6): the other categories (e.g. `forms/contact`) don't translate the site anymore (a warning is logged), and can't be saved in the settings. Their messages can still be seen, exported and copied in the control panel
 
@@ -32,6 +33,7 @@
 - The `templatePaths` of `config/translations.php`: use the `templatePaths` setting in `config/craft/translations-admin.php`
 
 ### Removed
+- Remove the "Source Language" setting, which has no effect on Craft 6
 - Remove the `MessagesService::EVENT_AFTER_ADD_MESSAGE`, `EVENT_AFTER_SAVE_MESSAGES` and `EVENT_AFTER_DELETE_MESSAGES` events: use the new event classes
 - Remove `MessagesService::saveMessages()` (deprecated in 4.3.0): use `saveTranslations()`
 - The `SourceMessage` and `Message` models aren't Active Record classes anymore (e.g. no `SourceMessage::find()`), and the services aren't Yii components anymore (`Translate::getInstance()->messages` still works). Their methods have typed parameters

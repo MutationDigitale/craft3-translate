@@ -3,10 +3,8 @@
 namespace mutation\translate;
 
 use CraftCms\Cms\Cp\Data\NavItem;
-use CraftCms\Cms\Cp\SelectOptions;
 use CraftCms\Cms\Plugin\Plugin;
 use CraftCms\Cms\Plugin\PluginSettings;
-use CraftCms\Cms\Support\Facades\Sites;
 use CraftCms\Cms\Support\Url;
 use CraftCms\Cms\Translation\I18N;
 use CraftCms\Cms\Ui\Controls\Combobox;
@@ -220,11 +218,6 @@ class Translate extends Plugin
             UiField::make(t('Plugin Name', category: $c), Text::make('pluginName'))
                 ->instructions(t('How the plugin should be named in the CP', category: $c))
                 ->required(),
-            UiField::make(t('Source Language', category: $c), Combobox::make('sourceLanguage')->options([
-                ['label' => t('Primary site language ({language})', ['language' => Sites::getPrimarySite()->language], $c), 'value' => ''],
-                ...SelectOptions::getLanguageOptions(true),
-            ])->requireOptionMatch())
-                ->instructions(t('By default, the source language is set to the primary site language, but you can override it here.', category: $c)),
             UiField::make(t('Categories', category: $c))
                 ->instructions(t("Choose the source message categories you want to have in your database and control panel (only letters, numbers, hyphens and underscores). Don't add the categories of Craft and plugins (e.g. `app`): their translations in the database would replace the ones of Craft and the plugins.", category: $c))
                 ->required()
@@ -282,7 +275,7 @@ class Translate extends Plugin
     {
         $this->callAfterResolving(I18N::class, function (I18N $i18n) {
             $reader = $this->app->make(DbMessageReader::class);
-            $sourceLanguage = fn () => $this->getSettings()->getSourceLanguage();
+            $formatter = new SafeMessageFormatter;
 
             foreach ($this->getSettings()->getCategories() as $category) {
                 if (! Settings::isValidCategoryName($category)) {
@@ -291,7 +284,7 @@ class Translate extends Plugin
                     continue;
                 }
 
-                $i18n->addCategorySources(new CategorySource($category, $reader, new SafeMessageFormatter($category, $reader, $sourceLanguage)));
+                $i18n->addCategorySources(new CategorySource($category, $reader, $formatter));
             }
         });
     }
@@ -313,12 +306,7 @@ class Translate extends Plugin
                 return;
             }
 
-            // Already in the database (e.g. without a translation in this language, or looked up in a fallback locale)
-            $reader = $this->app->make(DbMessageReader::class);
-            if ($reader->hasMessage($category, $message)) {
-                return;
-            }
-
+            // The checks without a database query first, like the previous versions
             if ($settings->addMissingFromTemplatesOnly && ! DbMessageReader::isTranslatedByTemplate()) {
                 return;
             }
@@ -327,6 +315,12 @@ class Translate extends Plugin
             if ($excludedMessagePattern !== null) {
                 Log::info("Excluded translation message: {$message} because of message pattern {$excludedMessagePattern}");
 
+                return;
+            }
+
+            // Already in the database (e.g. without a translation in this language, or looked up in a fallback locale)
+            $reader = $this->app->make(DbMessageReader::class);
+            if ($reader->hasMessage($category, $message)) {
                 return;
             }
 

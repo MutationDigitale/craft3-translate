@@ -10,7 +10,7 @@
 </template>
 
 <script setup>
-import { useCraft } from '../helpers';
+import { translate as t } from '../helpers';
 
 defineProps({
   categories: { type: Array, default: () => [] },
@@ -19,5 +19,4 @@ defineProps({
 });
 defineEmits(['update:modelValue']);
 
-const { t } = useCraft();
 </script>

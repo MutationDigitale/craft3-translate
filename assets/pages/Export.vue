@@ -16,7 +16,6 @@ import { ref } from 'vue';
 import { CpContainer, showError, useAppLayout } from '@craftcms/cp';
 import CategoryField from './CategoryField.vue';
 import { downloadFile, translate as t } from '../helpers';
-import { providePageGlobals } from './usePage';
 
 const props = defineProps({
   title: String,
@@ -25,7 +24,6 @@ const props = defineProps({
 
 useAppLayout(() => ({ title: props.title }));
 
-providePageGlobals();
 
 const category = ref(props.categories[0]?.value ?? '');
 const isExporting = ref(false);

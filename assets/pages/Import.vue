@@ -38,7 +38,6 @@ import { router } from '@inertiajs/vue3';
 import { CpContainer, getActionUrl, useAppLayout } from '@craftcms/cp';
 import CategoryField from './CategoryField.vue';
 import { translate as t } from '../helpers';
-import { providePageGlobals } from './usePage';
 
 const props = defineProps({
   title: String,
@@ -49,7 +48,6 @@ const props = defineProps({
 
 useAppLayout(() => ({ title: props.title }));
 
-providePageGlobals();
 
 // The category stays selected after an import, or after an import that failed
 const category = ref(props.categories.some(option => option.value === props.selectedCategory) ? props.selectedCategory : (props.categories[0]?.value ?? ''));

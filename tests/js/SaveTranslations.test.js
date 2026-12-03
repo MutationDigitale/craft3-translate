@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import { showError, showSuccess, useShortcut } from '@craftcms/cp';
 import SaveTranslations from '../../assets/components/SaveTranslations.vue';
@@ -23,9 +23,7 @@ async function mountSave (modifiedMessages) {
 describe('the save button', () => {
   it('sends the translations as JSON, which keeps their line breaks', async () => {
     sendActionRequest.mockResolvedValue({ data: { success: true, deletedIds: [] } });
-    const { wrapper, emitter } = await mountSave({ fr: { 1: 'Ligne 1\nLigne 2' } });
-    const saved = vi.fn();
-    emitter.on('translations-saved', saved);
+    const { wrapper } = await mountSave({ fr: { 1: 'Ligne 1\nLigne 2' } });
 
     await wrapper.find('.save-button').trigger('click');
     await flushPromises();
@@ -35,7 +33,7 @@ describe('the save button', () => {
       'translations-admin/messages/save',
       { data: { translations: { fr: { 1: 'Ligne 1\nLigne 2' } } } }
     );
-    expect(saved).toHaveBeenCalledWith({ messages: { fr: { 1: 'Ligne 1\nLigne 2' } }, loadCount: 0 });
+    expect(store.state.lastSave).toEqual({ messages: { fr: { 1: 'Ligne 1\nLigne 2' } }, loadCount: 0 });
     // The success style of the notifications of Craft
     expect(showSuccess).toHaveBeenCalledWith('Translations saved');
   });

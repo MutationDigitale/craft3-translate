@@ -91,7 +91,7 @@
 
           <td v-if="columns['dateCreated'].checked" class="cp-table-cell date-column thin">
             <span class="mobile-only-inline">{{ t('Date Created') }}: </span>
-            {{ sourceMessage.dateCreated }}
+            <time :datetime="sourceMessage.dateCreated">{{ formatDbDate(sourceMessage.dateCreated) }}</time>
           </td>
         </tr>
         </tbody>
@@ -103,9 +103,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useStore } from 'vuex';
-import { showError, showNotice } from '@craftcms/cp';
-import { getAction, readLocalStorage, searchable, useCraft } from '../helpers';
-import { takeKeptChanges } from '../store/TranslationsStore';
+import { showError } from '@craftcms/cp';
+import { formatDbDate, getAction, readLocalStorage, searchable, translate as t } from '../helpers';
 
 const props = defineProps({
   currentCategory: String,
@@ -113,7 +112,6 @@ const props = defineProps({
 });
 
 const store = useStore();
-const { emitter, t } = useCraft();
 
 const translateTable = ref(null);
 const selectAllCheckbox = ref(null);
@@ -184,7 +182,6 @@ function loadSourceMessages () {
       });
       store.dispatch('updateLanguages', loadedLanguages);
       store.dispatch('loadSourceMessages', response.data.sourceMessages);
-      restoreKeptChanges();
     })
     .catch(() => {
       if (request === loadRequest) {
@@ -197,33 +194,6 @@ function loadSourceMessages () {
         store.commit('setIsLoading', false);
       }
     });
-}
-
-// The unsaved changes of the category that couldn't stay on the page (see keepChanges())
-function restoreKeptChanges () {
-  const kept = takeKeptChanges(category.value);
-  if (!kept) {
-    return;
-  }
-  const byId = new Map(sourceMessages.value.map(sourceMessage => [sourceMessage.id, sourceMessage]));
-  let restored = 0;
-  for (const [languageId, translations] of Object.entries(kept)) {
-    for (const [sourceMessageId, translation] of Object.entries(translations)) {
-      const sourceMessage = byId.get(Number(sourceMessageId));
-      // Not the messages deleted meanwhile, nor the languages without a site anymore, nor the ones changed again since
-      if (!sourceMessage || !(languageId in sourceMessage.languages) || sourceMessageId in (modifiedMessages.value[languageId] ?? {})) {
-        continue;
-      }
-      sourceMessage.languages[languageId] = translation;
-      change(sourceMessage, { id: languageId });
-      if (isChanged(sourceMessage, { id: languageId })) {
-        restored++;
-      }
-    }
-  }
-  if (restored > 0) {
-    showNotice(t('Your unsaved changes were restored.'));
-  }
 }
 
 function loadColumns () {
@@ -438,9 +408,9 @@ function onTranslationsSaved ({ messages: savedMessages, loadCount }) {
   }
 }
 
-emitter.on('translations-saved', onTranslationsSaved);
+// Synchronously: each save is handled, even two in a row
+watch(() => store.state.lastSave, (save) => save && onTranslationsSaved(save), { flush: 'sync' });
 onBeforeUnmount(() => {
-  emitter.off('translations-saved', onTranslationsSaved);
   // A load still running is ignored: the store is the next page's (e.g. after Back, the page is created again)
   loadRequest++;
 });
@@ -576,6 +546,11 @@ store.commit('setCategory', props.currentCategory);
 }
 
 .translation-cell textarea {
+  /* Not wider than the column, even with a long text without spaces (e.g. a URL): it wraps */
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   resize: none;
   min-height: 0;
   line-height: 1.5;

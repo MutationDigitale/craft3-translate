@@ -18,14 +18,13 @@ import { computed } from 'vue';
 import { useStore } from 'vuex';
 import { router } from '@inertiajs/vue3';
 import { getCpUrl } from '@craftcms/cp';
-import { useCraft } from '../helpers';
+import { translate as t } from '../helpers';
 
 defineProps({
   categories: Array,
 });
 
 const store = useStore();
-const { t } = useCraft();
 
 const category = computed(() => store.state.category);
 

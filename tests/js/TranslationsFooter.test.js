@@ -54,6 +54,23 @@ describe('the footer', () => {
     );
   });
 
+  it('keeps the copied translations when the page is created again (Back or Forward to another category)', async () => {
+    store.commit('setCategory', 'site');
+    setSourceMessages(items(1));
+    store.commit('setCheckedSourceMessages', [1]);
+    const first = mountComponent(TranslationsFooter, permissions);
+    await button(first.wrapper, 'Copy translations').trigger('click');
+    first.wrapper.unmount();
+
+    // The page of another category
+    store.commit('setCheckedSourceMessages', []);
+    store.commit('setCategory', 'other');
+    const { wrapper } = mountComponent(TranslationsFooter, permissions);
+    await flushPromises();
+
+    expect(button(wrapper, 'Paste translations').isVisible()).toBe(true);
+  });
+
   it('pastes only once when the button is clicked twice', async () => {
     store.commit('setCategory', 'site');
     setSourceMessages(items(1));

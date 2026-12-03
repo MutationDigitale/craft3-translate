@@ -15,15 +15,18 @@
         </select>
       </craft-select>
     </div>
+    <!-- Enter doesn't submit the form of the control panel around the page (it would post the page) -->
     <craft-input-search class="translations-toolbar__search" label-sr-only :label="t('Search')">
       <input type="text" inputmode="search" slot="input" class="form-control" autocomplete="off" enterkeyhint="search"
-             :placeholder="t('Search')" :aria-label="t('Search')" v-model="search">
+             :placeholder="t('Search')" :aria-label="t('Search')" v-model="search"
+             @keydown.enter.prevent>
       <craft-icon slot="prefix" name="search" appearance="plain" aria-hidden="true"></craft-icon>
     </craft-input-search>
     <craft-popover placement="bottom-end" class="columns-menu">
       <craft-button slot="invoker" type="button" icon="sliders" :aria-label="t('Columns')">{{ t('Columns') }}</craft-button>
       <div slot="content" class="translations-menu columns-menu__content">
-        <craft-checkbox v-for="language in languages" :key="language.id" :label="language.displayName">
+        <!-- Without a label attribute: it would replace the slotted label, with the native name of the language -->
+        <craft-checkbox v-for="language in languages" :key="language.id">
           <input :id="`language-checkbox-${language.id}`" type="checkbox" slot="input" class="form-control"
                  :checked="language.checked"
                  @input="setLanguages(language.id, $event.target.checked)">
@@ -32,7 +35,7 @@
             <span class="text-quiet" v-if="language.nativeName"> – {{ language.nativeName }}</span>
           </label>
         </craft-checkbox>
-        <craft-checkbox v-for="column in columns" :key="column.key" :label="t(column.name)">
+        <craft-checkbox v-for="column in columns" :key="column.key">
           <input :id="`column-checkbox-${column.key}`" type="checkbox" slot="input" class="form-control"
                  :checked="column.checked"
                  @input="setColumns(column.key, $event.target.checked)">
@@ -59,10 +62,11 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, reactive } from 'vue';
+import { useRemember } from '@inertiajs/vue3';
 import { useStore } from 'vuex';
 import { showError, showSuccess } from '@craftcms/cp';
-import { postAction, useCraft } from '../helpers';
+import { postAction, translate as t } from '../helpers';
 import SaveTranslations from './SaveTranslations.vue';
 
 defineProps({
@@ -78,9 +82,15 @@ let isMounted = true;
 onBeforeUnmount(() => {
   isMounted = false;
 });
-const { t } = useCraft();
 
-const messageToAdd = ref('');
+// The message being added: kept in the history entry, so Back and Forward (which create the page again) restore it
+const remembered = useRemember(reactive({ messageToAdd: '' }), 'translations-admin:add');
+const messageToAdd = computed({
+  get: () => remembered.messageToAdd,
+  set: (value) => {
+    remembered.messageToAdd = value;
+  },
+});
 
 const isAdding = computed(() => store.state.isAdding);
 const languages = computed(() => store.state.languages);
@@ -168,7 +178,21 @@ function addMessage () {
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--c-spacing-md);
-  margin-block-end: var(--c-spacing-lg);
+  /* Stays at the top while scrolling, with the Save button, like the header of the previous versions. The messages slide
+     under it. */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-block: var(--c-spacing-md);
+  margin-block: calc(-1 * var(--c-spacing-md)) var(--c-spacing-sm);
+  background-color: var(--c-surface-default);
+}
+
+/* Not on small screens: the toolbar wraps on several lines, it would take too much of the screen */
+@media (max-width: 767px) {
+  .translations-toolbar {
+    position: static;
+  }
 }
 
 .translations-toolbar__filter {

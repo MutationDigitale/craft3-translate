@@ -1,3 +1,4 @@
+import { ref } from 'vue';
 import { createStore } from 'vuex';
 import { clone, writeLocalStorage } from '../helpers';
 
@@ -25,6 +26,8 @@ export const store = createStore({
     savingMessages: {},
     // Incremented each time the messages of a category are loaded
     loadCount: 0,
+    // The last saved translations, and the number of loads when they were sent (see TranslationsList)
+    lastSave: null,
     search: '',
     // false (all the messages), true (empty in a displayed language) or a language ID (empty in that language)
     emptyMessages: false,
@@ -96,6 +99,9 @@ export const store = createStore({
     },
     setSavingMessages (state, value) {
       state.savingMessages = value;
+    },
+    setLastSave (state, value) {
+      state.lastSave = value;
     },
     incrementLoadCount (state) {
       state.loadCount++;
@@ -187,31 +193,7 @@ export function resetStore () {
   store.replaceState(clone(initialState));
 }
 
-// The unsaved changes that couldn't stay on the page, indexed by category, language and source message ID: a Back or Forward
-// that the browser didn't let the page cancel. They're restored when the messages of their category are loaded again (until
-// the control panel is reloaded).
-const keptChanges = new Map();
-
-export function keepChanges (category, messages) {
-  const kept = keptChanges.get(category) ?? {};
-  for (const [languageId, translations] of Object.entries(messages)) {
-    kept[languageId] = { ...kept[languageId], ...translations };
-  }
-  if (Object.keys(kept).length > 0) {
-    keptChanges.set(category, kept);
-  }
-}
-
-// The kept changes would be lost by reloading or closing the control panel, also from its other pages
-window.addEventListener('beforeunload', (event) => {
-  if (keptChanges.size > 0) {
-    event.preventDefault();
-    event.returnValue = '';
-  }
-});
-
-export function takeKeptChanges (category) {
-  const kept = keptChanges.get(category) ?? null;
-  keptChanges.delete(category);
-  return kept;
-}
+// The copied translations, and their category: they can be pasted in another category, also after going there with Back or
+// Forward (the page is created again), like the previous versions. Kept until the control panel is reloaded.
+export const copiedMessages = ref([]);
+export const copiedMessagesCategory = ref('');

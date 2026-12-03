@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { showNotice } from '@craftcms/cp';
 import { flushPromises } from '@vue/test-utils';
 import TranslationsList from '../../assets/components/TranslationsList.vue';
 import { clone } from '../../assets/helpers';
-import { keepChanges, store } from '../../assets/store/TranslationsStore';
+import { store } from '../../assets/store/TranslationsStore';
 import { items, languages, mountComponent, sendActionRequest, sourceMessage } from './helpers';
 
 async function mountList (sourceMessages, { savePermission = true } = {}) {
@@ -169,30 +168,30 @@ describe('the translations list', () => {
   });
 
   it('keeps the changes made while the translations were being saved', async () => {
-    const { wrapper, emitter } = await mountList(items(1));
+    const { wrapper } = await mountList(items(1));
     await textarea(wrapper, 'Item 001', 'fr').setValue('Sent');
     const sent = clone(store.state.modifiedMessages);
     await textarea(wrapper, 'Item 001', 'fr').setValue('Sent, then changed');
 
-    emitter.emit('translations-saved', { messages: sent, loadCount: store.state.loadCount });
+    store.commit('setLastSave', { messages: sent, loadCount: store.state.loadCount });
 
     expect(store.state.originalSourceMessages[0].languages.fr).toBe('Sent');
     expect(store.state.modifiedMessages).toEqual({ fr: { 1: 'Sent, then changed' } });
   });
 
   it('marks the saved translations by message, after other messages were removed', async () => {
-    const { wrapper, emitter } = await mountList(items(3));
+    const { wrapper } = await mountList(items(3));
     await textarea(wrapper, 'Item 003', 'fr').setValue('Trois');
     await store.dispatch('removeSourceMessages', [1]);
 
-    emitter.emit('translations-saved', { messages: { fr: { 3: 'Trois' } }, loadCount: store.state.loadCount });
+    store.commit('setLastSave', { messages: { fr: { 3: 'Trois' } }, loadCount: store.state.loadCount });
 
     expect(store.state.originalSourceMessages.find(s => s.id === 3).languages.fr).toBe('Trois');
     expect(store.state.modifiedMessages).toEqual({});
   });
 
   it('shows the saved translations when the category was loaded again before the save was complete', async () => {
-    const { wrapper, emitter } = await mountList(items(2));
+    const { wrapper } = await mountList(items(2));
     const loadCount = store.state.loadCount;
     await textarea(wrapper, 'Item 001', 'fr').setValue('Saved');
     await textarea(wrapper, 'Item 002', 'fr').setValue('Saved too');
@@ -206,7 +205,7 @@ describe('the translations list', () => {
     // Changed after the load
     await textarea(wrapper, 'Item 002', 'fr').setValue('Changed after');
 
-    emitter.emit('translations-saved', { messages: sent, loadCount });
+    store.commit('setLastSave', { messages: sent, loadCount });
     await flushPromises();
 
     expect(textarea(wrapper, 'Item 001', 'fr').element.value).toBe('Saved');
@@ -424,15 +423,6 @@ describe('the translations list', () => {
 
     await selectAll.trigger('click');
     expect(checkedIds()).toEqual([]);
-  });
-
-  it('restores the changes kept for the category when its messages are loaded', async () => {
-    keepChanges('site', { fr: { 1: 'Gardé', 99: 'Deleted meanwhile' } });
-    const { wrapper } = await mountList([sourceMessage(1, 'Kept', { fr: 'Bonjour' })]);
-
-    expect(textarea(wrapper, 'Kept', 'fr').element.value).toBe('Gardé');
-    expect(store.state.modifiedMessages).toEqual({ fr: { 1: 'Gardé' } });
-    expect(showNotice).toHaveBeenCalledWith('Your unsaved changes were restored.');
   });
 
   it('says the translations couldn\'t be loaded instead of an empty category', async () => {

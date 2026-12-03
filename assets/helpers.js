@@ -1,5 +1,4 @@
-import { getCurrentInstance, inject } from 'vue';
-import { getActionUrl, http, t as craftT } from '@craftcms/cp';
+import { formatDate as craftFormatDate, getActionUrl, http, t as craftT } from '@craftcms/cp';
 
 // Deep copies a JSON value (not structuredClone(), which fails on the reactive proxies of Vue)
 export function clone (value) {
@@ -82,18 +81,14 @@ export async function downloadFile (action, data) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-// The key of the globals provided by the pages (see pages/Messages.vue)
-export const GLOBALS_KEY = 'translationsAdmin';
-
-// The events emitter of the page, and the translation of the plugin's messages (with Craft's `t()`, which formats the ICU
-// plurals). The emitter is provided by the page, or set in the app config (e.g. in the tests).
-export function useCraft () {
-  const globals = inject(GLOBALS_KEY, null) ?? getCurrentInstance().appContext.config.globalProperties;
-
-  return {
-    emitter: globals.emitter,
-    t: translate,
-  };
+// Formats a date of the database (UTC, e.g. `2026-12-01 19:15:40`) like the dates of the control panel: in the user's time
+// zone, with the formatting locale of the control panel (e.g. `Dec 1, 2026, 2:15 PM`)
+export function formatDbDate (value) {
+  if (!value) {
+    return '';
+  }
+  const iso = String(value).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? '' : 'Z');
+  return craftFormatDate(iso, { dateStyle: 'medium', timeStyle: 'short' }) || String(value);
 }
 
 // Translates a message of the plugin

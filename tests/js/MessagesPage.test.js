@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { router, useRemember } from '@inertiajs/vue3';
 import { reactive } from 'vue';
 import MessagesPage from '../../assets/pages/Messages.vue';
-import { store, takeKeptChanges } from '../../assets/store/TranslationsStore';
+import { store } from '../../assets/store/TranslationsStore';
 import { sendActionRequest } from './helpers';
 
 const props = {
@@ -69,26 +69,15 @@ describe('the messages page', () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
-  it('keeps the unsaved changes when the page is left without a confirmation (a Back that couldn\'t be canceled)', async () => {
-    const wrapper = mount(MessagesPage, { props, attachTo: document.getElementById('main') });
+  it('asks to confirm with the message of Craft\'s own pages', async () => {
+    mount(MessagesPage, { props, attachTo: document.getElementById('main') });
     await flushPromises();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await store.dispatch('updateModifiedMessages', { fr: { 1: 'Unsaved' } });
 
-    wrapper.unmount();
+    beforeVisit('/admin/translations-admin/export-messages');
 
-    expect(takeKeptChanges('site')).toEqual({ fr: { 1: 'Unsaved' } });
-  });
-
-  it('doesn\'t keep the unsaved changes the user confirmed leaving', async () => {
-    const wrapper = mount(MessagesPage, { props, attachTo: document.getElementById('main') });
-    await flushPromises();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Unsaved' } });
-
-    expect(beforeVisit('/admin/translations-admin/export-messages').preventDefault).not.toHaveBeenCalled();
-    wrapper.unmount();
-
-    expect(takeKeptChanges('site')).toBeNull();
+    expect(confirm).toHaveBeenCalledWith('Any changes will be lost if you leave this page.');
   });
 
   it('restores the search and the sort of the history entry (Back and Forward)', async () => {
@@ -103,7 +92,7 @@ describe('the messages page', () => {
 
   it('remembers the search and the sort in the history entry', async () => {
     mount(MessagesPage, { props, attachTo: document.getElementById('main') });
-    const remembered = useRemember.mock.results.at(-1).value;
+    const remembered = useRemember.mock.results[useRemember.mock.calls.findIndex(([, key]) => key === 'translations-admin:messages')].value;
     store.commit('setSearch', 'home');
     store.commit('setSortDirection', 'desc');
     await flushPromises();

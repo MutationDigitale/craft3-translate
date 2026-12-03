@@ -9,10 +9,9 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { useStore } from 'vuex';
 import { commandShortcut, showError, showSuccess, useShortcut } from '@craftcms/cp';
-import { clone, postAction, useCraft } from '../helpers';
+import { clone, postAction, translate as t } from '../helpers';
 
 const store = useStore();
-const { emitter, t } = useCraft();
 
 const isSaving = ref(false);
 // Whether the page is still displayed: a save completing after the page was left (e.g. with Back) mustn't change the next
@@ -37,7 +36,7 @@ function save () {
       if (response.data.success) {
         showSuccess(t('Translations saved'));
         if (isMounted) {
-          emitter.emit('translations-saved', { messages: savedMessages, loadCount });
+          store.commit('setLastSave', { messages: savedMessages, loadCount });
         }
       } else {
         showError(response.data.error || t('Translations not saved'));

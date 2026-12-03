@@ -1,5 +1,4 @@
 import { mount } from '@vue/test-utils';
-import mitt from 'mitt';
 import { clone } from '../../assets/helpers';
 import { store } from '../../assets/store/TranslationsStore';
 
@@ -18,22 +17,15 @@ export function resetStore () {
 export { sendActionRequest } from '@craftcms/cp';
 
 export function mountComponent (component, props = {}) {
-  const emitter = mitt();
   const wrapper = mount(component, {
     props,
     attachTo: document.getElementById('main'),
     global: {
       plugins: [store],
-      // The components read the emitter from the app config when the page doesn't provide it (useCraft())
-      config: {
-        globalProperties: {
-          emitter,
-        },
-      },
     },
   });
 
-  return { wrapper, emitter };
+  return { wrapper };
 }
 
 export function sourceMessage (id, message, translations = {}, dateCreated = '2026-01-01 00:00:00') {

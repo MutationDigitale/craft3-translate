@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, vi } from 'vitest';
 import { enableAutoUnmount } from '@vue/test-utils';
 import { resetStore } from './helpers';
-import { takeKeptChanges } from '../../assets/store/TranslationsStore';
+import { copiedMessages, copiedMessagesCategory } from '../../assets/store/TranslationsStore';
 
 enableAutoUnmount(afterEach);
 
@@ -11,9 +11,9 @@ URL.revokeObjectURL = vi.fn();
 
 beforeEach(() => {
   resetStore();
-  // The changes kept by a previous test (see keepChanges())
-  takeKeptChanges('site');
-  takeKeptChanges('emails');
+  // The copied translations of a previous test
+  copiedMessages.value = [];
+  copiedMessagesCategory.value = '';
   localStorage.clear();
   vi.clearAllMocks();
   // The element of the control panel the list scrolls to when the page changes

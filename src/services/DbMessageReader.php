@@ -11,9 +11,9 @@ use Yiisoft\Translator\MessageReaderInterface;
 /**
  * Reads the translations of the database, for the translator of Craft (one `CategorySource` per category).
  *
- * Like the Craft 5 versions, a message of the database without a translation in a language (empty) is shown as it is. Only
- * the messages that aren't in the database for a language return null: the translator then looks for them in the other
- * locales and message sources (e.g. `fr-CA` to `fr`, or the PHP translation files of the `site` category).
+ * A message without a translation in a language (empty) returns null, so the translator falls back like for the other
+ * translations of Craft 6: to the other message sources (the PHP translation files of the `site` category), to the parent
+ * locale (e.g. `fr-CA` to `fr`), then to the app's fallback locale.
  */
 class DbMessageReader implements MessageReaderInterface
 {
@@ -22,11 +22,6 @@ class DbMessageReader implements MessageReaderInterface
      *                                                when the message has no translation in the locale)
      */
     private array $translations = [];
-
-    /**
-     * @var array<string, array<string, array<string, true>>> The translations, by category and locale, indexed by translation
-     */
-    private array $translationValues = [];
 
     /**
      * @var array<string, array<string, true>> The messages of each category, indexed by message
@@ -84,31 +79,7 @@ class DbMessageReader implements MessageReaderInterface
 
     public function getMessage(string $id, string $category, string $locale, array $parameters = []): ?string
     {
-        $translations = $this->loadTranslations($category, $locale);
-
-        if (! array_key_exists($id, $translations)) {
-            return null;
-        }
-
-        return $translations[$id] ?? $id;
-    }
-
-    /**
-     * Returns whether a text is a translation of the database in a locale (the formatter receives the translations, and the
-     * messages that aren't translated).
-     *
-     * @internal
-     */
-    public function isTranslation(string $text, string $category, string $locale): bool
-    {
-        if (! isset($this->translationValues[$category][$locale])) {
-            $this->translationValues[$category][$locale] = array_fill_keys(
-                array_map('strval', array_filter($this->loadTranslations($category, $locale), fn ($translation) => $translation !== null)),
-                true
-            );
-        }
-
-        return isset($this->translationValues[$category][$locale][$text]);
+        return $this->loadTranslations($category, $locale)[$id] ?? null;
     }
 
     public function getMessages(string $category, string $locale): array
@@ -152,7 +123,6 @@ class DbMessageReader implements MessageReaderInterface
     public function reset(): void
     {
         $this->translations = [];
-        $this->translationValues = [];
         $this->messages = [];
     }
 

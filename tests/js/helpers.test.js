@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { http } from '@craftcms/cp';
-import { downloadFile, getAction, postAction } from '../../assets/helpers';
+import { formatDate, http } from '@craftcms/cp';
+import { downloadFile, formatDbDate, getAction, postAction } from '../../assets/helpers';
 import { sendActionRequest } from './helpers';
 
 describe('the helpers of the action requests', () => {
@@ -29,5 +29,14 @@ describe('the helpers of the action requests', () => {
     expect(http.post).toHaveBeenCalledWith('/actions/translations-admin/export/export', { category: 'forms' }, { responseType: 'blob' });
     // The UTF-8 name when there's one
     expect(names).toEqual(['traductions-été.csv']);
+  });
+});
+
+describe('the dates', () => {
+  it('formats the dates of the database as UTC, like the dates of the control panel', () => {
+    formatDbDate('2026-12-01 19:15:40');
+
+    expect(formatDate).toHaveBeenCalledWith('2026-12-01T19:15:40Z', { dateStyle: 'medium', timeStyle: 'short' });
+    expect(formatDbDate(null)).toBe('');
   });
 });

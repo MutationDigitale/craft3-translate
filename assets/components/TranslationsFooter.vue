@@ -68,7 +68,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import { showError, showNotice, showSuccess } from '@craftcms/cp';
-import { clone, downloadFile, postAction, useCraft } from '../helpers';
+import { clone, downloadFile, postAction, translate as t } from '../helpers';
+import { copiedMessages, copiedMessagesCategory } from '../store/TranslationsStore';
 
 defineProps({
   addPermission: Boolean,
@@ -84,10 +85,7 @@ let isMounted = true;
 onBeforeUnmount(() => {
   isMounted = false;
 });
-const { t } = useCraft();
 
-const copiedMessages = ref([]);
-const copiedMessagesCategory = ref('');
 const isExporting = ref(false);
 const isAdding = computed(() => store.state.isAdding);
 const isDeleting = computed(() => store.state.isDeleting);
