@@ -16,11 +16,14 @@
                      :instructions="t('Choose which category to import your translations')"></CategoryField>
 
       <craft-field :label="t('Upload your CSV file')" :help-text="t('One column for the key and one column for each language is needed')">
-        <div slot="input" class="file-input">
+        <!-- Also a file dropped on it, like the file field of the browser -->
+        <div slot="input" class="file-input" :class="{'file-input--dragover': isDragOver}"
+             @dragenter.prevent="isDragOver = true" @dragover.prevent="isDragOver = true" @dragleave="onDragLeave" @drop.prevent="onDrop">
           <!-- Chosen with the button: not a stop of the keyboard focus -->
           <input ref="fileInput" type="file" name="file" accept=".csv,text/csv" class="sr-only" tabindex="-1" aria-hidden="true" @change="onFileChange">
           <craft-button type="button" icon="upload" @click="fileInput.click()">{{ t('Choose a file') }}</craft-button>
-          <span class="file-name">{{ file ? file.name : t('No file chosen') }}</span>
+          <!-- Announced by the screen readers when a file is chosen -->
+          <span class="file-name" aria-live="polite">{{ file ? file.name : t('No file chosen') }}</span>
         </div>
       </craft-field>
 
@@ -33,9 +36,9 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { CpContainer, getActionUrl, useAppLayout } from '@craftcms/cp';
+import { CpContainer, getActionUrl, showError, useAppLayout } from '@craftcms/cp';
 import CategoryField from './CategoryField.vue';
 import { translate as t } from '../helpers';
 
@@ -58,6 +61,49 @@ const isImporting = ref(false);
 function onFileChange () {
   file.value = fileInput.value.files[0] ?? null;
 }
+
+const isDragOver = ref(false);
+
+function onDragLeave (event) {
+  // Not when moving over the button or the file name
+  if (!event.currentTarget.contains(event.relatedTarget)) {
+    isDragOver.value = false;
+  }
+}
+
+function onDrop (event) {
+  isDragOver.value = false;
+  const dropped = event.dataTransfer?.files?.[0];
+  if (!dropped) {
+    return;
+  }
+  if (!dropped.name.toLowerCase().endsWith('.csv')) {
+    showError(t('The file isn’t a CSV file. Save it as CSV in your spreadsheet app (e.g. “CSV UTF-8” in Excel).'));
+    return;
+  }
+  file.value = dropped;
+  // The file of the button isn't the chosen one anymore
+  if (fileInput.value) {
+    fileInput.value.value = '';
+  }
+}
+
+// A file dropped beside the field would be opened by the browser, leaving the control panel
+function preventDropOutside (event) {
+  if (event.dataTransfer?.types?.includes('Files')) {
+    event.preventDefault();
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('dragover', preventDropOutside);
+  window.addEventListener('drop', preventDropOutside);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('dragover', preventDropOutside);
+  window.removeEventListener('drop', preventDropOutside);
+});
 
 // Sent by the control panel (its notifications tell the result), without reloading it
 function submit () {
@@ -107,6 +153,16 @@ function submit () {
   display: flex;
   gap: var(--c-spacing-sm);
   align-items: center;
+  /* Room for the outline of a dragged file */
+  padding: var(--c-spacing-xs);
+  margin: calc(-1 * var(--c-spacing-xs));
+  border: 1px dashed transparent;
+  border-radius: var(--c-radius-sm);
+}
+
+.file-input--dragover {
+  border-color: var(--c-color-accent-border-normal);
+  background-color: var(--c-color-accent-fill-quiet);
 }
 
 .file-name {
