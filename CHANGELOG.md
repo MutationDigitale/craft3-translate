@@ -39,6 +39,7 @@
 - Remove the "Source Language" setting, which has no effect on Craft 6
 - Remove the `MessagesService::EVENT_AFTER_ADD_MESSAGE`, `EVENT_AFTER_SAVE_MESSAGES` and `EVENT_AFTER_DELETE_MESSAGES` events: use the new event classes
 - Remove `MessagesService::saveMessages()` (deprecated in 4.3.0): use `saveTranslations()`
+- Remove the `translations-admin/utilities/missing` site URL: use `actions/translations-admin/utilities/missing`
 - The `SourceMessage` and `Message` models aren't Active Record classes anymore (e.g. no `SourceMessage::find()`), and the services aren't Yii components anymore (`Translate::getInstance()->messages` still works). Their methods have typed parameters
 - Remove the `DbMessageSource` service, the GraphQL interface, arguments and resolver classes (replaced by `mutation\translate\gql\StaticMessagesQuery`, the GraphQL schema is the same) and the console controller (replaced by the `translations-admin:*` commands)
 
