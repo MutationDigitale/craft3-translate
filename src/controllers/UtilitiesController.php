@@ -49,7 +49,7 @@ class UtilitiesController extends Controller
             ], array_values(LocaleHelper::getSiteLocales())),
             // The translation of the empty messages with AI: for the users allowed to, when an AI provider can be used
             'ai' => [
-                'allowed' => (bool) $user?->can(Translate::TRANSLATE_WITH_AI_PERMISSION),
+                'allowed' => (bool) $user?->can(Translate::SAVE_TRANSLATIONS_PERMISSION) && (bool) $user?->can(Translate::TRANSLATE_WITH_AI_PERMISSION),
                 'available' => AiTranslationService::isAvailable(),
                 'categories' => $this->getCategoryOptions(),
                 'languages' => array_map(fn (Locale $locale) => [
@@ -159,12 +159,5 @@ class UtilitiesController extends Controller
         }
 
         return count($savable) < count($languages) ? null : $languages;
-    }
-
-    public function delete(): Response
-    {
-        $this->messages->deleteAllMessages();
-
-        return $this->asSuccess(t('All translations deleted.', category: 'translations-admin'));
     }
 }

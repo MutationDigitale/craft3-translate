@@ -42,18 +42,25 @@ You can now edit your translations in the control panel `/admin/translations-adm
 
 ## Permissions
 
-Users need the **Access Translations** permission (named after the **Plugin Name** setting) to see the translations. You also have special permissions for the Translations admin plugin:
-- Save translations
-- Save HTML in translations
-- Translate with AI
-- Add translations
-- Delete translations
-- Export translations
-- Import translations
-- Use translations utilities
-- Change translations settings
+Users need the **Access Translations** permission (named after the **Plugin Name** setting) to see the messages page. The other permissions add what they can do:
 
-To limit a user to some languages, check **Only some languages** under **Save translations**, then the languages they can save. To limit them to some categories, check **Only some categories**, then the categories they can access. Without these, users can save every language and access every category.
+| Permission | Allows | Also needs |
+| --- | --- | --- |
+| Save translations | Editing the translations on the messages page | |
+| ↳ Translate with AI | Translating messages with AI (messages page) and the empty messages (utilities) | Use translations utilities, for the utility |
+| Save HTML in translations | Saving, pasting and importing new or changed translations with HTML | |
+| Add messages | Adding messages, and copying messages to paste them in another category | Save translations, to paste |
+| Delete messages | Deleting messages and their translations | |
+| Export translations | Downloading CSV files | |
+| Import translations | Importing CSV files (adds their messages and replaces the translations) | |
+| Use translations utilities | Parsing the templates, and importing or exporting the PHP translation files | |
+| Change translations settings | The plugin's settings | |
+
+Two optional permissions limit what the others apply to:
+- **Only some languages**: only the checked languages can be saved, pasted, imported (CSV or PHP files) or translated with AI. The other languages are read-only on the messages page.
+- **Only some categories**: only the checked categories are shown and can be changed, everywhere in the plugin (the messages page, the exports and imports, the utilities, the dashboard widget and the AI assistant tools).
+
+Without them, users can change every language and category, like the previous versions. Admins have every permission.
 
 Translations can contain HTML, which can change the site and the control panel (e.g. the instructions of the fields, translated in the `site` category). Only the admins and the users with the **Save HTML in translations** permission can save, paste or import new or changed translations with HTML, so only give it to trusted users.
 
@@ -115,7 +122,7 @@ The plugin adds a **Translate static messages** task to the AI settings of Craft
 - In the messages page, select messages (or all the results of the category), then **Actions → Translate with AI…**. Choose the language to translate from (or the messages themselves, their keys), and the languages to translate to. Only the empty translations are filled, unless **Replace the existing translations** is checked.
 - In the utilities, **Translate empty messages with AI** translates the messages without a translation in the chosen languages, of one category or of all of them.
 
-The translations run in the queue, in batches of 20 messages, and are saved as they're translated (the queue needs to run, e.g. with `php artisan queue:work`). The placeholders (e.g. `{name}`) and the ICU syntax are kept: a translation whose placeholders differ from the text's isn't saved. Users need the **Save translations** and **Translate with AI** permissions; the AI provider can cost money.
+The translations run in the queue, in batches of 20 messages, and are saved as they're translated (the queue needs to run, e.g. with `php artisan queue:work`). The placeholders (e.g. `{name}`) and the ICU syntax are kept: a translation whose placeholders differ from the text's isn't saved. Neither is a translation whose HTML differs from the text's: without the **Save HTML in translations** permission, it must keep the same tags exactly; with it, the same kinds of tags (e.g. a translated `alt`), without new scripts. Users need the **Save translations** and **Translate with AI** permissions; the AI provider can cost money.
 
 ## AI assistant and MCP
 

@@ -214,8 +214,12 @@ class AiTranslationService
 
                 continue;
             }
-            // Not HTML the user who asked for the translations isn't allowed to save, unless the text already had it
-            if (! $allowHtml && HtmlHelper::containsHtml($translation) && ! HtmlHelper::containsHtml($texts[$id])) {
+            // Not HTML the text doesn't have: the other texts of the batch could ask the AI to add some (e.g. an <img> with
+            // an onerror). Without the HTML permission, exactly the tags of the text; with it, only the kinds of tags it has
+            // (their attributes can be translated, e.g. an alt).
+            if (HtmlHelper::containsHtml($translation) && (! HtmlHelper::containsHtml($texts[$id]) || ! HtmlHelper::hasSameTags($texts[$id], $translation, exact: ! $allowHtml))) {
+                Log::info("The AI translation of the \"{$texts[$id]}\" message wasn't saved, its HTML differs: {$translation}");
+
                 continue;
             }
             $translations[$id] = $translation;

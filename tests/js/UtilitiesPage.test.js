@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { showError, showNotice } from '@craftcms/cp';
 import UtilitiesPage from '../../assets/pages/Utilities.vue';
@@ -80,7 +80,12 @@ describe('the translation files', () => {
     router.post.mock.lastCall[2].onFinish();
     await wrapper.find('.php-category-checkbox[value=site]').setValue(false);
     await wrapper.find('.php-language-checkbox[value=en]').setValue(false);
+    // The files are replaced: only once confirmed
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     await wrapper.find('.php-export-btn').trigger('click');
+    expect(router.post.mock.lastCall[0]).not.toContain('utilities/export');
+    await wrapper.find('.php-export-btn').trigger('click');
+    expect(confirm).toHaveBeenCalledTimes(2);
     expect(router.post).toHaveBeenLastCalledWith(expect.stringContaining('translations-admin/utilities/export'), { categories: ['emails'], languages: ['fr'] }, expect.any(Object));
     router.post.mock.lastCall[2].onFinish();
 

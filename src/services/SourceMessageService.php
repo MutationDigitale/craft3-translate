@@ -134,7 +134,9 @@ class SourceMessageService
         $totals = DB::table(SourceMessage::TABLE)
             ->whereIn('category', $categories)
             ->groupBy('category')
-            ->pluck(DB::raw('COUNT(*)'), 'category');
+            // An alias: the databases name the column differently (e.g. `count` on PostgreSQL)
+            ->selectRaw('category, COUNT(*) as total')
+            ->pluck('total', 'category');
 
         $translated = [];
         $rows = DB::table(SourceMessage::TABLE, 's')
@@ -142,7 +144,10 @@ class SourceMessageService
             ->whereIn('s.category', $categories)
             ->whereIn('m.language', $languages)
             ->whereNotNull('m.translation')
-            ->whereRaw("TRIM(m.translation) <> ''")
+            // Not blank like PHP's trim() (e.g. only line breaks): SQL's TRIM() only removes the spaces. The whitespace is removed
+            // rather than trimmed, in every database (not NUL: PostgreSQL texts can't contain it), and the length is compared:
+            // MySQL's collations can consider other characters equal to '' (e.g. a non-breaking space)
+            ->whereRaw('LENGTH('.str_repeat('REPLACE(', 5).'m.translation'.str_repeat(', ?, \'\')', 5).') > 0', [' ', "\t", "\n", "\r", "\x0B"])
             ->groupBy('s.category', 'm.language')
             ->get(['s.category', 'm.language', DB::raw('COUNT(*) as count')]);
         foreach ($rows as $row) {

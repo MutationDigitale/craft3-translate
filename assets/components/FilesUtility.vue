@@ -18,14 +18,14 @@
       </fieldset>
     </div>
     <p v-if="readOnlyLanguages.length > 0" :id="`${name}-import-hint`" class="files-utility__hint mb-3">
-      {{ t('Only the export is available: you aren’t allowed to save the translations in {languages}.', { languages: readOnlyLanguages.join(', ') }) }}
+      {{ t('To import, uncheck the languages you aren’t allowed to change: {languages}.', { languages: readOnlyLanguages.join(', ') }) }}
     </p>
     <div class="flex gap-sm">
       <craft-button type="button" variant="accent" :class="`${name}-import-btn`" :loading="running === importAction || null"
                     :disabled="running !== null || !canImport || null" :aria-describedby="readOnlyLanguages.length > 0 ? `${name}-import-hint` : null"
                     @click="run(importAction)">{{ t('Import') }}</craft-button>
       <craft-button type="button" :class="`${name}-export-btn`" :loading="running === exportAction || null"
-                    :disabled="running !== null || !hasChoice || null" @click="run(exportAction)">{{ t('Export') }}</craft-button>
+                    :disabled="running !== null || !hasChoice || null" @click="confirmExport">{{ t('Export') }}</craft-button>
     </div>
   </div>
 </template>
@@ -63,6 +63,13 @@ const readOnlyLanguages = computed(() => props.languages
   .map(option => option.label));
 
 const canImport = computed(() => hasChoice.value && readOnlyLanguages.value.length === 0);
+
+// The files are replaced: the translations only in them would be lost
+function confirmExport () {
+  if (window.confirm(t('The export replaces the files of the chosen categories and languages: their translations that aren’t in the database will be lost. Export anyway?'))) {
+    run(props.exportAction);
+  }
+}
 
 // In the order of the options
 function run (action) {

@@ -3,6 +3,7 @@
 namespace mutation\translate;
 
 use CraftCms\Cms\Ai\AiTasks;
+use CraftCms\Cms\Cms;
 use CraftCms\Cms\Cp\Data\NavItem;
 use CraftCms\Cms\Mcp\CapabilityRegistry;
 use CraftCms\Cms\Plugin\Plugin;
@@ -18,6 +19,8 @@ use CraftCms\Cms\Ui\Nodes\Field as UiField;
 use CraftCms\Cms\Ui\Ui;
 use CraftCms\Cms\Ui\UiContext;
 use CraftCms\Cms\User\Data\Permission;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -154,6 +157,7 @@ class Translate extends Plugin
         $this->name = $this->getSettings()->pluginName ?: $this->name;
 
         if ($this->pluginsService?->isPluginInstalled($this->handle) && $this->pluginsService->isPluginEnabled($this->handle)) {
+            $this->keepActionInputs();
             $this->initDbMessages();
             $this->initAddMissingTranslations();
             // The AI task, with its provider and model in Settings → AI
@@ -161,6 +165,19 @@ class Translate extends Plugin
             // The translations tools of Craft's AI assistant and MCP server
             $this->callAfterResolving(CapabilityRegistry::class, fn (CapabilityRegistry $capabilities) => $capabilities->register(TranslationsCapabilities::class));
         }
+    }
+
+    /**
+     * Keeps the inputs of the plugin's actions as they're sent: Laravel trims every request input by default, which would
+     * remove the spaces and line breaks around the translations (saved as they are, e.g. "Hello " before a name) and the
+     * message keys of a paste, and make the saved translations look changed by someone else (see MessagesController::save()).
+     */
+    private function keepActionInputs(): void
+    {
+        $actionTrigger = trim((string) Cms::config()->routing->actionTrigger, '/');
+        $pattern = '#(^|/)'.preg_quote($actionTrigger, '#').'/'.preg_quote($this->handle, '#').'/#';
+
+        TrimStrings::skipWhen(fn (Request $request) => preg_match($pattern, $request->path()) === 1);
     }
 
     #[\Override]
@@ -173,40 +190,67 @@ class Translate extends Plugin
     protected function getPermissions(): array
     {
         return [
-            new Permission(self::SAVE_TRANSLATIONS_PERMISSION, t('Save translations', category: 'translations-admin'), nested: collect([
-                new Permission(
-                    PermissionHelper::LIMIT_LANGUAGES_PERMISSION,
-                    t('Only some languages', category: 'translations-admin'),
-                    info: t('Without it, the translations of every language can be saved.', category: 'translations-admin'),
-                    nested: collect(array_map(fn (Locale $locale) => new Permission(
-                        PermissionHelper::languagePermission($locale->id),
-                        t('Save the translations in {language}', ['language' => $locale->getDisplayName(app()->getLocale())], 'translations-admin'),
-                    ), LocaleHelper::getSiteLocales())),
-                ),
-            ])),
+            new Permission(
+                self::SAVE_TRANSLATIONS_PERMISSION,
+                t('Save translations', category: 'translations-admin'),
+                info: t('Edit the translations on the messages page.', category: 'translations-admin'),
+                nested: collect([
+                    new Permission(
+                        self::TRANSLATE_WITH_AI_PERMISSION,
+                        t('Translate with AI', category: 'translations-admin'),
+                        info: t('On the messages page, and the empty messages in the utilities (with “Use translations utilities”).', category: 'translations-admin'),
+                        warning: t('Uses the AI provider of Settings → AI, which can cost money.', category: 'translations-admin'),
+                    ),
+                ]),
+            ),
             new Permission(
                 self::SAVE_HTML_TRANSLATIONS_PERMISSION,
                 t('Save HTML in translations', category: 'translations-admin'),
+                info: t('Without it, new or changed translations with HTML can’t be saved, pasted or imported.', category: 'translations-admin'),
                 warning: t('HTML in translations can change the site and the control panel (e.g. the instructions of the fields): only give it to trusted users.', category: 'translations-admin'),
             ),
             new Permission(
-                self::TRANSLATE_WITH_AI_PERMISSION,
-                t('Translate with AI', category: 'translations-admin'),
-                warning: t('Uses the AI provider of Settings → AI, which can cost money.', category: 'translations-admin'),
+                self::ADD_TRANSLATIONS_PERMISSION,
+                t('Add messages', category: 'translations-admin'),
+                info: t('Add messages on the messages page, and copy messages to another category. Pasting their translations also needs “Save translations”.', category: 'translations-admin'),
             ),
-            new Permission(self::ADD_TRANSLATIONS_PERMISSION, t('Add translations', category: 'translations-admin')),
-            new Permission(self::DELETE_TRANSLATIONS_PERMISSION, t('Delete translations', category: 'translations-admin')),
-            new Permission(self::EXPORT_TRANSLATIONS_PERMISSION, t('Export translations', category: 'translations-admin')),
-            new Permission(self::IMPORT_TRANSLATIONS_PERMISSION, t('Import translations', category: 'translations-admin')),
-            new Permission(self::TRANSLATIONS_UTILITIES_PERMISSION, t('Use translations utilities', category: 'translations-admin')),
+            new Permission(
+                self::DELETE_TRANSLATIONS_PERMISSION,
+                t('Delete messages', category: 'translations-admin'),
+                info: t('Delete messages and their translations on the messages page.', category: 'translations-admin'),
+            ),
+            new Permission(
+                self::EXPORT_TRANSLATIONS_PERMISSION,
+                t('Export translations', category: 'translations-admin'),
+                info: t('Download the translations as CSV files.', category: 'translations-admin'),
+            ),
+            new Permission(
+                self::IMPORT_TRANSLATIONS_PERMISSION,
+                t('Import translations', category: 'translations-admin'),
+                info: t('Import CSV files: adds their messages and replaces the translations.', category: 'translations-admin'),
+            ),
+            new Permission(
+                self::TRANSLATIONS_UTILITIES_PERMISSION,
+                t('Use translations utilities', category: 'translations-admin'),
+                info: t('Parse the templates, and import or export the PHP translation files.', category: 'translations-admin'),
+            ),
             new Permission(self::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION, t('Change translations settings', category: 'translations-admin')),
+            new Permission(
+                PermissionHelper::LIMIT_LANGUAGES_PERMISSION,
+                t('Only some languages', category: 'translations-admin'),
+                info: t('Only the checked languages can be saved, pasted, imported or translated with AI. Without it, every language can.', category: 'translations-admin'),
+                nested: collect(array_map(fn (Locale $locale) => new Permission(
+                    PermissionHelper::languagePermission($locale->id),
+                    $locale->getDisplayName(app()->getLocale()),
+                ), LocaleHelper::getSiteLocales())),
+            ),
             new Permission(
                 PermissionHelper::LIMIT_CATEGORIES_PERMISSION,
                 t('Only some categories', category: 'translations-admin'),
-                info: t('Without it, every category can be accessed.', category: 'translations-admin'),
+                info: t('Only the checked categories can be seen and changed, everywhere in the plugin. Without it, every category can.', category: 'translations-admin'),
                 nested: collect(array_map(fn (string $category) => new Permission(
                     PermissionHelper::categoryPermission($category),
-                    t('Access the “{category}” category', ['category' => $category], 'translations-admin'),
+                    $category,
                 ), $this->getSettings()->getCategories())),
             ),
         ];

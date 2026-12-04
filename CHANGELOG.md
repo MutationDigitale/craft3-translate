@@ -7,6 +7,8 @@
 >
 > - Move the config file from `config/translations-admin.php` to `config/craft/translations-admin.php`: the old file isn't read anymore
 > - Give the new "Save HTML in translations" permission to the users (other than admins) who need to save translations with HTML
+> - Check the permissions of the users who paste translations: pasting now also needs "Save translations" (see Changed)
+> - The "Delete all database translations" utility is removed: use `php artisan translations-admin:delete`
 > - The categories can only contain letters, numbers, hyphens and underscores on Craft 6 (e.g. not `forms/contact`)
 > - Modules using the plugin's PHP API need to be updated: its events, models and services changed (see Removed)
 > - Check the messages without a translation: they now fall back to the parent language (e.g. `fr-CA` to `fr`), then to the base language of `APP_FALLBACK_LOCALE` (e.g. `en`), and the "Source Language" setting is removed. E.g. with `en` and `fr` sites, an empty French translation shows the English one; with `en-CA` and `fr-CA` sites, it still shows the message. The `site` category also falls back to its PHP translation files, including the ones exported by the "PHP translation files" utility (see Changed)
@@ -20,7 +22,8 @@
   - Choose the language to translate from (or the messages themselves) and the languages to translate to
   - The translations run in the queue, and only fill the empty translations unless the existing ones are replaced
   - Their progress is shown on the page that queued them, and the messages page shows the new translations once they're done (the unsaved changes are kept)
-  - Add the "Translate with AI" permission
+  - Add the "Translate with AI" permission (under "Save translations")
+  - A translation whose HTML differs from the text's isn't saved: without the "Save HTML in translations" permission it keeps the same tags exactly, with it the same kinds of tags without new scripts
 - **Craft's AI assistant and MCP server** can read and save the translations (`translations_overview`, `translations_search` and `translations_save` tools), with the permissions of the user: e.g. "translate the empty French translations of the site category". Saving only fills the empty translations unless asked to replace them, and needs the user's approval
 - The "Parse templates" utility also finds the translations of the Blade templates (e.g. `{{ t('Home', category: 'site') }}`)
 - The "Add missing translations from templates only" setting also includes the translations of the Blade templates
@@ -33,10 +36,16 @@
 - A translation whose placeholders wouldn't be replaced shows a warning while it's typed: an ICU syntax error (e.g. an unclosed brace), a placeholder the message doesn't have or is missing, or an apostrophe that makes a placeholder a text (e.g. `l'{site}`)
 - Add a Date Updated column to the messages page (hidden by default, see View): the last change of the message or of one of its translations. The messages can also be sorted by it
 - Add a "Missing translations" dashboard widget: the number of empty translations of each category and language, linked to the messages page showing them
-- Add the "Only some languages" permission (under "Save translations") and the "Only some categories" permission, to limit the languages a user can save and the categories they can access. Without them, users keep every language and category
+- Add the "Only some languages" and "Only some categories" permissions: only the checked languages can be saved, pasted, imported or translated with AI, and only the checked categories can be seen and changed. Without them, users keep every language and category
 - Saving translations that someone else changed since the page was loaded shows them in a dialog, to keep theirs or save yours, instead of replacing them
 
 ### Changed
+- The permissions say what they allow on the user permissions page, and "Add translations" and "Delete translations" are now named "Add messages" and "Delete messages"
+- Pasting translations needs the "Save translations" permission
+- Changing category while translations are being saved asks to confirm, like leaving the page: they'd be lost if the save failed
+- The translations are saved as they're typed, with their spaces and line breaks around them (Laravel trimmed them)
+- The PHP translation files export asks to confirm, as it replaces the files
+- "Translate with AI" asks to save the changes of the selected messages first
 - The config file is now `config/craft/translations-admin.php` (`php artisan vendor:publish --tag=translations-admin` creates it)
 - The pages of the plugin, and their forms, don't reload the control panel, and use the design of the Craft 6 control panel
 - The category of the messages page is chosen in the breadcrumbs, like Craft's site menu, instead of a sidebar, so the table has more room
@@ -56,6 +65,7 @@
 
 ### Removed
 - Remove the "Source Language" setting, which has no effect on Craft 6
+- Remove the "Delete all database translations" utility: delete the messages of a category on the messages page (select all the results, then Delete), or all of them with `php artisan translations-admin:delete`
 - Remove the `MessagesService::EVENT_AFTER_ADD_MESSAGE`, `EVENT_AFTER_SAVE_MESSAGES` and `EVENT_AFTER_DELETE_MESSAGES` events: use the new event classes
 - Remove `MessagesService::saveMessages()` (deprecated in 4.3.0): use `saveTranslations()`
 - Remove the `translations-admin/utilities/missing` site URL: use `actions/translations-admin/utilities/missing`

@@ -13,7 +13,7 @@
                           :item-label="t('translation')" :items-label="t('translations')"
                           enable-adjust-page-size :page-size-options="PER_PAGE_OPTIONS" :page-size-label="t('Translations per page')"
                           @page-change="setPage($event + 1)" @page-size-change="store.dispatch('updatePerPage', $event)"></PaginationControls>
-      <craft-button v-if="addPermission && copiedMessages.length > 0 && copiedMessagesCategory !== category"
+      <craft-button v-if="addPermission && savePermission && copiedMessages.length > 0 && copiedMessagesCategory !== category"
                     type="button" size="small" icon="paste" class="paste-btn"
                     :disabled="isAdding || null" @click="!isAdding && pasteMessages()">
         {{ t('Paste translations') }}
@@ -36,6 +36,8 @@ import { useAiJobs } from '../aiJobs';
 
 const props = defineProps({
   addPermission: Boolean,
+  // Pasting also saves translations
+  savePermission: Boolean,
   deletePermission: Boolean,
   // Translate with AI: the permissions, and an AI provider for the plugin's task
   aiPermission: Boolean,
@@ -78,7 +80,7 @@ const pagination = computed(() => ({
 
 // The actions of the selected messages, in the menu of the selection bar
 const bulkActions = computed(() => [
-  ...(props.aiPermission ? [{ label: t('Translate with AI…'), icon: 'language', onClick: () => { aiModalOpen.value = true; } }] : []),
+  ...(props.aiPermission ? [{ label: t('Translate with AI…'), icon: 'language', onClick: openAiModal }] : []),
   ...(props.addPermission ? [{ label: t('Copy translations'), icon: 'copy', onClick: copyMessages }] : []),
   ...(props.deletePermission ? [{ label: t('Delete'), icon: 'trash', variant: 'danger', disabled: isDeleting.value, onClick: deleteMessages }] : []),
 ]);
@@ -101,6 +103,19 @@ const { jobs: aiJobs, watchJob, isWaitingForQueue } = useAiJobs({
 });
 
 const aiModalOpen = ref(false);
+
+// The AI translates the saved translations, and saves its own: not the selected messages with unsaved changes (they'd be
+// translated from the old text, and the AI's translations would then look changed by someone else)
+function openAiModal () {
+  const ids = new Set(checkedSourceMessages.value.map(String));
+  const hasChanges = [store.state.modifiedMessages, store.state.savingMessages]
+    .some(messages => Object.values(messages).some(items => Object.keys(items).some(id => ids.has(id))));
+  if (hasChanges) {
+    showError(t('Save the changes of the selected messages before translating them with AI.'));
+    return;
+  }
+  aiModalOpen.value = true;
+}
 const isQueuingAi = ref(false);
 const aiLanguages = computed(() => store.state.languages.map(language => ({ id: language.id, label: language.displayName, editable: language.editable !== false })));
 

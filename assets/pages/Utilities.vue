@@ -15,9 +15,9 @@
                   :instructions="t('Import the translations of the PHP files of the lang folder (e.g. lang/fr/site.php) to the database, or export the translations of the database to them. The import fills the empty translations of the database. The export replaces the files of the chosen categories and languages.')"
                   :categories="categories" :languages="languages" :import-action="phpImportAction" :export-action="phpExportAction"
                   :running="running" @run="run"></FilesUtility>
-    <hr class="my-lg">
 
     <template v-if="ai.allowed">
+      <hr class="my-lg">
       <!-- Translates the empty messages with AI, in the queue -->
       <div class="py-4 ai-utility">
         <h2 class="cp-h2 mb-3">{{ t('Translate empty messages with AI') }}</h2>
@@ -40,18 +40,7 @@
           </div>
         </form>
       </div>
-      <hr class="my-lg">
     </template>
-
-    <div class="py-4">
-      <h2 class="cp-h2 mb-3">{{ t('Delete all database translations') }}</h2>
-      <!-- The callout is `display: contents`: the margin goes on its wrapper -->
-      <div class="mb-3">
-        <craft-callout variant="danger">{{ t('Warning! This action is irreversible!') }}</craft-callout>
-      </div>
-      <craft-button type="button" variant="danger" icon="trash" :loading="running === deleteAction || null"
-                    :disabled="running !== null || null" @click="deleteAll()">{{ t('Delete all') }}</craft-button>
-    </div>
   </CpContainer>
 </template>
 
@@ -85,7 +74,6 @@ const utilities = [
     label: t('Parse'),
   },
 ];
-const deleteAction = 'translations-admin/utilities/delete';
 const phpImportAction = 'translations-admin/utilities/import';
 const phpExportAction = 'translations-admin/utilities/export';
 
@@ -150,12 +138,6 @@ function translateEmpty () {
     .finally(() => {
       running.value = null;
     });
-}
-
-function deleteAll () {
-  if (window.confirm(t('Are you sure you want to delete all database translations? This action is irreversible.'))) {
-    run(deleteAction);
-  }
 }
 </script>
 

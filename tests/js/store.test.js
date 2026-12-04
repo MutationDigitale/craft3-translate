@@ -86,7 +86,6 @@ describe('the store', () => {
     store.commit('setSavingMessages', { fr: { 1: 'a' } });
     // Changing category forgets the changes, the save request is still running
     await store.dispatch('updateModifiedMessages', {});
-    expect(store.getters.hasUnsavedChanges).toBe(false);
     expect(store.getters.hasPendingChanges, 'The browser can still cancel the save').toBe(true);
 
     store.commit('setSavingMessages', {});

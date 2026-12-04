@@ -5,11 +5,37 @@ import TranslationsFooter from '../../assets/components/TranslationsFooter.vue';
 import { store } from '../../assets/store/TranslationsStore';
 import { items, mountComponent, sendActionRequest, setSourceMessages, sourceMessage } from './helpers';
 
-const permissions = { addPermission: true, deletePermission: true };
+const permissions = { addPermission: true, savePermission: true, deletePermission: true };
 // The buttons of the footer and of Craft's selection bar
 const button = (wrapper, label) => wrapper.findAll('craft-button, button').find(b => b.text().includes(label));
 
 describe('the footer', () => {
+  it('only offers to paste with the permission to save translations', async () => {
+    store.commit('setCategory', 'site');
+    setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' })]);
+    store.commit('setCheckedSourceMessages', [1]);
+    const { wrapper } = mountComponent(TranslationsFooter, { ...permissions, savePermission: false });
+
+    await button(wrapper, 'Copy translations').trigger('click');
+    store.commit('setCheckedSourceMessages', []);
+    store.commit('setCategory', 'other');
+    await flushPromises();
+    expect(wrapper.find('.paste-btn').exists()).toBe(false);
+  });
+
+  it('doesn\'t translate with AI the selected messages with unsaved changes', async () => {
+    store.commit('setCategory', 'site');
+    store.commit('setLanguages', [{ id: 'en', displayName: 'English' }, { id: 'fr', displayName: 'French' }]);
+    setSourceMessages(items(3));
+    store.commit('setCheckedSourceMessages', [1, 3]);
+    await store.dispatch('updateModifiedMessages', { fr: { 3: 'Unsaved' } });
+    const { wrapper } = mountComponent(TranslationsFooter, { ...permissions, aiPermission: true });
+
+    await wrapper.findAll('.bulk-action').find(b => b.text() === 'Translate with AI…').trigger('click');
+    expect(showError).toHaveBeenCalledWith('Save the changes of the selected messages before translating them with AI.');
+    expect(wrapper.findComponent({ name: 'AiTranslateModal' }).props('open')).toBe(false);
+  });
+
   it('asks to confirm how many messages are deleted, and deletes them', async () => {
     setSourceMessages(items(3));
     store.commit('setCheckedSourceMessages', [1, 3]);

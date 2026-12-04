@@ -49,7 +49,6 @@ class MessagesController extends Controller
         return $this->cpPage('Messages', t('Messages', category: 'translations-admin'), 'translations', [
             'categories' => $categories,
             'category' => $category,
-            'categoriesUrl' => Url::cpUrl('translations-admin'),
             // The messages with an empty translation in a language (e.g. from the "Missing translations" widget)
             'empty' => in_array($empty = (string) $request->query('empty', ''), LocaleHelper::getSiteLocaleIds(), true) ? $empty : null,
             'permissions' => [
@@ -132,7 +131,10 @@ class MessagesController extends Controller
     public function add(Request $request): JsonResponse
     {
         $message = $request->input('message');
-        abort_if(! is_string($message), 400, 'Invalid message.');
+        // Typed in the dialog: without the spaces around it (the inputs of the plugin's actions aren't trimmed, see
+        // Translate::keepActionInputs())
+        $message = is_string($message) ? trim($message) : null;
+        abort_if($message === null || $message === '', 400, 'Invalid message.');
         $category = $this->getRequiredCategoryParam($request);
 
         if ($this->sourceMessages->getSourceMessageId($category, $message) !== null) {

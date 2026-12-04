@@ -325,13 +325,20 @@ function setFallbacks (value) {
 function refreshSourceMessages () {
   const request = loadRequest;
   const refreshedCategory = category.value;
+  const lastSave = store.state.lastSave;
   getAction('translations-admin/messages/get-translations', { category: refreshedCategory })
     .then((response) => {
       // Not after another load (it has the latest translations), or for another category
-      if (request === loadRequest && refreshedCategory === category.value && !isLoading.value) {
-        store.dispatch('refreshSourceMessages', response.data.sourceMessages);
-        setFallbacks(response.data.fallbacks);
+      if (request !== loadRequest || refreshedCategory !== category.value || isLoading.value) {
+        return;
       }
+      // Saved meanwhile: the response can have the translations from before the save, loaded again
+      if (store.state.lastSave !== lastSave) {
+        refreshSourceMessages();
+        return;
+      }
+      store.dispatch('refreshSourceMessages', response.data.sourceMessages);
+      setFallbacks(response.data.fallbacks);
     })
     .catch(() => {
       showError(t('Translations could not be loaded'));

@@ -10,7 +10,6 @@ const props = {
   title: 'Messages',
   categories: ['site', 'emails'],
   category: 'site',
-  categoriesUrl: '/admin/translations-admin',
   permissions: { save: true, add: true, delete: true, export: true },
 };
 
@@ -39,7 +38,7 @@ describe('the messages page', () => {
     expect(store.state.category).toBe('emails');
   });
 
-  it('asks to confirm leaving the unsaved changes, but not the ones being saved for another category', async () => {
+  it('asks to confirm leaving the unsaved changes, also the ones being saved for another category', async () => {
     mount(MessagesPage, { props, attachTo: document.getElementById('main') });
     await flushPromises();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
@@ -51,9 +50,9 @@ describe('the messages page', () => {
     expect(beforeVisit('/admin/translations-admin/export-messages').preventDefault).toHaveBeenCalled();
     expect(confirm).toHaveBeenCalledTimes(2);
 
-    // Being saved: the request goes on when another category is opened, not when the page is left
+    // Being saved: they'd be lost if the save failed
     store.commit('setSavingMessages', { fr: { 1: 'Unsaved' } });
-    expect(beforeVisit('/admin/translations-admin/emails').preventDefault).not.toHaveBeenCalled();
+    expect(beforeVisit('/admin/translations-admin/emails').preventDefault).toHaveBeenCalled();
     expect(beforeVisit('/admin/translations-admin/export-messages').preventDefault).toHaveBeenCalled();
   });
 

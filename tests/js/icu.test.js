@@ -98,3 +98,26 @@ describe('an apostrophe before a placeholder', () => {
     expect(icuProblems('Account title', "l'{site}")).toEqual([{ type: 'apostrophe' }]);
   });
 });
+
+// The results of PHP's MessageFormatter (intl) for the same patterns
+describe('the ICU syntax, like PHP intl', () => {
+  it.each([
+    ['Hi {user.name}', false],
+    ['{a-b}', false],
+    ['{n, Plural, one{x} other{y}}', true],
+    ['{n, Number}', true],
+    ["{n, plural, one{'{a''b}' x} other{y}}", true],
+    ["a '| b {n}", true],
+    ["l''{site}", true],
+    ['{count, plural, =0{none} one{# item} other{# items}}', true],
+    ['{g, select, male{he} female{she} other{they}}', true],
+    ['Bonjour {name}, {count nouveaux', false],
+    ['{n, number, currency}', true],
+    ['{n, plural, offset:1 one{x} other{y}}', true],
+    ["it''s {n}", true],
+    ["'{literal}' {n}", true],
+    ['{0} and {1}', true],
+  ])('%s is valid: %s', (pattern, valid) => {
+    expect(parseIcu(pattern).error === null).toBe(valid);
+  });
+});

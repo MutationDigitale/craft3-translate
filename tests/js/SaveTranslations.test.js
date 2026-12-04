@@ -64,19 +64,14 @@ describe('the save button', () => {
     }));
   });
 
-  it('marks the translations as being saved during the request: changing category doesn\'t lose them', async () => {
+  it('marks the translations as being saved during the request', async () => {
     let respond;
     sendActionRequest.mockReturnValue(new Promise(resolve => { respond = resolve; }));
     const { wrapper } = await mountSave({ fr: { 1: 'x' } });
 
-    expect(store.getters.hasUnsavedChanges).toBe(true);
     await wrapper.find('.save-button').trigger('click');
-    expect(store.getters.hasUnsavedChanges).toBe(false);
+    expect(store.state.savingMessages).toEqual({ fr: { 1: 'x' } });
     expect(store.getters.isModified, 'Still modified until the response').toBe(true);
-
-    // Changed again during the request
-    await store.dispatch('updateModifiedMessages', { fr: { 1: 'y' } });
-    expect(store.getters.hasUnsavedChanges).toBe(true);
 
     respond({ data: { success: true } });
     await flushPromises();

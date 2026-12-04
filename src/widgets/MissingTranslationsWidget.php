@@ -99,7 +99,7 @@ class MissingTranslationsWidget extends Widget
 
                     continue;
                 }
-                $url = Url::cpUrl('translations-admin/'.rawurlencode($category), ['empty' => $locale->id]);
+                $url = Url::cpUrl('translations-admin/'.implode('/', array_map('rawurlencode', explode('/', $category))), ['empty' => $locale->id]);
                 $label = t('{count, plural, =1{# empty translation} other{# empty translations}} in {language} ({category})', [
                     'count' => $count,
                     'language' => $locale->getDisplayName($appLocale),

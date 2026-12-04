@@ -5,7 +5,7 @@
       <TranslationsToolbar :add-permission="permissions.add" :save-permission="permissions.save" :export-permission="permissions.export"></TranslationsToolbar>
       <TranslationsList :current-category="category" :save-permission="permissions.save"></TranslationsList>
       <div id="footer">
-        <TranslationsFooter :add-permission="permissions.add"
+        <TranslationsFooter :add-permission="permissions.add" :save-permission="permissions.save"
                             :delete-permission="permissions.delete"
                             :ai-permission="permissions.translateWithAi"></TranslationsFooter>
       </div>
@@ -27,7 +27,6 @@ const props = defineProps({
   title: String,
   categories: { type: Array, default: () => [] },
   category: String,
-  categoriesUrl: String,
   permissions: { type: Object, default: () => ({}) },
   // A language: the messages with an empty translation in it (e.g. from the "Missing translations" widget)
   empty: { type: String, default: null },
@@ -59,16 +58,10 @@ watch(() => props.category, (category) => {
   store.commit('setCategory', category);
 });
 
-// Whether a visit stays on the messages page (another category): the changes being saved aren't lost then
-function isMessagesPageUrl (url) {
-  const path = new URL(url, window.location.href).pathname.replace(/\/+$/, '');
-  const base = new URL(props.categoriesUrl, window.location.href).pathname.replace(/\/+$/, '');
-  return path === base || path.startsWith(base + '/') && props.categories.some(cat => path === `${base}/${cat}`);
-}
-
-// Whether leaving for a URL would lose changes: the unsaved ones, and also the ones being saved when the page is left
-function wouldLoseChanges (url) {
-  return isMessagesPageUrl(url) ? store.getters.hasUnsavedChanges : store.getters.hasPendingChanges;
+// Whether leaving would lose changes: the unsaved ones, and also the ones being saved (also for another category: the
+// changes would be lost if the save failed, and its conflicts couldn't be resolved)
+function wouldLoseChanges () {
+  return store.getters.hasPendingChanges;
 }
 
 // The message of Craft's own pages (e.g. the entries)
@@ -83,7 +76,7 @@ const removeBeforeListener = router.on('before', (event) => {
   if (visit.method !== 'get' || visit.prefetch || visit.async || visit.only?.length || visit.except?.length) {
     return;
   }
-  if (wouldLoseChanges(visit.url) && !confirmLeave()) {
+  if (wouldLoseChanges() && !confirmLeave()) {
     event.preventDefault();
   }
 });
@@ -94,7 +87,7 @@ const removeBeforeListener = router.on('before', (event) => {
 const navigation = window.navigation;
 
 function onNavigate (event) {
-  if (event.navigationType !== 'traverse' || !event.cancelable || !wouldLoseChanges(event.destination.url)) {
+  if (event.navigationType !== 'traverse' || !event.cancelable || !wouldLoseChanges()) {
     return;
   }
   if (!confirmLeave()) {

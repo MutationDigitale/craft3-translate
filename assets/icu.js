@@ -38,10 +38,9 @@ export function parseIcu (text) {
         const next = text[i + 1] ?? '';
         if (next === "'") {
           i += 2;
-        } else if ('{}|'.includes(next) || (inPlural && next === '#')) {
-          // Quoted until the next single apostrophe (or the end)
-          const end = text.indexOf("'", i + 1);
-          i = end === -1 ? text.length : end + 1;
+        } else if ('{}'.includes(next) || (inPlural && next === '#')) {
+          // Quoted until the next single apostrophe (or the end): two apostrophes are one in the quoted text
+          i = quotedEnd(i + 1);
         } else {
           i++;
         }
@@ -59,11 +58,27 @@ export function parseIcu (text) {
     }
   }
 
+  // The index after the apostrophe closing a quoted text that starts at an index
+  function quotedEnd (start) {
+    let index = start;
+    for (;;) {
+      const end = text.indexOf("'", index);
+      if (end === -1) {
+        return text.length;
+      }
+      if (text[end + 1] !== "'") {
+        return end + 1;
+      }
+      index = end + 2;
+    }
+  }
+
   function argument () {
     const start = i;
     i++;
     skipSpaces();
-    const name = /^[\p{L}\p{N}_.-]+/u.exec(text.slice(i))?.[0];
+    // Like ICU: not a pattern syntax character (e.g. "{user.name}" or "{first-name}" are errors)
+    const name = /^[\p{L}\p{N}_]+/u.exec(text.slice(i))?.[0];
     if (!name) {
       throw new IcuSyntaxError(i >= text.length ? 'unclosed' : 'invalid', snippet(start));
     }
@@ -81,8 +96,10 @@ export function parseIcu (text) {
     }
     i++;
     skipSpaces();
-    const type = /^\w+/.exec(text.slice(i))?.[0] ?? '';
-    i += type.length;
+    const typeName = /^\w+/.exec(text.slice(i))?.[0] ?? '';
+    i += typeName.length;
+    // In any case, like ICU (e.g. "Plural")
+    const type = typeName.toLowerCase();
     skipSpaces();
     if (SIMPLE_TYPES.includes(type)) {
       if (text[i] === '}') {
