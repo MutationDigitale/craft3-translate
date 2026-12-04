@@ -5,7 +5,7 @@ import TranslationsToolbar from '../../assets/components/TranslationsToolbar.vue
 import { store } from '../../assets/store/TranslationsStore';
 import { useRemember } from '@inertiajs/vue3';
 import { reactive } from 'vue';
-import { mountComponent, sendActionRequest, setSourceMessages, sourceMessage } from './helpers';
+import { items, mountComponent, sendActionRequest, setSourceMessages, sourceMessage } from './helpers';
 
 async function add (wrapper, message) {
   await wrapper.find('textarea').setValue(message);
@@ -69,23 +69,43 @@ describe('the filter', () => {
     expect(event.defaultPrevented).toBe(true);
   });
 
-  it('has an Empty filter for the displayed languages and for each language', async () => {
+  it('has an Empty filter for the displayed languages and for each language, like the status filter of the indexes', async () => {
     setSourceMessages([]);
     const { wrapper } = mountComponent(TranslationsToolbar, { addPermission: true });
-    const select = () => wrapper.find('select.filter-select');
+    const select = wrapper.find('craft-select-rich');
+    // Like Craft's rich select: its value is the one of the chosen option
+    const choose = async (value) => {
+      select.element.value = value;
+      await select.trigger('change');
+    };
 
-    expect(select().findAll('option').map(option => option.text())).toEqual(['All', 'Empty in any displayed language', 'Empty in English', 'Empty in French']);
-    await select().setValue('*');
+    expect(wrapper.findAll('craft-option').map(option => option.text())).toEqual(['All', 'Empty in any displayed language', 'Empty in English', 'Empty in French']);
+    expect(wrapper.findAll('craft-option').map(option => option.element.value)).toEqual(['', '*', 'en', 'fr']);
+    expect(select.attributes('label')).toBe('Filter');
+
+    await choose('*');
     expect(store.state.emptyMessages).toBe(true);
 
-    await select().setValue('fr');
+    await choose('fr');
     expect(store.state.emptyMessages).toBe('fr');
-    expect(select().element.value).toBe('fr');
-    // The accessible name tells the chosen filter
-    expect(select().attributes('aria-label')).toBe('Filter: Empty in French');
+    expect(select.element.value).toBe('fr');
 
-    await select().setValue('');
+    await choose('');
     expect(store.state.emptyMessages).toBe(false);
+  });
+
+  it('sorts from the View menu', async () => {
+    setSourceMessages([]);
+    store.commit('setPage', 3);
+    const { wrapper } = mountComponent(TranslationsToolbar, { addPermission: true });
+
+    await wrapper.find('select.sort-select').setValue('dateCreated');
+    expect(store.state.sortProperty).toBe('dateCreated');
+    expect(store.state.page).toBe(1);
+
+    await wrapper.find('.sort-desc').trigger('click');
+    expect(store.state.sortDirection).toBe('desc');
+    expect(wrapper.find('.sort-desc').attributes('aria-pressed')).toBe('true');
   });
 });
 
@@ -103,5 +123,39 @@ describe('the columns menu', () => {
     expect(store.state.columns.dateCreated.checked).toBe(false);
     expect(JSON.parse(localStorage.getItem('admin-translations-languages'))[1].checked).toBe(false);
     expect(JSON.parse(localStorage.getItem('admin-translations-columns')).dateCreated.checked).toBe(false);
+  });
+});
+
+describe('the export button', () => {
+  it('exports the whole category, or the selected messages', async () => {
+    store.commit('setCategory', 'site');
+    setSourceMessages([sourceMessage(1, 'Item 10'), sourceMessage(2, 'Item 2'), sourceMessage(3, 'Other')]);
+    sendActionRequest.mockResolvedValue({ data: new Blob(['Key']), headers: { 'content-disposition': 'attachment; filename=translations-site.csv' } });
+    const { wrapper } = mountComponent(TranslationsToolbar, { exportPermission: true });
+    const exported = async () => {
+      sendActionRequest.mockClear();
+      await wrapper.find('.export-btn').trigger('click');
+      await flushPromises();
+      return sendActionRequest.mock.calls[0];
+    };
+
+    // Downloaded as a file, without leaving the page
+    expect(await exported()).toEqual(['POST', 'translations-admin/export/export', { data: { category: 'site' }, responseType: 'blob' }]);
+    expect(URL.createObjectURL).toHaveBeenCalled();
+
+    store.commit('setCheckedSourceMessages', [2, 1]);
+    expect((await exported())[2].data.sourceMessageId).toEqual([2, 1]);
+  });
+
+  it('shows an error when the export fails', async () => {
+    store.commit('setCategory', 'site');
+    setSourceMessages(items(1));
+    const { wrapper } = mountComponent(TranslationsToolbar, { exportPermission: true });
+    sendActionRequest.mockRejectedValue(new Error('Forbidden'));
+
+    await wrapper.find('.export-btn').trigger('click');
+    await flushPromises();
+
+    expect(showError).toHaveBeenCalledWith('Translations could not be exported');
   });
 });

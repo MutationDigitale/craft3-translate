@@ -13,12 +13,11 @@
         </div>
       </aside>
       <div ref="layoutMain" class="translations-admin-layout__main">
-        <TranslationsToolbar :add-permission="permissions.add" :save-permission="permissions.save"></TranslationsToolbar>
+        <TranslationsToolbar :add-permission="permissions.add" :save-permission="permissions.save" :export-permission="permissions.export"></TranslationsToolbar>
         <TranslationsList :current-category="category" :save-permission="permissions.save"></TranslationsList>
         <div id="footer">
           <TranslationsFooter :add-permission="permissions.add"
-                              :delete-permission="permissions.delete"
-                              :export-permission="permissions.export"></TranslationsFooter>
+                              :delete-permission="permissions.delete"></TranslationsFooter>
         </div>
       </div>
     </div>

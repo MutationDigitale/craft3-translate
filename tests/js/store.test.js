@@ -26,13 +26,13 @@ describe('the store', () => {
   });
 
   it('displays a page of the sorted messages', () => {
-    setSourceMessages(items(45).reverse());
+    setSourceMessages(items(55).reverse());
 
-    expect(store.getters.displayedSourceMessages).toHaveLength(40);
+    expect(store.getters.displayedSourceMessages).toHaveLength(50);
     expect(store.getters.displayedSourceMessages[0].message).toBe('Item 001');
 
     store.commit('setPage', 2);
-    expect(keys(store.getters.displayedSourceMessages)).toEqual(['Item 041', 'Item 042', 'Item 043', 'Item 044', 'Item 045']);
+    expect(keys(store.getters.displayedSourceMessages)).toEqual(['Item 051', 'Item 052', 'Item 053', 'Item 054', 'Item 055']);
   });
 
   it('keeps the saved translations of the remaining messages when some are removed', async () => {

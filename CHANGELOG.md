@@ -19,6 +19,8 @@
 - Add the "Save HTML in translations" permission: the translations with HTML can change the site and the control panel (e.g. the instructions of the fields), so the users without it (except the admins) can't save, paste or import new or changed translations with HTML
 - Add a `templatePaths` setting (in the config file), for the additional folders of templates the "Parse templates" utility parses
 - Add the `mutation\translate\events\MessageAdded`, `MessagesSaved` and `MessagesDeleted` events (Laravel events)
+- The messages page can select the messages of every page, like the element indexes ("Select all N results"), for the actions, the copy and the export
+- Choose the number of translations per page (50, 100 or 250), remembered by the browser. The default is now 50 instead of 40
 
 ### Changed
 - The config file is now `config/craft/translations-admin.php` (`php artisan vendor:publish --tag=translations-admin` creates it)

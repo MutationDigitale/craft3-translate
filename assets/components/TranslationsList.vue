@@ -43,6 +43,18 @@
             </button>
           </th>
         </tr>
+        <!-- Like Craft's element indexes: once the whole page is selected, the results of the other pages can be selected -->
+        <tr v-if="selectionBanner" class="select-all-banner">
+          <td class="cp-table-cell" :colspan="columnCount">
+            <span>{{ selectionBanner }}</span>
+            <craft-button v-if="allFilteredSelected" type="button" size="small" variant="plain" class="clear-all-btn"
+                          @click="clearSelection()">{{ craftT('Clear selection', {}, 'app') }}</craft-button>
+            <craft-button v-else type="button" size="small" variant="plain" class="select-all-results-btn"
+                          @click="selectAllResults()">
+              {{ selectAllResultsLabel }}
+            </craft-button>
+          </td>
+        </tr>
         </thead>
         <tbody>
         <tr v-for="sourceMessage in displayedSourceMessages" v-bind:key="sourceMessage.id"
@@ -105,7 +117,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useStore } from 'vuex';
-import { showError } from '@craftcms/cp';
+import { showError, t as craftT } from '@craftcms/cp';
+import { PER_PAGE_OPTIONS } from '../store/TranslationsStore';
 import { formatDbDate, getAction, readLocalStorage, searchable, translate as t } from '../helpers';
 
 const props = defineProps({
@@ -149,14 +162,39 @@ const tableMinWidth = computed(() => `${3 + 12 + checkedLanguages.value.length *
 // The saved translations, indexed by source message ID
 const originalSourceMessagesById = computed(() => new Map(store.state.originalSourceMessages.map(sourceMessage => [sourceMessage.id, sourceMessage])));
 
+// The state of the "Select all" checkbox, for the displayed messages (the selection can also have messages of other pages)
 const ariaChecked = computed(() => {
-  if (checkedSourceMessages.value.length === 0) {
+  const checked = new Set(checkedSourceMessages.value);
+  const displayedChecked = displayedSourceMessages.value.filter(sourceMessage => checked.has(sourceMessage.id)).length;
+  if (displayedChecked === 0) {
     return 'false';
   }
-  return displayedSourceMessages.value.every(sourceMessage => checkedSourceMessages.value.includes(sourceMessage.id))
-    ? 'true'
-    : 'mixed';
+  return displayedChecked === displayedSourceMessages.value.length ? 'true' : 'mixed';
 });
+
+const filteredSourceMessages = computed(() => store.state.filteredSourceMessages);
+const allFilteredSelected = computed(() => filteredSourceMessages.value.length > 0 && checkedSourceMessages.value.length === filteredSourceMessages.value.length);
+// Offered when the whole page is selected and other pages have results
+const selectionBanner = computed(() => {
+  if (ariaChecked.value !== 'true' || filteredSourceMessages.value.length <= displayedSourceMessages.value.length) {
+    return null;
+  }
+  if (allFilteredSelected.value) {
+    return t('All {total, plural, =1{# result is} other{# results are}} selected.', { total: filteredSourceMessages.value.length });
+  }
+  return t('All {count, plural, =1{# result on this page is} other{# results on this page are}} selected.', { count: displayedSourceMessages.value.length });
+});
+const selectAllResultsLabel = computed(() => t('Select all {total, plural, =1{# result} other{# results}}', { total: filteredSourceMessages.value.length }));
+// The checkbox, the key, the languages and the date
+const columnCount = computed(() => 2 + checkedLanguages.value.length + (columns.value.dateCreated.checked ? 1 : 0));
+
+function selectAllResults () {
+  store.commit('setCheckedSourceMessages', filteredSourceMessages.value.map(sourceMessage => sourceMessage.id));
+}
+
+function clearSelection () {
+  store.commit('setCheckedSourceMessages', []);
+}
 
 function changeCategory () {
   store.commit('setLanguages', []);
@@ -206,6 +244,10 @@ function loadColumns () {
   const localStorageColumns = readLocalStorage('admin-translations-columns');
   if (localStorageColumns) {
     store.commit('setColumns', localStorageColumns);
+  }
+  const localStoragePerPage = readLocalStorage('admin-translations-per-page');
+  if (PER_PAGE_OPTIONS.includes(localStoragePerPage)) {
+    store.commit('setPerPage', localStoragePerPage);
   }
 }
 
@@ -277,10 +319,12 @@ function changeSort (property) {
   store.commit('setPage', 1);
 }
 
-// Selects the displayed messages, or clears the selection
+// Selects the displayed messages (keeping the ones of other pages), or clears the whole selection when some are selected
 function toggleCheckedSourceMessages () {
-  const checked = checkedSourceMessages.value.length === 0 ? displayedSourceMessages.value.map(sourceMessage => sourceMessage.id) : [];
-  store.commit('setCheckedSourceMessages', checked);
+  const displayedIds = displayedSourceMessages.value.map(sourceMessage => sourceMessage.id);
+  const displayed = new Set(displayedIds);
+  const others = checkedSourceMessages.value.filter(id => !displayed.has(id));
+  store.commit('setCheckedSourceMessages', ariaChecked.value === 'false' ? [...others, ...displayedIds] : []);
   // The click already toggled the input: when the state doesn't change (e.g. from some messages to none, still unchecked),
   // Vue doesn't update it, so it's set again
   nextTick(syncSelectAllCheckbox);
@@ -373,11 +417,11 @@ watch([search, emptyMessages], () => {
   store.commit('setPage', 1);
 });
 watch(languages, filterSourceMessages, { deep: true });
-// The actions only apply to the selected messages that are displayed, not to the ones of other pages or hidden by the search
-// and filters, which the user can't see
-watch(displayedSourceMessages, (displayed) => {
-  const displayedIds = new Set(displayed.map(sourceMessage => sourceMessage.id));
-  const checked = checkedSourceMessages.value.filter(id => displayedIds.has(id));
+// The actions apply to the selected messages of every page (the footer tells how many), but not to the ones hidden by the
+// search and filters, or deleted
+watch(filteredSourceMessages, (filtered) => {
+  const filteredIds = new Set(filtered.map(sourceMessage => sourceMessage.id));
+  const checked = checkedSourceMessages.value.filter(id => filteredIds.has(id));
   if (checked.length < checkedSourceMessages.value.length) {
     store.commit('setCheckedSourceMessages', checked);
   }

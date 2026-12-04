@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
-import { showError, showSuccess, t } from '@craftcms/cp';
+import { showSuccess, t } from '@craftcms/cp';
 import TranslationsFooter from '../../assets/components/TranslationsFooter.vue';
 import { store } from '../../assets/store/TranslationsStore';
 import { items, mountComponent, sendActionRequest, setSourceMessages, sourceMessage } from './helpers';
 
-const permissions = { addPermission: true, deletePermission: true, exportPermission: true };
-const button = (wrapper, label) => wrapper.findAll('craft-button').find(b => b.text().includes(label));
+const permissions = { addPermission: true, deletePermission: true };
+// The buttons of the footer and of Craft's selection bar
+const button = (wrapper, label) => wrapper.findAll('craft-button, button').find(b => b.text().includes(label));
 
 describe('the footer', () => {
   it('asks to confirm how many messages are deleted, and deletes them', async () => {
@@ -108,69 +109,41 @@ describe('the footer', () => {
     expect(showSuccess).toHaveBeenCalledWith(expect.stringContaining('Translations pasted, except'));
   });
 
-  it('exports the whole category, or the selected messages', async () => {
-    store.commit('setCategory', 'site');
-    setSourceMessages([sourceMessage(1, 'Item 10'), sourceMessage(2, 'Item 2'), sourceMessage(3, 'Other')]);
-    sendActionRequest.mockResolvedValue({ data: new Blob(['Key']), headers: { 'content-disposition': 'attachment; filename=translations-site.csv' } });
-    const { wrapper } = mountComponent(TranslationsFooter, permissions);
-    const exported = async () => {
-      sendActionRequest.mockClear();
-      await button(wrapper, 'Export').trigger('click');
-      await flushPromises();
-      return sendActionRequest.mock.calls[0];
-    };
-
-    // Downloaded as a file, without leaving the page
-    expect(await exported()).toEqual(['POST', 'translations-admin/export/export', { data: { category: 'site' }, responseType: 'blob' }]);
-    expect(URL.createObjectURL).toHaveBeenCalled();
-
-    store.commit('setCheckedSourceMessages', [2, 1]);
-    expect((await exported())[2].data.sourceMessageId).toEqual([2, 1]);
-  });
-
-  it('shows an error when the export fails', async () => {
-    store.commit('setCategory', 'site');
-    setSourceMessages(items(1));
-    const { wrapper } = mountComponent(TranslationsFooter, permissions);
-    sendActionRequest.mockRejectedValue(new Error('Forbidden'));
-
-    await button(wrapper, 'Export').trigger('click');
-    await flushPromises();
-
-    expect(showError).toHaveBeenCalledWith('Translations could not be exported');
-  });
-
-  it('paginates the messages', async () => {
+  it('paginates the messages with Craft\'s pagination, with the count and the number per page', async () => {
     setSourceMessages(items(130));
     const { wrapper } = mountComponent(TranslationsFooter, permissions);
-    const pageNumbers = () => wrapper.findAll('.page-number').map(b => b.text());
 
-    expect(pageNumbers()).toEqual(['1', '2', '3', '4']);
-    expect(wrapper.find('.page-first').attributes('disabled')).toBeDefined();
+    expect(wrapper.find('.pagination-controls__count').text()).toBe('1 – 50 of 130 translations');
+    expect(wrapper.find('.pagination-controls__page').text()).toBe('Page 1 of 3');
 
-    await wrapper.find('.page-last').trigger('click');
-    expect(store.state.page).toBe(4);
-    expect(pageNumbers()).toEqual(['2', '3', '4']);
-    expect(wrapper.find('.page-number.active').attributes('aria-current')).toBe('page');
+    await wrapper.find('.pagination-controls__next').trigger('click');
+    expect(store.state.page).toBe(2);
 
     // Fewer messages: back to the new last page
-    store.commit('setFilteredSourceMessages', store.state.sourceMessages.slice(0, 50));
+    store.commit('setPage', 3);
+    store.commit('setFilteredSourceMessages', store.state.sourceMessages.slice(0, 60));
     await flushPromises();
     expect(store.state.page).toBe(2);
-    expect(wrapper.find('.page-info').text()).toContain('41-50');
+    expect(wrapper.find('.pagination-controls__count').text()).toBe('51 – 60 of 60 translations');
 
-    // A single page: the buttons are disabled
-    store.commit('setFilteredSourceMessages', store.state.sourceMessages.slice(0, 5));
-    await flushPromises();
-    expect(pageNumbers()).toEqual(['1']);
-    expect(wrapper.find('.page-last').attributes('disabled')).toBeDefined();
+    // More per page, remembered
+    await wrapper.find('.pagination-controls__size').setValue('100');
+    expect(store.state.perPage).toBe(100);
+    expect(store.state.page).toBe(1);
+    expect(JSON.parse(localStorage.getItem('admin-translations-per-page'))).toBe(100);
   });
 
-  it('tells the displayed messages in one translatable text', () => {
+  it('shows the selection bar with its actions instead of the count, and clears the selection', async () => {
     setSourceMessages(items(45));
-    mountComponent(TranslationsFooter, permissions);
+    store.commit('setCheckedSourceMessages', [1, 2]);
+    const { wrapper } = mountComponent(TranslationsFooter, permissions);
 
-    expect(t).toHaveBeenCalledWith('{first}-{last} of {total, plural, =1{# translation} other{# translations}}', { first: 1, last: 40, total: 45 }, 'translations-admin');
+    expect(wrapper.find('.bulk-actions-bar__count').text()).toBe('2 selected');
+    expect(wrapper.findAll('.bulk-action').map(b => b.text())).toEqual(['Copy translations', 'Delete']);
+    expect(wrapper.find('.pagination-controls__count').exists()).toBe(false);
+
+    await wrapper.find('.bulk-actions-bar__clear').trigger('click');
+    expect(store.state.checkedSourceMessages).toEqual([]);
   });
 
   it('keeps the selection of another category when a deletion completes after changing category', async () => {

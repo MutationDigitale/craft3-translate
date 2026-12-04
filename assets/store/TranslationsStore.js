@@ -2,6 +2,9 @@ import { ref } from 'vue';
 import { createStore } from 'vuex';
 import { clone, writeLocalStorage } from '../helpers';
 
+// The choices of the number of messages per page, like Craft's element indexes (50 by default)
+export const PER_PAGE_OPTIONS = [50, 100, 250];
+
 // Compares like localeCompare(), but a single collator is much faster in the categories with a lot of messages
 const collator = new Intl.Collator();
 
@@ -19,7 +22,7 @@ export const store = createStore({
     sourceMessages: [],
     filteredSourceMessages: [],
     page: 1,
-    perPage: 40,
+    perPage: 50,
     checkedSourceMessages: [],
     modifiedMessages: {},
     // The translations being saved, indexed by language and source message ID (the request isn't complete yet)
@@ -126,6 +129,12 @@ export const store = createStore({
     updateColumns ({ commit }, columns) {
       writeLocalStorage('admin-translations-columns', columns);
       commit('setColumns', columns);
+    },
+    // The number of messages per page, remembered like the columns
+    updatePerPage ({ commit }, perPage) {
+      writeLocalStorage('admin-translations-per-page', perPage);
+      commit('setPerPage', perPage);
+      commit('setPage', 1);
     },
     updateLanguages ({ commit }, languages) {
       writeLocalStorage('admin-translations-languages', languages);

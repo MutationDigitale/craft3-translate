@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { t } from '@craftcms/cp';
 import { flushPromises } from '@vue/test-utils';
 import TranslationsList from '../../assets/components/TranslationsList.vue';
 import { clone } from '../../assets/helpers';
@@ -351,21 +352,34 @@ describe('the translations list', () => {
     expect(displayedKeys(wrapper)).toEqual(['Crème brûlée']);
   });
 
-  it('only keeps the selected messages that are displayed', async () => {
-    const { wrapper } = await mountList(items(50));
+  it('keeps the selection across pages, offers to select every result, and drops the messages a search hides', async () => {
+    const { wrapper } = await mountList(items(60));
     const selectAll = () => wrapper.find('.select-all-checkbox');
 
     await selectAll().trigger('click');
-    expect(store.state.checkedSourceMessages).toHaveLength(40);
+    expect(store.state.checkedSourceMessages).toHaveLength(50);
     expect(selectAll().element.checked).toBe(true);
+    // Like Craft's indexes: the results of the other pages can be selected too
+    expect(wrapper.find('.select-all-banner').exists()).toBe(true);
+    expect(t).toHaveBeenCalledWith(expect.stringContaining('on this page'), { count: 50 }, 'translations-admin');
+    await wrapper.find('.select-all-results-btn').trigger('click');
+    expect(store.state.checkedSourceMessages).toHaveLength(60);
+    expect(t).toHaveBeenCalledWith(expect.stringContaining('selected.'), { total: 60 }, 'translations-admin');
+    expect(wrapper.find('.clear-all-btn').exists()).toBe(true);
 
-    // The selected messages of the first page can't be deleted from the second one
+    // Still selected on the second page
     store.commit('setPage', 2);
     await flushPromises();
-    expect(store.state.checkedSourceMessages).toEqual([]);
-    expect(selectAll().element.checked).toBe(false);
+    expect(store.state.checkedSourceMessages).toHaveLength(60);
+    expect(selectAll().element.checked).toBe(true);
 
-    // Nor once a search hides them
+    // Unchecking "Select all" clears the whole selection, and checking it again selects the page
+    await selectAll().trigger('click');
+    expect(store.state.checkedSourceMessages).toEqual([]);
+    await selectAll().trigger('click');
+    expect(store.state.checkedSourceMessages).toHaveLength(10);
+
+    // Not the ones a search hides
     store.commit('setPage', 1);
     await flushPromises();
     await selectAll().trigger('click');

@@ -1,80 +1,36 @@
 <template>
+  <!-- Like the footer of Craft's element indexes: the selection and its actions, or the count, with the pagination -->
   <div class="translations-footer">
-    <div id="count-container" class="translations-footer__count page-info">{{ pageInfo }}</div>
-
-    <!-- Also with a single page, like the previous versions (the buttons are disabled) -->
-    <nav class="translations-footer__pagination" :aria-label="t('Pagination')">
-        <craft-button type="button" variant="plain" size="small" icon="angles-left" class="page-first"
-                      :aria-label="t('First Page')" :title="t('First Page')"
-                      :disabled="page === 1 || null" @click="page !== 1 && setPage(1)"></craft-button>
-        <craft-button type="button" variant="plain" size="small" icon="chevron-left" class="prev-page"
-                      :aria-label="t('Previous Page')" :title="t('Previous Page')"
-                      :disabled="page === 1 || null" @click="page !== 1 && setPage(page - 1)"></craft-button>
-        <craft-button v-for="pageNumber in visiblePages"
-                      v-bind:key="pageNumber"
-                      type="button"
-                      size="small"
-                      class="page-number"
-                      :variant="pageNumber === page ? 'fill' : 'plain'"
-                      :class="{'active': pageNumber === page}"
-                      :aria-current="pageNumber === page ? 'page' : null"
-                      @click="setPage(pageNumber)">{{ pageNumber }}</craft-button>
-        <craft-button type="button" variant="plain" size="small" icon="chevron-right" class="next-page"
-                      :aria-label="t('Next Page')" :title="t('Next Page')"
-                      :disabled="page >= lastPage || null" @click="page < lastPage && setPage(page + 1)"></craft-button>
-        <craft-button type="button" variant="plain" size="small" icon="angles-right" class="page-last"
-                      :aria-label="t('Last Page')" :title="t('Last Page')"
-                      :disabled="page >= lastPage || null" @click="page < lastPage && setPage(lastPage)"></craft-button>
-    </nav>
-
-    <div class="translations-footer__actions">
-      <craft-button v-show="checkedSourceMessages.length === 0 && copiedMessages.length > 0 && copiedMessagesCategory !== category"
-                    v-if="addPermission"
-                    type="button"
-                    icon="paste"
-                    class="paste-btn"
-                    :disabled="isAdding || null"
-                    @click="!isAdding && pasteMessages()">
+    <BulkActionsBar v-if="checkedSourceMessages.length > 0" :selected-count="checkedSourceMessages.length" :actions="bulkActions"
+                    @clear="clearSelection">
+      <template #center>
+        <PaginationControls controls-only v-bind="pagination" @page-change="setPage($event + 1)"></PaginationControls>
+      </template>
+    </BulkActionsBar>
+    <div v-else class="translations-footer__bar">
+      <PaginationControls class="translations-footer__pagination" v-bind="pagination"
+                          :item-label="t('translation')" :items-label="t('translations')"
+                          enable-adjust-page-size :page-size-options="PER_PAGE_OPTIONS" :page-size-label="t('Translations per page')"
+                          @page-change="setPage($event + 1)" @page-size-change="store.dispatch('updatePerPage', $event)"></PaginationControls>
+      <craft-button v-if="addPermission && copiedMessages.length > 0 && copiedMessagesCategory !== category"
+                    type="button" size="small" icon="paste" class="paste-btn"
+                    :disabled="isAdding || null" @click="!isAdding && pasteMessages()">
         {{ t('Paste translations') }}
       </craft-button>
-      <craft-button v-show="checkedSourceMessages.length > 0"
-                    v-if="addPermission"
-                    type="button"
-                    icon="copy"
-                    class="copy-btn"
-                    @click="copyMessages()">
-        {{ t('Copy translations') }}
-      </craft-button>
-      <craft-button v-show="checkedSourceMessages.length > 0"
-                    v-if="deletePermission"
-                    type="button"
-                    variant="danger"
-                    icon="trash"
-                    class="delete-btn"
-                    :disabled="isDeleting || null"
-                    @click="!isDeleting && deleteMessages()">
-        {{ t('Delete') }}
-      </craft-button>
-      <craft-button v-if="exportPermission" type="button" icon="download" class="export-btn"
-                    :disabled="isExporting || null" :loading="isExporting || null" @click="!isExporting && exportMessages()">
-        {{ t('Export') }}
-      </craft-button>
     </div>
-
   </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, watch } from 'vue';
 import { useStore } from 'vuex';
-import { showError, showNotice, showSuccess } from '@craftcms/cp';
-import { clone, downloadFile, postAction, translate as t } from '../helpers';
-import { copiedMessages, copiedMessagesCategory } from '../store/TranslationsStore';
+import { BulkActionsBar, PaginationControls, showError, showNotice, showSuccess } from '@craftcms/cp';
+import { clone, postAction, translate as t } from '../helpers';
+import { copiedMessages, copiedMessagesCategory, PER_PAGE_OPTIONS } from '../store/TranslationsStore';
 
-defineProps({
+const props = defineProps({
   addPermission: Boolean,
   deletePermission: Boolean,
-  exportPermission: Boolean,
 });
 
 const store = useStore();
@@ -86,7 +42,6 @@ onBeforeUnmount(() => {
   isMounted = false;
 });
 
-const isExporting = ref(false);
 const isAdding = computed(() => store.state.isAdding);
 const isDeleting = computed(() => store.state.isDeleting);
 
@@ -100,23 +55,28 @@ const displayedSourceMessages = computed(() => store.getters.displayedSourceMess
 // The positions of the first and last displayed messages (e.g. 41-80 on the second page)
 const firstDisplayed = computed(() => displayedSourceMessages.value.length > 0 ? (page.value - 1) * perPage.value + 1 : 0);
 const lastDisplayed = computed(() => (page.value - 1) * perPage.value + displayedSourceMessages.value.length);
-// One text, so translators can change the word order (e.g. "41-80 of 100 translations")
-const pageInfo = computed(() => t('{first}-{last} of {total, plural, =1{# translation} other{# translations}}', {
-  first: firstDisplayed.value,
-  last: lastDisplayed.value,
-  total: filteredSourceMessages.value.length,
-}));
 const pageCount = computed(() => Math.ceil(filteredSourceMessages.value.length / perPage.value));
 // The first page is shown even when no message matches the filters
 const lastPage = computed(() => Math.max(pageCount.value, 1));
-// The 2 pages before the current one and the 3 after it
-const visiblePages = computed(() => {
-  const pages = [];
-  for (let pageNumber = Math.max(page.value - 2, 1); pageNumber <= Math.min(page.value + 3, pageCount.value); pageNumber++) {
-    pages.push(pageNumber);
-  }
-  return pages;
-});
+// The props of Craft's pagination (its page index starts at 0)
+const pagination = computed(() => ({
+  pageIndex: page.value - 1,
+  pageSize: perPage.value,
+  pageCount: lastPage.value,
+  from: firstDisplayed.value,
+  to: lastDisplayed.value,
+  total: filteredSourceMessages.value.length,
+}));
+
+// The actions of the selected messages, in the menu of the selection bar
+const bulkActions = computed(() => [
+  ...(props.addPermission ? [{ label: t('Copy translations'), icon: 'copy', onClick: copyMessages }] : []),
+  ...(props.deletePermission ? [{ label: t('Delete'), icon: 'trash', variant: 'danger', disabled: isDeleting.value, onClick: deleteMessages }] : []),
+]);
+
+function clearSelection () {
+  store.commit('setCheckedSourceMessages', []);
+}
 
 watch(lastPage, () => {
   if (page.value > lastPage.value) {
@@ -213,74 +173,46 @@ function pasteMessages () {
     });
 }
 
-function exportMessages () {
-  isExporting.value = true;
-
-  const data = {
-    category: category.value,
-  };
-
-  // The selected messages, or the whole category
-  if (checkedSourceMessages.value.length > 0) {
-    data.sourceMessageId = [...checkedSourceMessages.value];
-  }
-
-  downloadFile('translations-admin/export/export', data)
-    .catch(() => {
-      showError(t('Translations could not be exported'));
-    })
-    .finally(() => {
-      isExporting.value = false;
-    });
-}
 </script>
 
 <style scoped>
 .translations-footer {
-  /* Like the footer of Craft's indexes: the count, the pagination in the middle, and the actions */
-  display: grid;
-  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
-  align-items: center;
-  gap: var(--c-spacing-md) var(--c-spacing-lg);
   width: 100%;
   min-height: var(--c-size-control-md);
-}
-
-.translations-footer__count {
-  justify-self: start;
   font-variant-numeric: tabular-nums;
 }
 
-.translations-footer__pagination {
+.translations-footer__bar {
   display: flex;
-  margin: 0;
   align-items: center;
-  justify-self: center;
-  gap: var(--c-spacing-xs);
-}
-
-.translations-footer__pagination craft-button {
-  min-width: var(--c-size-control-sm);
-}
-
-.translations-footer__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  justify-self: end;
   gap: var(--c-spacing-md);
 }
 
+.translations-footer__pagination {
+  flex: 1;
+}
+
+/* On small screens, Craft's bars wrap instead of overflowing: the selection and the actions, then the pagination */
 @media (max-width: 767px) {
-  .translations-footer {
-    grid-template-columns: 1fr;
-    justify-items: center;
+  .translations-footer :deep(.bulk-actions-bar) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--c-spacing-sm);
   }
 
-  .translations-footer__count,
-  .translations-footer__actions {
+  .translations-footer :deep(.bulk-actions-bar__center) {
+    grid-row: 2;
+    grid-column: 1 / -1;
     justify-self: center;
+  }
+
+  .translations-footer__bar {
+    flex-wrap: wrap;
+  }
+
+  .translations-footer__pagination {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: var(--c-spacing-sm);
   }
 }
 </style>

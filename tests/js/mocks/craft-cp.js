@@ -71,3 +71,75 @@ export const useShortcut = vi.fn((shortcut, callback, options = {}) => {
 });
 
 export function registerPage () {}
+
+// The menu of actions (e.g. the filter): the invoker, then a button per action, the selected ones marked
+export const ActionMenu = defineComponent({
+  name: 'ActionMenu',
+  props: { actions: { type: Array, default: () => [] }, label: String },
+  setup (props, { slots }) {
+    return () => h('div', { class: 'action-menu' }, [
+      slots.invoker?.({ attributes: { slot: 'invoker' } }),
+      ...props.actions.filter(action => action.type !== 'hr').map(action => h('button', {
+        type: 'button',
+        class: ['action-item', { 'action-item--selected': action.selected }],
+        disabled: action.disabled || undefined,
+        'data-variant': action.variant,
+        onClick: () => action.onClick?.(),
+      }, action.label)),
+    ]);
+  },
+});
+
+// The bar of the selection: the count, "Clear selection", the center slot and the actions
+export const BulkActionsBar = defineComponent({
+  name: 'BulkActionsBar',
+  props: { selectedCount: Number, actions: { type: Array, default: () => [] } },
+  emits: ['clear', 'performed'],
+  setup (props, { slots, emit }) {
+    return () => props.selectedCount > 0
+      ? h('div', { class: 'bulk-actions-bar' }, [
+        h('span', { class: 'bulk-actions-bar__count' }, `${props.selectedCount} selected`),
+        h('button', { type: 'button', class: 'bulk-actions-bar__clear', onClick: () => emit('clear') }, 'Clear selection'),
+        slots.center?.(),
+        ...props.actions.map(action => h('button', {
+          type: 'button',
+          class: 'bulk-action',
+          disabled: action.disabled || undefined,
+          onClick: () => action.onClick?.(),
+        }, action.label)),
+      ])
+      : null;
+  },
+});
+
+// The pagination of the indexes: the count, the previous and next buttons, and the page size
+export const PaginationControls = defineComponent({
+  name: 'PaginationControls',
+  props: {
+    pageIndex: Number,
+    pageSize: Number,
+    pageCount: Number,
+    from: Number,
+    to: Number,
+    total: Number,
+    controlsOnly: Boolean,
+    itemLabel: String,
+    itemsLabel: String,
+    enableAdjustPageSize: Boolean,
+    pageSizeOptions: Array,
+    pageSizeLabel: String,
+  },
+  emits: ['page-change', 'page-size-change'],
+  setup (props, { emit }) {
+    return () => h('div', { class: 'pagination-controls' }, [
+      props.controlsOnly ? null : h('span', { class: 'pagination-controls__count' }, `${props.from} – ${props.to} of ${props.total} ${props.total === 1 ? props.itemLabel : props.itemsLabel}`),
+      props.pageCount > 1 ? h('button', { type: 'button', class: 'pagination-controls__prev', disabled: props.pageIndex <= 0 || undefined, onClick: () => emit('page-change', props.pageIndex - 1) }, 'Previous page') : null,
+      props.pageCount > 1 ? h('span', { class: 'pagination-controls__page' }, `Page ${props.pageIndex + 1} of ${props.pageCount}`) : null,
+      props.pageCount > 1 ? h('button', { type: 'button', class: 'pagination-controls__next', disabled: props.pageIndex >= props.pageCount - 1 || undefined, onClick: () => emit('page-change', props.pageIndex + 1) }, 'Next page') : null,
+      props.enableAdjustPageSize && !props.controlsOnly
+        ? h('select', { class: 'pagination-controls__size', value: props.pageSize, onChange: event => emit('page-size-change', Number(event.target.value)) },
+          props.pageSizeOptions.map(size => h('option', { value: size }, size)))
+        : null,
+    ]);
+  },
+});
