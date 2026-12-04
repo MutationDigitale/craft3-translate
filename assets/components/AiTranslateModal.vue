@@ -49,7 +49,7 @@ watch(() => props.open, (open) => {
     source.value = '';
   }
   if (targets.value.length === 0) {
-    targets.value = props.languages.slice(1).map(language => language.id).filter(id => id !== source.value);
+    targets.value = props.languages.slice(1).filter(language => language.editable !== false).map(language => language.id).filter(id => id !== source.value);
   }
 }, { immediate: true });
 

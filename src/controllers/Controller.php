@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Support\Facades\Event;
 use mutation\translate\helpers\LocaleHelper;
+use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\jobs\TranslateWithAiJob;
 use mutation\translate\models\Settings;
 
@@ -55,6 +56,16 @@ abstract class Controller
     }
 
     /**
+     * Returns the categories of the settings the current user can access (see the "Only some categories" permission).
+     *
+     * @return string[]
+     */
+    protected function accessibleCategories(): array
+    {
+        return PermissionHelper::accessibleCategories($this->settings->getCategories());
+    }
+
+    /**
      * Returns the categories formatted as select options.
      */
     protected function getCategoryOptions(): array
@@ -62,7 +73,7 @@ abstract class Controller
         return array_map(fn ($category) => [
             'value' => $category,
             'label' => $category,
-        ], $this->settings->getCategories());
+        ], $this->accessibleCategories());
     }
 
     /**
@@ -73,12 +84,58 @@ abstract class Controller
         $category = $request->input($name);
 
         abort_if(
-            ! is_string($category) || ! in_array($category, $this->settings->getCategories(), true),
+            ! is_string($category) || ! in_array($category, $this->accessibleCategories(), true),
             400,
             t('Invalid category.', category: 'translations-admin'),
         );
 
         return $category;
+    }
+
+    /**
+     * Returns the categories of a request param (a list), making sure they're categories the user can access, in the order of
+     * the settings. Without the param, all of them.
+     *
+     * @return string[]
+     */
+    protected function getCategoriesParam(Request $request, string $name = 'categories'): array
+    {
+        $accessible = $this->accessibleCategories();
+        if (! $request->has($name)) {
+            return $accessible;
+        }
+        $categories = $request->input($name);
+
+        abort_if(
+            ! is_array($categories) || $categories === [] || array_diff($categories, $accessible) !== [],
+            400,
+            t('Invalid category.', category: 'translations-admin'),
+        );
+
+        return array_values(array_intersect($accessible, $categories));
+    }
+
+    /**
+     * Returns the languages of a request param (a list of site locale IDs), in the order of the sites. Without the param, all
+     * of them.
+     *
+     * @return string[]
+     */
+    protected function getLanguagesParam(Request $request, string $name = 'languages'): array
+    {
+        $siteLocaleIds = LocaleHelper::getSiteLocaleIds();
+        if (! $request->has($name)) {
+            return $siteLocaleIds;
+        }
+        $languages = $request->input($name);
+
+        abort_if(
+            ! is_array($languages) || $languages === [] || array_diff($languages, $siteLocaleIds) !== [],
+            400,
+            'Invalid languages.',
+        );
+
+        return array_values(array_intersect($siteLocaleIds, $languages));
     }
 
     /**
@@ -97,6 +154,8 @@ abstract class Controller
         abort_if(! is_string($source) || ($source !== '' && ! in_array($source, $localeIds, true)), 400, 'Invalid source language.');
         abort_if(! is_array($targets), 400, 'Invalid target languages.');
         $targets = array_values(array_unique(array_filter($targets, fn ($target) => is_string($target) && $target !== $source && in_array($target, $localeIds, true))));
+        // Only the languages the user can save translations in
+        abort_if(PermissionHelper::savableLanguages($targets) !== $targets, 403, t('You aren’t allowed to save the translations of some of these languages.', category: 'translations-admin'));
         abort_if($targets === [], 400, t('Choose at least one language to translate to.', category: 'translations-admin'));
 
         return [$source, $targets];

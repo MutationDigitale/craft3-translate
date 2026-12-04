@@ -52,3 +52,55 @@ describe('the utilities page', () => {
     expect(wrapper.find('.ai-utility').exists()).toBe(false);
   });
 });
+
+describe('the limited languages', () => {
+  it('only offers the languages the user can save as AI targets', () => {
+    const limited = { ...ai, languages: [ai.languages[0], { ...ai.languages[1], editable: false }, ai.languages[2]] };
+    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai: limited } });
+
+    expect(wrapper.findAll('input.ai-target-checkbox').map(input => [input.element.value, input.element.checked])).toEqual([['en', false], ['de', true]]);
+  });
+});
+
+describe('the translation files', () => {
+  const categories = [{ value: 'site', label: 'site' }, { value: 'emails', label: 'emails' }];
+  const languages = [{ value: 'en', label: 'English', editable: true }, { value: 'fr', label: 'French', editable: true }];
+  const checked = (wrapper, selector) => wrapper.findAll(selector).filter(input => input.element.checked).map(input => input.element.value);
+
+  it('imports and exports the PHP files of the chosen categories and languages, all of them by default', async () => {
+    const { router } = await import('@inertiajs/vue3');
+    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai, categories, languages } });
+
+    expect(checked(wrapper, '.php-category-checkbox')).toEqual(['site', 'emails']);
+    expect(checked(wrapper, '.php-language-checkbox')).toEqual(['en', 'fr']);
+    await wrapper.find('.php-import-btn').trigger('click');
+    expect(router.post).toHaveBeenLastCalledWith(expect.stringContaining('translations-admin/utilities/import'), { categories: ['site', 'emails'], languages: ['en', 'fr'] }, expect.any(Object));
+
+    // Not while an action is running
+    router.post.mock.lastCall[2].onFinish();
+    await wrapper.find('.php-category-checkbox[value=site]').setValue(false);
+    await wrapper.find('.php-language-checkbox[value=en]').setValue(false);
+    await wrapper.find('.php-export-btn').trigger('click');
+    expect(router.post).toHaveBeenLastCalledWith(expect.stringContaining('translations-admin/utilities/export'), { categories: ['emails'], languages: ['fr'] }, expect.any(Object));
+    router.post.mock.lastCall[2].onFinish();
+
+    // Nothing to do without a category or a language
+    await wrapper.find('.php-language-checkbox[value=fr]').setValue(false);
+    expect(wrapper.find('.php-import-btn').attributes('disabled')).toBeDefined();
+    expect(wrapper.find('.php-export-btn').attributes('disabled')).toBeDefined();
+  });
+
+  it('only exports the languages the user can\'t save, and hides the choice of a single category', async () => {
+    const limited = [languages[0], { ...languages[1], editable: false }];
+    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai, categories: categories.slice(0, 1), languages: limited } });
+
+    expect(wrapper.find('.php-category-checkbox').exists()).toBe(false);
+    expect(wrapper.find('.php-import-btn').attributes('disabled')).toBeDefined();
+    expect(wrapper.find('#php-import-hint').text()).toContain('French');
+    expect(wrapper.find('.php-export-btn').attributes('disabled')).toBeUndefined();
+
+    await wrapper.find('.php-language-checkbox[value=fr]').setValue(false);
+    expect(wrapper.find('.php-import-btn').attributes('disabled')).toBeUndefined();
+    expect(wrapper.find('#php-import-hint').exists()).toBe(false);
+  });
+});

@@ -7,6 +7,8 @@ use CraftCms\Cms\Support\Url;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
+use mutation\translate\helpers\LocaleHelper;
+use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\models\Settings;
 use mutation\translate\services\ImportService;
 use Symfony\Component\HttpFoundation\Response;
@@ -51,7 +53,8 @@ class ImportController extends Controller
         $tempPath = $csvFile->move($tempDir, 'import.csv')->getPathname();
 
         try {
-            $result = $this->import->importCsv($tempPath, $category);
+            // See the "Only some languages" permission
+            $result = $this->import->importCsv($tempPath, $category, PermissionHelper::savableLanguages(LocaleHelper::getSiteLocaleIds()));
         } catch (InvalidArgumentException $e) {
             return $this->asFailure($e->getMessage());
         } catch (Throwable $e) {

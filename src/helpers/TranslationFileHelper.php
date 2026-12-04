@@ -6,7 +6,7 @@ use CraftCms\Cms\Support\Facades\Path;
 use CraftCms\Cms\Support\File;
 
 /**
- * The PHP translation files of the "Import PHP translations to DB" and "Export DB translations to PHP" utilities.
+ * The translation files of the "PHP translation files" utility.
  *
  * @internal
  */

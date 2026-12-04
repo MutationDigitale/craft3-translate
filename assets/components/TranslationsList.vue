@@ -91,7 +91,7 @@
               <span>{{ language.displayName }}</span>
               <span class="text-quiet" v-if="language.nativeName"> – {{ language.nativeName }}</span>
             </div>
-            <craft-textarea :readonly="!savePermission || isBusy || null"
+            <craft-textarea :readonly="!savePermission || language.editable === false || isBusy || null"
                             :rows="getNumberOfLines(sourceMessage.languages[language.id])">
               <!-- Not keyup: the translations can be changed without the keyboard (e.g. pasted with the mouse or corrected by the spell checker) -->
               <!-- Named by the language and the key -->
@@ -100,9 +100,9 @@
                         :aria-labelledby="'language-header-' + language.id + ' source-message-key-' + sourceMessage.id"
                         v-model="sourceMessage.languages[language.id]"
                         @input="change(sourceMessage, language)"
-                        :readonly="!savePermission || isBusy"
+                        :readonly="!savePermission || language.editable === false || isBusy"
                         :rows="getNumberOfLines(sourceMessage.languages[language.id])"
-                        :placeholder="fallbacks[sourceMessage.id]?.[language.id] ?? null"
+                        :placeholder="fallbackPlaceholder(sourceMessage.id, language.id)"
                         :aria-describedby="icuWarnings.has(`${sourceMessage.id}-${language.id}`) ? `icu-warning-${sourceMessage.id}-${language.id}` : null"
                         autocomplete="off"></textarea>
             </craft-textarea>
@@ -250,11 +250,14 @@ function clearSelection () {
   store.commit('setCheckedSourceMessages', []);
 }
 
-function changeCategory () {
+function changeCategory (newCategory, oldCategory) {
   store.commit('setLanguages', []);
   store.dispatch('updateSourceMessages', []);
   store.commit('setFilteredSourceMessages', []);
-  store.commit('setEmptyMessages', false);
+  // Not the first load: the page can start with a filter (e.g. the empty translations of a language, from the widget)
+  if (oldCategory) {
+    store.commit('setEmptyMessages', false);
+  }
   store.commit('setCheckedSourceMessages', []);
   store.commit('setPage', 1);
   store.dispatch('updateModifiedMessages', {});
@@ -297,6 +300,20 @@ function loadSourceMessages () {
     });
 }
 
+
+
+// E.g. "English: Hello", or "Translation files: Bonjour"
+function fallbackPlaceholder (sourceMessageId, languageId) {
+  const fallback = fallbacks.value[sourceMessageId]?.[languageId];
+  if (!fallback) {
+    return null;
+  }
+  if (!fallback.from) {
+    return t('Translation files: {translation}', { translation: fallback.text });
+  }
+  const language = languages.value.find(language => language.id === fallback.from);
+  return t('{language}: {translation}', { language: language?.displayName ?? fallback.from, translation: fallback.text });
+}
 
 function setFallbacks (value) {
   // An empty PHP array is a JSON array

@@ -12,13 +12,17 @@ This plugin adds a control panel interface for your clients to edit your static 
 
 - Export all or a subset of your translations to a CSV file and import it back after translators worked on it.
 
-- Translations will be kept inside your database instead of PHP files for a better workflow. A message without a translation falls back like the other translations of Craft 6: to the PHP translation files of the `site` category (`lang/<language>/site.php`), to the parent language (e.g. `fr-CA` to `fr`), then to the base language of the app's fallback locale (`APP_FALLBACK_LOCALE`, e.g. `en`). The PHP files written by the "Export DB translations to PHP" utility are part of this fallback: export them again (or delete them) after emptying or deleting translations.
+- Translations will be kept inside your database instead of PHP files for a better workflow. A message without a translation falls back like the other translations of Craft 6: to the PHP translation files of the `site` category (`lang/<language>/site.php`), to the parent language (e.g. `fr-CA` to `fr`), then to the base language of the app's fallback locale (`APP_FALLBACK_LOCALE`, e.g. `en`). The PHP files exported by the "PHP translation files" utility are part of this fallback: export them again (or delete them) after emptying or deleting translations.
 
 - Optionally, missing translations are automatically added to the database when a page is visited.
 
 - Ability to parse your Twig and Blade templates or migrate from your existing PHP translations (and export it back to PHP files).
 
+- Import and export the PHP translation files (`lang/<language>/<category>.php`) from the utilities, for the chosen categories and languages. The import fills the empty translations of the database, and the export replaces the files.
+
 - GraphQL support to query your translations.
+
+- A "Missing translations" dashboard widget, and tools for Craft's AI assistant and MCP server (see [AI assistant and MCP](#ai-assistant-and-mcp)).
 
 - The control panel interface is available in English and French.
 
@@ -48,6 +52,8 @@ Users need the **Access Translations** permission (named after the **Plugin Name
 - Import translations
 - Use translations utilities
 - Change translations settings
+
+To limit a user to some languages, check **Only some languages** under **Save translations**, then the languages they can save. To limit them to some categories, check **Only some categories**, then the categories they can access. Without these, users can save every language and access every category.
 
 Translations can contain HTML, which can change the site and the control panel (e.g. the instructions of the fields, translated in the `site` category). Only the admins and the users with the **Save HTML in translations** permission can save, paste or import new or changed translations with HTML, so only give it to trusted users.
 
@@ -110,6 +116,15 @@ The plugin adds a **Translate static messages** task to the AI settings of Craft
 - In the utilities, **Translate empty messages with AI** translates the messages without a translation in the chosen languages, of one category or of all of them.
 
 The translations run in the queue, in batches of 20 messages, and are saved as they're translated (the queue needs to run, e.g. with `php artisan queue:work`). The placeholders (e.g. `{name}`) and the ICU syntax are kept: a translation whose placeholders differ from the text's isn't saved. Users need the **Save translations** and **Translate with AI** permissions; the AI provider can cost money.
+
+## AI assistant and MCP
+
+Craft's AI assistant and MCP server get the translations tools of the plugin, with the permissions of the user:
+- `translations_overview`: the categories and languages, with the number of empty translations
+- `translations_search`: the messages of a category and their translations (by text, or empty in a language)
+- `translations_save`: saves translations of a category in one language. Only the empty translations are filled, unless the existing ones are replaced. The user approves it before it runs
+
+E.g. ask the assistant to "translate the empty French translations of the site category".
 
 ## Console commands
 

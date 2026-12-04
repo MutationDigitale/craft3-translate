@@ -29,6 +29,8 @@ const props = defineProps({
   category: String,
   categoriesUrl: String,
   permissions: { type: Object, default: () => ({}) },
+  // A language: the messages with an empty translation in it (e.g. from the "Missing translations" widget)
+  empty: { type: String, default: null },
 });
 
 useAppLayout(() => ({ title: props.title }));
@@ -43,6 +45,9 @@ const remembered = useRemember(reactive({ search: '', sortProperty: 'message', s
 store.commit('setSearch', remembered.search);
 store.commit('setSortProperty', remembered.sortProperty);
 store.commit('setSortDirection', remembered.sortDirection);
+if (props.empty) {
+  store.commit('setEmptyMessages', props.empty);
+}
 watch(() => [store.state.search, store.state.sortProperty, store.state.sortDirection], ([search, sortProperty, sortDirection]) => {
   Object.assign(remembered, { search, sortProperty, sortDirection });
 });

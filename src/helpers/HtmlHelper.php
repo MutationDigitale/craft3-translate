@@ -2,6 +2,7 @@
 
 namespace mutation\translate\helpers;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Gate;
 use mutation\translate\Translate;
 
@@ -31,10 +32,10 @@ class HtmlHelper
     }
 
     /**
-     * Returns whether the current user can save translations with HTML.
+     * Returns whether the user (the current one by default) can save translations with HTML.
      */
-    public static function canSaveHtml(): bool
+    public static function canSaveHtml(?Authenticatable $user = null): bool
     {
-        return Gate::check(Translate::SAVE_HTML_TRANSLATIONS_PERMISSION);
+        return ($user ? Gate::forUser($user) : Gate::getFacadeRoot())->check(Translate::SAVE_HTML_TRANSLATIONS_PERMISSION);
     }
 }

@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use mutation\translate\helpers\HtmlHelper;
 use mutation\translate\helpers\LocaleHelper;
+use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\jobs\TranslateWithAiJob;
 use mutation\translate\models\Settings;
 use mutation\translate\services\AiTranslationService;
@@ -39,12 +40,24 @@ class UtilitiesController extends Controller
         $user = currentUser();
 
         return $this->cpPage('Utilities', t('Utilities', category: 'translations-admin'), 'utilities', [
+            'categories' => $this->getCategoryOptions(),
+            // The languages of the PHP files: imported only in the ones the user can save
+            'languages' => array_map(fn (Locale $locale) => [
+                'value' => $locale->id,
+                'label' => $locale->getDisplayName(app()->getLocale()),
+                'editable' => PermissionHelper::canSaveLanguage($locale->id),
+            ], array_values(LocaleHelper::getSiteLocales())),
             // The translation of the empty messages with AI: for the users allowed to, when an AI provider can be used
             'ai' => [
                 'allowed' => (bool) $user?->can(Translate::TRANSLATE_WITH_AI_PERMISSION),
                 'available' => AiTranslationService::isAvailable(),
                 'categories' => $this->getCategoryOptions(),
-                'languages' => array_map(fn (Locale $locale) => ['value' => $locale->id, 'label' => $locale->getDisplayName(app()->getLocale())], LocaleHelper::getSiteLocales()),
+                'languages' => array_map(fn (Locale $locale) => [
+                    'value' => $locale->id,
+                    'label' => $locale->getDisplayName(app()->getLocale()),
+                    // A target only when the user can save its translations
+                    'editable' => PermissionHelper::canSaveLanguage($locale->id),
+                ], LocaleHelper::getSiteLocales()),
             ],
         ]);
     }
@@ -56,9 +69,17 @@ class UtilitiesController extends Controller
         return $this->asSuccess(t('{count} translation(s) imported.', ['count' => $count], 'translations-admin'));
     }
 
-    public function import(): Response
+    /**
+     * Imports the PHP translation files of the chosen categories and languages (all of them by default).
+     */
+    public function import(Request $request): Response
     {
-        $count = $this->import->importPhpTranslationsToDatabase();
+        $categories = $this->getCategoriesParam($request);
+        $languages = $this->getImportLanguages($request);
+        if ($languages === null) {
+            return $this->asFailure(t('You aren’t allowed to save the translations of some of these languages.', category: 'translations-admin'));
+        }
+        $count = $this->import->importPhpTranslationsToDatabase($categories, $languages);
 
         if (! is_int($count)) {
             return $this->asFailure(t('Translations couldn’t be imported to the database.', category: 'translations-admin'));
@@ -67,9 +88,12 @@ class UtilitiesController extends Controller
         return $this->asSuccess(t('{count} translation(s) imported to the database.', ['count' => $count], 'translations-admin'));
     }
 
-    public function export(): Response
+    /**
+     * Exports the translations of the chosen categories and languages to the PHP translation files (all of them by default).
+     */
+    public function export(Request $request): Response
     {
-        $count = $this->export->exportDatabaseTranslationsToPhp();
+        $count = $this->export->exportDatabaseTranslationsToPhp($this->getCategoriesParam($request), $this->getLanguagesParam($request));
 
         if (! is_int($count)) {
             return $this->asFailure(t('Translations couldn’t be exported to PHP files.', category: 'translations-admin'));
@@ -85,7 +109,7 @@ class UtilitiesController extends Controller
     {
         // An empty string is null here (ConvertEmptyStringsToNull)
         $category = $request->input('category') ?? '';
-        $categories = $category === '' ? $this->settings->getCategories() : [$this->getRequiredCategoryParam($request)];
+        $categories = $category === '' ? $this->accessibleCategories() : [$this->getRequiredCategoryParam($request)];
         [$sourceLanguage, $targetLanguages] = $this->getAiLanguagesParams($request);
 
         if (! AiTranslationService::isAvailable()) {
@@ -116,6 +140,25 @@ class UtilitiesController extends Controller
             // To show their progress
             'jobIds' => array_values(array_filter($jobIds)),
         ]);
+    }
+
+    /**
+     * Returns the languages of an import, or null when the user can't save the translations of one of them (see the "Only
+     * some languages" permission).
+     *
+     * @return string[]|null
+     */
+    private function getImportLanguages(Request $request): ?array
+    {
+        $languages = $this->getLanguagesParam($request);
+        $savable = PermissionHelper::savableLanguages($languages);
+
+        // Without the param: the languages the user can save
+        if (! $request->has('languages')) {
+            return $savable === [] ? null : $savable;
+        }
+
+        return count($savable) < count($languages) ? null : $languages;
     }
 
     public function delete(): Response

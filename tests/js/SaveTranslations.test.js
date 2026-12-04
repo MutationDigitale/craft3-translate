@@ -3,7 +3,7 @@ import { flushPromises } from '@vue/test-utils';
 import { showError, showSuccess, useShortcut } from '@craftcms/cp';
 import SaveTranslations from '../../assets/components/SaveTranslations.vue';
 import { store } from '../../assets/store/TranslationsStore';
-import { mountComponent, sendActionRequest } from './helpers';
+import { mountComponent, sendActionRequest, setSourceMessages, sourceMessage } from './helpers';
 
 // Ctrl+S on the page
 function pressSave (options = {}) {
@@ -31,7 +31,7 @@ describe('the save button', () => {
     expect(sendActionRequest).toHaveBeenCalledWith(
       'POST',
       'translations-admin/messages/save',
-      { data: { translations: { fr: { 1: 'Ligne 1\nLigne 2' } } } }
+      { data: { translations: { fr: { 1: 'Ligne 1\nLigne 2' } }, originals: {} } }
     );
     expect(store.state.lastSave).toEqual({ messages: { fr: { 1: 'Ligne 1\nLigne 2' } }, loadCount: 0 });
     // The success style of the notifications of Craft
@@ -134,5 +134,51 @@ describe('the save button', () => {
     expect(showError).toHaveBeenCalledWith('Translations not saved');
     expect(store.state.modifiedMessages).toEqual({ fr: { 1: 'x' } });
     expect(wrapper.find('.save-button').attributes('disabled')).toBeUndefined();
+  });
+
+  it('does not replace a translation someone else changed meanwhile: theirs is kept, or replaced by the user\'s', async () => {
+    setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' }), sourceMessage(2, 'Bye', { fr: '' })]);
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }] } });
+    const { wrapper } = await mountSave({ fr: { 1: 'Allô', 2: 'Au revoir' } });
+
+    await wrapper.find('.save-button').trigger('click');
+    await flushPromises();
+
+    // The values the changes were made from
+    expect(sendActionRequest).toHaveBeenLastCalledWith('POST', 'translations-admin/messages/save', {
+      data: { translations: { fr: { 1: 'Allô', 2: 'Au revoir' } }, originals: { fr: { 1: 'Bonjour', 2: '' } } },
+    });
+    // Only the other one is saved
+    expect(store.state.lastSave.messages).toEqual({ fr: { 2: 'Au revoir' } });
+    expect(showSuccess).toHaveBeenCalledWith('Translations saved');
+    expect(wrapper.find('.conflict-theirs').text()).toBe('Salut');
+    expect(wrapper.find('.conflict-yours').text()).toBe('Allô');
+
+    // Saved again, replacing theirs
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [] } });
+    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Allô' } });
+    await wrapper.find('.overwrite-btn').trigger('click');
+    await flushPromises();
+    expect(sendActionRequest).toHaveBeenLastCalledWith('POST', 'translations-admin/messages/save', {
+      data: { translations: { fr: { 1: 'Allô' } }, originals: { fr: { 1: 'Bonjour' } }, overwrite: true },
+    });
+    expect(wrapper.find('.conflicts-modal').exists()).toBe(false);
+  });
+
+  it('keeps their translation, without the change', async () => {
+    setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' })]);
+    store.state.sourceMessages[0].languages.fr = 'Allô';
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }] } });
+    const { wrapper } = await mountSave({ fr: { 1: 'Allô' } });
+
+    await wrapper.find('.save-button').trigger('click');
+    await flushPromises();
+    expect(showSuccess).not.toHaveBeenCalled();
+
+    await wrapper.find('.keep-theirs-btn').trigger('click');
+    expect(store.state.sourceMessages[0].languages.fr).toBe('Salut');
+    expect(store.state.originalSourceMessages[0].languages.fr).toBe('Salut');
+    expect(store.state.modifiedMessages).toEqual({});
+    expect(wrapper.find('.conflicts-modal').exists()).toBe(false);
   });
 });

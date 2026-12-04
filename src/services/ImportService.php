@@ -25,11 +25,20 @@ class ImportService
         private readonly Settings $settings,
     ) {}
 
-    public function importPhpTranslationsToDatabase(): ?int
+    /**
+     * Imports the PHP translation files (e.g. `lang/fr/site.php`) in the database: their messages are added, and their
+     * translations fill the empty ones (the translations of the database are kept). A regional language without its own file
+     * uses the one of its language (e.g. `lang/fr/site.php` for `fr-CA`).
+     *
+     * @param  string[]|null  $categories  The categories imported, or null for all the categories of the settings
+     * @param  string[]|null  $languages  The languages imported, or null for all the site languages
+     * @return int|null The number of translations added or updated, or null on an error (logged)
+     */
+    public function importPhpTranslationsToDatabase(?array $categories = null, ?array $languages = null): ?int
     {
         try {
-            $locales = LocaleHelper::getSiteLocaleIds();
-            $categories = $this->settings->getCategories();
+            $locales = self::onlyIn(LocaleHelper::getSiteLocaleIds(), $languages);
+            $categories = self::onlyIn($this->settings->getCategories(), $categories);
 
             $count = 0;
             foreach ($categories as $category) {
@@ -82,16 +91,29 @@ class ImportService
     }
 
     /**
+     * Returns the values of a list that are in another one (all of them when it's null), in the order of the list.
+     *
+     * @param  string[]  $values
+     * @param  string[]|null  $only
+     * @return string[]
+     */
+    private static function onlyIn(array $values, ?array $only): array
+    {
+        return $only === null ? $values : array_values(array_filter($values, fn (string $value) => in_array($value, $only, true)));
+    }
+
+    /**
      * Imports a CSV file in a category: the first column is the key, followed by a column for each language, matched by header
      * (see {@see getLanguageHeaders()}). A file without a recognized language column isn't imported.
      *
+     * @param  string[]|null  $languages  The languages imported, or null for all the site languages
      * @return array{created: int, added: int, updated: int, ignoredColumns: string[]}
      *
      * @throws InvalidArgumentException if the file can't be read
      *
      * @internal
      */
-    public function importCsv(string $path, string $category): array
+    public function importCsv(string $path, string $category, ?array $languages = null): array
     {
         $this->checkCsvFile($path);
 
@@ -119,6 +141,10 @@ class ImportService
         $languageNames = $this->getLanguageNames();
 
         $columns = $this->getLanguageColumns($headers, $languageNames);
+        // Only the languages the user can save translations in (the other columns are ignored, and told)
+        if ($languages !== null) {
+            $columns = array_filter($columns, fn (string $locale) => in_array($locale, $languages, true));
+        }
 
         // Not imported by position: the translations would be saved in the wrong languages if the columns aren't in the
         // order of the site languages

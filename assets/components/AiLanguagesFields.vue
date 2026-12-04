@@ -28,8 +28,8 @@ const props = defineProps({
 const source = defineModel('source', { type: String, default: '' });
 const targets = defineModel('targets', { type: Array, default: () => [] });
 
-// Not the source language
-const targetLanguages = computed(() => props.languages.filter(language => language.id !== source.value));
+// Not the source language, nor the languages the user can't save translations in (see the "Only some languages" permission)
+const targetLanguages = computed(() => props.languages.filter(language => language.id !== source.value && language.editable !== false));
 
 function setSource (value) {
   source.value = value;

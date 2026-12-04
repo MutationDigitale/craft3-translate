@@ -10,6 +10,13 @@
       <hr class="my-lg">
     </template>
 
+    <!-- The PHP translation files (e.g. lang/fr/site.php): Craft 6 falls back to the ones of the site category -->
+    <FilesUtility name="php" :heading="t('PHP translation files')"
+                  :instructions="t('Import the translations of the PHP files of the lang folder (e.g. lang/fr/site.php) to the database, or export the translations of the database to them. The import fills the empty translations of the database. The export replaces the files of the chosen categories and languages.')"
+                  :categories="categories" :languages="languages" :import-action="phpImportAction" :export-action="phpExportAction"
+                  :running="running" @run="run"></FilesUtility>
+    <hr class="my-lg">
+
     <template v-if="ai.allowed">
       <!-- Translates the empty messages with AI, in the queue -->
       <div class="py-4 ai-utility">
@@ -55,10 +62,14 @@ import { CpContainer, getActionUrl, showError, showNotice, showSuccess, useAppLa
 import { postAction, translate as t } from '../helpers';
 import AiLanguagesFields from '../components/AiLanguagesFields.vue';
 import AiJobsStatus from '../components/AiJobsStatus.vue';
+import FilesUtility from '../components/FilesUtility.vue';
 import { useAiJobs } from '../aiJobs';
 
 const props = defineProps({
   title: String,
+  categories: { type: Array, default: () => [] },
+  // The site languages, of the PHP files: {value, label, editable}
+  languages: { type: Array, default: () => [] },
   // The translation of the empty messages with AI (see UtilitiesController)
   ai: { type: Object, default: () => ({ allowed: false, available: false, categories: [], languages: [] }) },
 });
@@ -73,31 +84,21 @@ const utilities = [
     action: 'translations-admin/utilities/missing',
     label: t('Parse'),
   },
-  {
-    heading: t('Import PHP translations to DB'),
-    instructions: t('Import all your PHP translations files to your database'),
-    action: 'translations-admin/utilities/import',
-    label: t('Import'),
-  },
-  {
-    heading: t('Export DB translations to PHP'),
-    instructions: t('Export all your database translations to PHP files'),
-    action: 'translations-admin/utilities/export',
-    label: t('Export'),
-  },
 ];
 const deleteAction = 'translations-admin/utilities/delete';
+const phpImportAction = 'translations-admin/utilities/import';
+const phpExportAction = 'translations-admin/utilities/export';
 
 // The action that is running
 const running = ref(null);
 
 // Sent by the control panel (its notifications tell the result), without reloading it
-function run (action) {
+function run (action, data = {}) {
   if (running.value !== null) {
     return;
   }
   // The router sends the CSRF token
-  router.post(getActionUrl(action), {}, {
+  router.post(getActionUrl(action), data, {
     preserveScroll: true,
     onStart: () => {
       running.value = action;
@@ -118,12 +119,12 @@ const { jobs: aiJobs, watchJob, isWaitingForQueue } = useAiJobs({
     showError(job.error ? t('The translation with AI failed: {error}', { error: job.error }) : t('The translation with AI failed.'));
   },
 });
-const aiLanguages = computed(() => props.ai.languages.map(language => ({ id: language.value, label: language.label })));
+const aiLanguages = computed(() => props.ai.languages.map(language => ({ id: language.value, label: language.label, editable: language.editable !== false })));
 const aiCategory = ref('');
 // The messages themselves as the source, and the languages other than the first one (usually the language of the
 // messages) as the targets
 const aiSource = ref('');
-const aiTargets = ref(aiLanguages.value.slice(1).map(language => language.id));
+const aiTargets = ref(aiLanguages.value.slice(1).filter(language => language.editable).map(language => language.id));
 
 // Queued: the server answers right away, the translations are saved by the jobs
 function translateEmpty () {

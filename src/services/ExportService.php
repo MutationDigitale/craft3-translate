@@ -18,12 +18,20 @@ class ExportService
         private readonly Settings $settings,
     ) {}
 
-    public function exportDatabaseTranslationsToPhp(): ?int
+    /**
+     * Exports the translations of the database to the PHP translation files (e.g. `lang/fr/site.php`), replacing them. The
+     * empty translations aren't written.
+     *
+     * @param  string[]|null  $categories  The categories exported, or null for all the categories of the settings
+     * @param  string[]|null  $languages  The languages exported, or null for all the site languages
+     * @return int|null The number of translations written, or null on an error (logged)
+     */
+    public function exportDatabaseTranslationsToPhp(?array $categories = null, ?array $languages = null): ?int
     {
         try {
             $sourceMessages = $this->sourceMessages->getAllSourceMessages();
-            $settingsCategories = $this->settings->getCategories();
-            $siteLocaleIds = LocaleHelper::getSiteLocaleIds();
+            $settingsCategories = $categories === null ? $this->settings->getCategories() : array_intersect($this->settings->getCategories(), $categories);
+            $siteLocaleIds = $languages === null ? LocaleHelper::getSiteLocaleIds() : array_intersect(LocaleHelper::getSiteLocaleIds(), $languages);
             $skippedCategories = [];
             $count = 0;
             foreach ($sourceMessages as $language => $categories) {

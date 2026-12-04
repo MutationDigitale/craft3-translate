@@ -4,10 +4,12 @@ namespace mutation\translate;
 
 use CraftCms\Cms\Ai\AiTasks;
 use CraftCms\Cms\Cp\Data\NavItem;
+use CraftCms\Cms\Mcp\CapabilityRegistry;
 use CraftCms\Cms\Plugin\Plugin;
 use CraftCms\Cms\Plugin\PluginSettings;
 use CraftCms\Cms\Support\Url;
 use CraftCms\Cms\Translation\I18N;
+use CraftCms\Cms\Translation\Locale;
 use CraftCms\Cms\Ui\Controls\Combobox;
 use CraftCms\Cms\Ui\Controls\Lightswitch;
 use CraftCms\Cms\Ui\Controls\Table;
@@ -24,6 +26,9 @@ use mutation\translate\console\commands\DeleteCommand;
 use mutation\translate\console\commands\ExportCommand;
 use mutation\translate\console\commands\ImportCommand;
 use mutation\translate\gql\StaticMessagesQuery;
+use mutation\translate\helpers\LocaleHelper;
+use mutation\translate\helpers\PermissionHelper;
+use mutation\translate\mcp\TranslationsCapabilities;
 use mutation\translate\models\Settings;
 use mutation\translate\services\AiTranslationService;
 use mutation\translate\services\DbMessageReader;
@@ -33,6 +38,7 @@ use mutation\translate\services\MessagesService;
 use mutation\translate\services\SafeMessageFormatter;
 use mutation\translate\services\SourceMessageService;
 use mutation\translate\services\TemplateService;
+use mutation\translate\widgets\MissingTranslationsWidget;
 use Yiisoft\Translator\CategorySource;
 use Yiisoft\Translator\Event\MissingTranslationEvent;
 
@@ -106,6 +112,10 @@ class Translate extends Plugin
         StaticMessagesQuery::class,
     ];
 
+    protected array $widgets = [
+        MissingTranslationsWidget::class,
+    ];
+
     /**
      * The control panel build (`npm run build`, in `public/build`): it registers the plugin's Inertia pages, so they're
      * opened without reloading the control panel.
@@ -148,6 +158,8 @@ class Translate extends Plugin
             $this->initAddMissingTranslations();
             // The AI task, with its provider and model in Settings → AI
             $this->callAfterResolving(AiTasks::class, fn (AiTasks $tasks) => $tasks->register(TranslateMessagesTask::class));
+            // The translations tools of Craft's AI assistant and MCP server
+            $this->callAfterResolving(CapabilityRegistry::class, fn (CapabilityRegistry $capabilities) => $capabilities->register(TranslationsCapabilities::class));
         }
     }
 
@@ -161,7 +173,17 @@ class Translate extends Plugin
     protected function getPermissions(): array
     {
         return [
-            new Permission(self::SAVE_TRANSLATIONS_PERMISSION, t('Save translations', category: 'translations-admin')),
+            new Permission(self::SAVE_TRANSLATIONS_PERMISSION, t('Save translations', category: 'translations-admin'), nested: collect([
+                new Permission(
+                    PermissionHelper::LIMIT_LANGUAGES_PERMISSION,
+                    t('Only some languages', category: 'translations-admin'),
+                    info: t('Without it, the translations of every language can be saved.', category: 'translations-admin'),
+                    nested: collect(array_map(fn (Locale $locale) => new Permission(
+                        PermissionHelper::languagePermission($locale->id),
+                        t('Save the translations in {language}', ['language' => $locale->getDisplayName(app()->getLocale())], 'translations-admin'),
+                    ), LocaleHelper::getSiteLocales())),
+                ),
+            ])),
             new Permission(
                 self::SAVE_HTML_TRANSLATIONS_PERMISSION,
                 t('Save HTML in translations', category: 'translations-admin'),
@@ -178,6 +200,15 @@ class Translate extends Plugin
             new Permission(self::IMPORT_TRANSLATIONS_PERMISSION, t('Import translations', category: 'translations-admin')),
             new Permission(self::TRANSLATIONS_UTILITIES_PERMISSION, t('Use translations utilities', category: 'translations-admin')),
             new Permission(self::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION, t('Change translations settings', category: 'translations-admin')),
+            new Permission(
+                PermissionHelper::LIMIT_CATEGORIES_PERMISSION,
+                t('Only some categories', category: 'translations-admin'),
+                info: t('Without it, every category can be accessed.', category: 'translations-admin'),
+                nested: collect(array_map(fn (string $category) => new Permission(
+                    PermissionHelper::categoryPermission($category),
+                    t('Access the “{category}” category', ['category' => $category], 'translations-admin'),
+                ), $this->getSettings()->getCategories())),
+            ),
         ];
     }
 

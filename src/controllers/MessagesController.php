@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use mutation\translate\helpers\HtmlHelper;
 use mutation\translate\helpers\LocaleHelper;
+use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\jobs\TranslateWithAiJob;
 use mutation\translate\models\Settings;
 use mutation\translate\models\SourceMessage;
@@ -34,10 +35,12 @@ class MessagesController extends Controller
         parent::__construct($settings);
     }
 
-    public function index(?string $category = null): CpScreenResponse
+    public function index(Request $request, ?string $category = null): CpScreenResponse
     {
-        $categories = $this->settings->getCategories();
+        // The categories the user can access (see the "Only some categories" permission)
+        $categories = $this->accessibleCategories();
 
+        abort_if($categories === [], 403, t('You aren’t allowed to access any translations category.', category: 'translations-admin'));
         abort_if($category !== null && ! in_array($category, $categories, true), 404, t('Invalid category.', category: 'translations-admin'));
 
         $user = currentUser();
@@ -47,6 +50,8 @@ class MessagesController extends Controller
             'categories' => $categories,
             'category' => $category,
             'categoriesUrl' => Url::cpUrl('translations-admin'),
+            // The messages with an empty translation in a language (e.g. from the "Missing translations" widget)
+            'empty' => in_array($empty = (string) $request->query('empty', ''), LocaleHelper::getSiteLocaleIds(), true) ? $empty : null,
             'permissions' => [
                 'save' => (bool) $user?->can(Translate::SAVE_TRANSLATIONS_PERMISSION),
                 'add' => (bool) $user?->can(Translate::ADD_TRANSLATIONS_PERMISSION),
@@ -101,6 +106,8 @@ class MessagesController extends Controller
                     'id' => $locale->id,
                     'displayName' => $locale->getDisplayName(app()->getLocale()),
                     'nativeName' => $locale->getLanguageID() !== $appLanguageId ? $locale->getDisplayName() : false,
+                    // See the "Only some languages" permission
+                    'editable' => PermissionHelper::canSaveLanguage($locale->id),
                 ],
                 LocaleHelper::getSiteLocales()
             ),
@@ -174,8 +181,9 @@ class MessagesController extends Controller
             if (! is_array($sourceMessage) || ! isset($sourceMessage['message']) || ! is_string($sourceMessage['message'])) {
                 continue;
             }
+            // Only the languages the user can save translations in
             $languages = isset($sourceMessage['languages']) && is_array($sourceMessage['languages'])
-                ? array_filter($sourceMessage['languages'], 'is_string')
+                ? array_filter($sourceMessage['languages'], fn ($translation, $language) => is_string($translation) && PermissionHelper::canSaveLanguage((string) $language), ARRAY_FILTER_USE_BOTH)
                 : null;
             if ($addedSourceMessage = $this->messages->addMessage($sourceMessage['message'], $category, $languages)) {
                 $addedSourceMessages[] = $addedSourceMessage;
@@ -221,6 +229,16 @@ class MessagesController extends Controller
         // The messages deleted in the meantime are ignored, only the ones of other categories are a failure
         $hasForbiddenIds = count($allowedIds) < count($categories);
 
+        // Nothing is saved in a language the user can't save translations in (see the "Only some languages" permission)
+        foreach ($allowedTranslations as $language => $items) {
+            if ((array) $items !== [] && ! PermissionHelper::canSaveLanguage((string) $language)) {
+                return new JsonResponse([
+                    'success' => false,
+                    'error' => t('Translations not saved: you aren’t allowed to save the translations in {language}.', ['language' => $language], 'translations-admin'),
+                ]);
+            }
+        }
+
         // Nothing is saved when a translation has HTML the user isn't allowed to save
         $canSaveHtml = HtmlHelper::canSaveHtml();
         // Like the import, the HTML that's already saved (e.g. by an admin) can be sent again
@@ -238,15 +256,43 @@ class MessagesController extends Controller
             }
         }
 
+        // The translations someone else changed since they were loaded (`originals`, the values they were changed from): not
+        // replaced, they're returned as conflicts, unless they're overwritten
+        $conflicts = [];
+        $originals = $request->input('originals');
+        if (is_array($originals) && ! $request->boolean('overwrite')) {
+            $current = $this->sourceMessages->getTranslationsByIds(array_keys($allowedIds));
+            foreach ($allowedTranslations as $language => $items) {
+                foreach ((array) $items as $id => $translation) {
+                    $languageOriginals = (array) ($originals[$language] ?? []);
+                    if (! array_key_exists($id, $languageOriginals)) {
+                        continue;
+                    }
+                    $saved = self::comparable($current[(int) $id][$language] ?? null);
+                    // Not when it was changed to the same translation
+                    if ($saved !== self::comparable($languageOriginals[$id]) && $saved !== self::comparable($translation)) {
+                        $conflicts[] = ['id' => (int) $id, 'language' => $language, 'translation' => $saved];
+                        unset($allowedTranslations[$language][$id]);
+                    }
+                }
+            }
+        }
+
         $success = $this->messages->saveTranslations($allowedTranslations);
 
         // The messages key is always empty, like the previous versions
-        return new JsonResponse(['success' => $success && ! $hasForbiddenIds, 'messages' => []]);
+        return new JsonResponse(['success' => $success && ! $hasForbiddenIds, 'messages' => [], 'conflicts' => $conflicts]);
     }
 
     /**
-     * Returns the error of a translation that can't be saved, as a failure of the save and paste actions.
+     * Returns a translation as it's compared: empty (null) as an empty string, and the line breaks as \n (the fields always
+     * give them as \n).
      */
+    private static function comparable(mixed $translation): string
+    {
+        return str_replace(["\r\n", "\r"], "\n", is_scalar($translation) ? (string) $translation : '');
+    }
+
     /**
      * Translates the selected messages with AI, in the queue: their empty translations in the target languages, or all of
      * them when `overwrite` is set.
@@ -284,6 +330,9 @@ class MessagesController extends Controller
         ]);
     }
 
+    /**
+     * Returns the error of a translation that can't be saved, as a failure of the save and paste actions.
+     */
     private function translationErrorResponse(string $translation, string $message): JsonResponse
     {
         return new JsonResponse([
@@ -320,7 +369,7 @@ class MessagesController extends Controller
      */
     private function getAllowedIds(array $categories): array
     {
-        $allowedCategories = $this->settings->getCategories();
+        $allowedCategories = $this->accessibleCategories();
 
         return array_keys(array_filter($categories, fn ($category) => in_array($category, $allowedCategories, true)));
     }

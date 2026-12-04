@@ -34,6 +34,29 @@ const labelledBy = (wrapper, element) => element.attributes('aria-labelledby').s
   .map(id => wrapper.find(`#${id}`).text().replace(/\s+/g, ' ').trim()).join(' ');
 
 describe('the translations list', () => {
+  it('makes the fields of the languages the user can\'t save read-only', async () => {
+    sendActionRequest.mockResolvedValue({
+      data: { languages: [{ ...languages[0], editable: false }, { ...languages[1], editable: true }], sourceMessages: [sourceMessage(1, 'Hello')] },
+    });
+    const { wrapper } = mountComponent(TranslationsList, { currentCategory: 'site', savePermission: true });
+    await flushPromises();
+
+    expect(textarea(wrapper, 'Hello', 'en').attributes('readonly')).toBeDefined();
+    expect(textarea(wrapper, 'Hello', 'fr').attributes('readonly')).toBeUndefined();
+  });
+
+  it('keeps the filter the page starts with (e.g. from the widget), but not after a change of category', async () => {
+    store.commit('setEmptyMessages', 'fr');
+    const { wrapper } = await mountList([sourceMessage(1, 'Translated', { fr: 'Traduit' }), sourceMessage(2, 'Empty')]);
+
+    expect(store.state.emptyMessages).toBe('fr');
+    expect(displayedKeys(wrapper)).toEqual(['Empty']);
+
+    store.commit('setCategory', 'emails');
+    await flushPromises();
+    expect(store.state.emptyMessages).toBe(false);
+  });
+
   it('warns under a message with a syntax error that it is fixed in the templates', async () => {
     const broken = 'Hello {name}, you have {count new messages';
     const { wrapper } = await mountList([sourceMessage(1, broken, { en: broken, fr: 'Bonjour {name}, vous avez {count} nouveaux messages' }), sourceMessage(2, 'Hello {name}')]);
@@ -49,12 +72,14 @@ describe('the translations list', () => {
 
   it('shows what an empty translation falls back to as its placeholder, and loads it again after a save', async () => {
     sendActionRequest.mockResolvedValue({
-      data: { languages: structuredClone(languages), sourceMessages: [sourceMessage(1, 'hello', { en: 'Hello' })], fallbacks: { 1: { fr: 'Hello' } } },
+      data: { languages: structuredClone(languages), sourceMessages: [sourceMessage(1, 'hello', { en: 'Hello' }), sourceMessage(2, 'summary')], fallbacks: { 1: { fr: { text: 'Hello', from: 'en' } }, 2: { fr: { text: 'Résumé', from: null } } } },
     });
     const { wrapper } = mountComponent(TranslationsList, { currentCategory: 'site', savePermission: true });
     await flushPromises();
 
-    expect(textarea(wrapper, 'hello', 'fr').attributes('placeholder')).toBe('Hello');
+    // With where it comes from
+    expect(textarea(wrapper, 'hello', 'fr').attributes('placeholder')).toBe('English: Hello');
+    expect(textarea(wrapper, 'summary', 'fr').attributes('placeholder')).toBe('Translation files: Résumé');
     expect(textarea(wrapper, 'hello', 'en').attributes('placeholder')).toBeUndefined();
 
     sendActionRequest.mockResolvedValue({ data: { fallbacks: [] } });

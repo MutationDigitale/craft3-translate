@@ -102,7 +102,7 @@ const { jobs: aiJobs, watchJob, isWaitingForQueue } = useAiJobs({
 
 const aiModalOpen = ref(false);
 const isQueuingAi = ref(false);
-const aiLanguages = computed(() => store.state.languages.map(language => ({ id: language.id, label: language.displayName })));
+const aiLanguages = computed(() => store.state.languages.map(language => ({ id: language.id, label: language.displayName, editable: language.editable !== false })));
 
 // Queued: the server answers right away, the translations are saved by the job
 function translateWithAi ({ sourceLanguage, targetLanguages, overwrite }) {

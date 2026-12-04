@@ -14,6 +14,7 @@ use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\models\Message;
 use mutation\translate\models\SourceMessage;
 use Throwable;
+use Yiisoft\I18n\Locale as YiiLocale;
 
 class SourceMessageService
 {
@@ -27,13 +28,17 @@ class SourceMessageService
      * of the templates), i.e. the `site` translation files, the parent locale (e.g. `fr` for `fr-CA`), the app's fallback
      * locale, then Laravel's JSON translation files. Only the ones that aren't the message itself.
      *
+     * With where it comes from: the language of the database translation it is (the first one of the fallback locales with
+     * the same text), or null for a translation file.
+     *
      * @param  array<int, array{id: int, message: string, languages: array<string, string|null>}>  $sourceMessages  See {@see getSourceMessagesArrayByCategory()}
-     * @return array<int, array<string, string>> The fallback translations, by source message ID and language
+     * @return array<int, array<string, array{text: string, from: string|null}>> By source message ID and language
      */
     public function getFallbacks(string $category, array $sourceMessages): array
     {
         // Without the markers of the `translationDebugOutput` setting (e.g. `$Accueil$`)
         $debugOutput = (bool) Cms::config()->translationDebugOutput;
+        $fallbackLocales = [];
 
         $fallbacks = [];
         foreach ($sourceMessages as $sourceMessage) {
@@ -53,13 +58,50 @@ class SourceMessageService
                 if ($debugOutput) {
                     $fallback = mb_substr($fallback, 1, -1);
                 }
-                if ($fallback !== $sourceMessage['message'] && trim($fallback) !== '') {
-                    $fallbacks[$sourceMessage['id']][$language] = $fallback;
+                if ($fallback === $sourceMessage['message'] || trim($fallback) === '') {
+                    continue;
                 }
+
+                $from = null;
+                foreach ($fallbackLocales[$language] ??= self::fallbackLocales($language) as $locale) {
+                    if (($sourceMessage['languages'][$locale] ?? null) === $fallback) {
+                        $from = $locale;
+                        break;
+                    }
+                }
+                $fallbacks[$sourceMessage['id']][$language] = ['text' => $fallback, 'from' => $from];
             }
         }
 
         return $fallbacks;
+    }
+
+    /**
+     * Returns the locales a language falls back to, in order, like Craft's translator: its parents (e.g. `fr` for `fr-CA`),
+     * then the base of the app's fallback locale (e.g. `en` for `en-US`).
+     *
+     * @return string[]
+     */
+    private static function fallbackLocales(string $language): array
+    {
+        $locales = [];
+        try {
+            $locale = new YiiLocale($language);
+            while (($parent = $locale->fallbackLocale())->asString() !== $locale->asString()) {
+                $locales[] = $locale = $parent;
+            }
+            $appFallback = config('app.fallback_locale');
+            if (is_string($appFallback) && $appFallback !== '') {
+                $locales[] = (new YiiLocale($appFallback))->fallbackLocale();
+            }
+        } catch (Throwable) {
+            return [];
+        }
+
+        return array_values(array_unique(array_filter(
+            array_map(fn (YiiLocale $locale) => $locale->asString(), $locales),
+            fn (string $locale) => $locale !== $language,
+        )));
     }
 
     public function getSourceMessagesArrayByCategory(string $category): array
@@ -73,6 +115,48 @@ class SourceMessageService
             'message' => $sourceMessage['message'],
             'languages' => $sourceMessage['languages'],
         ], $sourceMessages);
+    }
+
+    /**
+     * Returns the number of empty translations of the messages, by category and language: the ones without a translation, or
+     * a blank one.
+     *
+     * @param  string[]  $categories
+     * @param  string[]  $languages
+     * @return array<string, array<string, int>> By category and language
+     */
+    public function getEmptyCounts(array $categories, array $languages): array
+    {
+        if ($categories === [] || $languages === []) {
+            return [];
+        }
+
+        $totals = DB::table(SourceMessage::TABLE)
+            ->whereIn('category', $categories)
+            ->groupBy('category')
+            ->pluck(DB::raw('COUNT(*)'), 'category');
+
+        $translated = [];
+        $rows = DB::table(SourceMessage::TABLE, 's')
+            ->join(Message::TABLE.' as m', 'm.id', '=', 's.id')
+            ->whereIn('s.category', $categories)
+            ->whereIn('m.language', $languages)
+            ->whereNotNull('m.translation')
+            ->whereRaw("TRIM(m.translation) <> ''")
+            ->groupBy('s.category', 'm.language')
+            ->get(['s.category', 'm.language', DB::raw('COUNT(*) as count')]);
+        foreach ($rows as $row) {
+            $translated[$row->category][$row->language] = (int) $row->count;
+        }
+
+        $counts = [];
+        foreach ($categories as $category) {
+            foreach ($languages as $language) {
+                $counts[$category][$language] = max(0, (int) ($totals[$category] ?? 0) - ($translated[$category][$language] ?? 0));
+            }
+        }
+
+        return $counts;
     }
 
     public function getAllSourceMessages(): array

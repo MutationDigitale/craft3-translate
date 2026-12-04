@@ -1,7 +1,8 @@
 <template>
   <div id="translations-toolbar" class="translations-toolbar">
     <!-- Like the status filter of Craft's element indexes -->
-    <craft-select-rich class="translations-toolbar__filter" :label="t('Filter')" label-sr-only
+    <!-- Created again with its options: it ignores a value without an option, e.g. a language before they're loaded -->
+    <craft-select-rich :key="filterOptionsKey" class="translations-toolbar__filter" :label="t('Filter')" label-sr-only
                        :value.prop="filterValue" @change="setFilterValue($event.currentTarget.value)">
       <craft-option :value.prop="''">{{ t('All') }}</craft-option>
       <!-- The languages of the displayed columns, like the previous versions -->
@@ -135,6 +136,9 @@ const filterValue = computed(() => {
   }
   return emptyMessages.value === true ? '*' : emptyMessages.value;
 });
+
+// The options of the filter (see its key)
+const filterOptionsKey = computed(() => languages.value.map(language => language.id).join(','));
 
 const sortProperty = computed(() => store.state.sortProperty);
 const sortDirection = computed(() => store.state.sortDirection);
