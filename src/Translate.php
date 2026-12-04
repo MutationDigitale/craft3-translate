@@ -45,6 +45,7 @@ use mutation\translate\widgets\MissingTranslationsWidget;
 use Yiisoft\Translator\CategorySource;
 use Yiisoft\Translator\Event\MissingTranslationEvent;
 
+use function CraftCms\Cms\currentUser;
 use function CraftCms\Cms\t;
 
 /**
@@ -78,8 +79,6 @@ class Translate extends Plugin
     public const IMPORT_TRANSLATIONS_PERMISSION = 'importTranslations';
 
     public const TRANSLATIONS_UTILITIES_PERMISSION = 'translationsUtilities';
-
-    public const CHANGE_TRANSLATIONS_SETTINGS_PERMISSION = 'changeTranslationsSettings';
 
     public const ACCESS_PLUGIN_PERMISSION = 'accessPlugin-translations-admin';
 
@@ -234,7 +233,6 @@ class Translate extends Plugin
                 t('Use translations utilities', category: 'translations-admin'),
                 info: t('Parse the templates, and import or export the PHP translation files.', category: 'translations-admin'),
             ),
-            new Permission(self::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION, t('Change translations settings', category: 'translations-admin')),
             new Permission(
                 PermissionHelper::LIMIT_LANGUAGES_PERMISSION,
                 t('Only some languages', category: 'translations-admin'),
@@ -272,7 +270,7 @@ class Translate extends Plugin
         if (Gate::check(self::TRANSLATIONS_UTILITIES_PERMISSION)) {
             $subnav['utilities'] = ['label' => t('Utilities', category: 'translations-admin'), 'url' => 'translations-admin/translations-utilities'];
         }
-        if (Gate::check(self::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION)) {
+        if (currentUser()?->isAdmin()) {
             $subnav['settings'] = ['label' => t('Settings', category: 'translations-admin'), 'url' => 'translations-admin/plugin-settings'];
         }
 

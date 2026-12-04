@@ -54,13 +54,12 @@ Users need the **Access Translations** permission (named after the **Plugin Name
 | Export translations | Downloading CSV files | |
 | Import translations | Importing CSV files (adds their messages and replaces the translations) | |
 | Use translations utilities | Parsing the templates, and importing or exporting the PHP translation files | |
-| Change translations settings | The plugin's settings | |
 
 Two optional permissions limit what the others apply to:
 - **Only some languages**: only the checked languages can be saved, pasted, imported (CSV or PHP files) or translated with AI. The other languages are read-only on the messages page.
 - **Only some categories**: only the checked categories are shown and can be changed, everywhere in the plugin (the messages page, the exports and imports, the utilities, the dashboard widget and the AI assistant tools).
 
-Without them, users can change every language and category, like the previous versions. Admins have every permission.
+Without them, users can change every language and category, like the previous versions. Admins have every permission. The plugin's settings are only for admins, like Craft's settings, and read-only where admin changes are disallowed.
 
 Translations can contain HTML, which can change the site and the control panel (e.g. the instructions of the fields, translated in the `site` category). Only the admins and the users with the **Save HTML in translations** permission can save, paste or import new or changed translations with HTML, so only give it to trusted users.
 

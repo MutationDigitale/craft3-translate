@@ -15,7 +15,6 @@ return [
     'Are you sure you want to delete {count, plural, =1{the selected translation} other{the # selected translations}}?' => 'Voulez-vous vraiment supprimer {count, plural, =1{la traduction sélectionnée} other{les # traductions sélectionnées}} ?',
     'Categories' => 'Catégories',
     'Category' => 'Catégorie',
-    'Change translations settings' => 'Modifier les paramètres des traductions',
     'Choose the source message categories you want to have in your database and control panel (only letters, numbers, hyphens and underscores). Don\'t add the categories of Craft and plugins (e.g. `app`): their translations in the database would replace the ones of Craft and the plugins.' => 'Choisissez les catégories de messages sources à gérer dans la base de données et le panneau de contrôle (seulement des lettres, des chiffres, des traits d’union et des traits de soulignement). N’ajoutez pas les catégories de Craft et des plugins (p. ex. `app`) : leurs traductions dans la base de données remplaceraient celles de Craft et des plugins.',
     'Choose which category to export your translations' => 'Choisissez la catégorie des traductions à exporter',
     'Choose which category to import your translations' => 'Choisissez la catégorie dans laquelle importer les traductions',

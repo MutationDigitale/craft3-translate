@@ -9,6 +9,7 @@
 > - Give the new "Save HTML in translations" permission to the users (other than admins) who need to save translations with HTML
 > - Check the permissions of the users who paste translations: pasting now also needs "Save translations" (see Changed)
 > - The "Delete all database translations" utility is removed: use `php artisan translations-admin:delete`
+> - The "Change translations settings" permission is removed: the plugin's settings are only for admins, like Craft's settings
 > - The categories can only contain letters, numbers, hyphens and underscores on Craft 6 (e.g. not `forms/contact`)
 > - Modules using the plugin's PHP API need to be updated: its events, models and services changed (see Removed)
 > - Check the messages without a translation: they now fall back to the parent language (e.g. `fr-CA` to `fr`), then to the base language of `APP_FALLBACK_LOCALE` (e.g. `en`), and the "Source Language" setting is removed. E.g. with `en` and `fr` sites, an empty French translation shows the English one; with `en-CA` and `fr-CA` sites, it still shows the message. The `site` category also falls back to its PHP translation files, including the ones exported by the "PHP translation files" utility (see Changed)
@@ -65,6 +66,7 @@
 
 ### Removed
 - Remove the "Source Language" setting, which has no effect on Craft 6
+- Remove the "Change translations settings" permission: the settings are saved in the project config, so like Craft's settings they're only for admins (and read-only where admin changes are disallowed)
 - Remove the "Delete all database translations" utility: delete the messages of a category on the messages page (select all the results, then Delete), or all of them with `php artisan translations-admin:delete`
 - Remove the `MessagesService::EVENT_AFTER_ADD_MESSAGE`, `EVENT_AFTER_SAVE_MESSAGES` and `EVENT_AFTER_DELETE_MESSAGES` events: use the new event classes
 - Remove `MessagesService::saveMessages()` (deprecated in 4.3.0): use `saveTranslations()`

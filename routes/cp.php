@@ -1,5 +1,6 @@
 <?php
 
+use CraftCms\Cms\Http\Middleware\RequireAdmin;
 use Illuminate\Support\Facades\Route;
 use mutation\translate\controllers\ExportController;
 use mutation\translate\controllers\ImportController;
@@ -13,7 +14,8 @@ Route::middleware(['can:'.Translate::ACCESS_PLUGIN_PERMISSION])->prefix('transla
     Route::get('export-messages', [ExportController::class, 'index'])->middleware('can:'.Translate::EXPORT_TRANSLATIONS_PERMISSION);
     Route::get('import-messages', [ImportController::class, 'index'])->middleware('can:'.Translate::IMPORT_TRANSLATIONS_PERMISSION);
     Route::get('translations-utilities', [UtilitiesController::class, 'index'])->middleware('can:'.Translate::TRANSLATIONS_UTILITIES_PERMISSION);
-    Route::get('plugin-settings', [SettingsController::class, 'index'])->middleware('can:'.Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION);
+    // Like Craft's settings: for the admins, and read-only when admin changes are disallowed
+    Route::get('plugin-settings', [SettingsController::class, 'index'])->middleware(RequireAdmin::class);
     // Also the categories with slashes (e.g. `forms/contact`, from the config file or a previous version): Craft 6 doesn't
     // translate them, but their messages can still be seen, exported and copied to a new category
     Route::get('{category?}', [MessagesController::class, 'index'])->where('category', '.+');

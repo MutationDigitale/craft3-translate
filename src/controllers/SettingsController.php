@@ -19,8 +19,8 @@ use Symfony\Component\HttpFoundation\Response;
 use function CraftCms\Cms\t;
 
 /**
- * The settings page of the plugin, for the users with the "Change translations settings" permission (Craft's own plugin
- * settings page is only for admins).
+ * The settings page of the plugin, in its section (Craft's plugin settings page redirects to it): for the admins, read-only
+ * when admin changes are disallowed, like Craft's settings (see the routes).
  */
 class SettingsController extends Controller
 {
@@ -62,8 +62,6 @@ class SettingsController extends Controller
 
     public function save(Request $request): Response
     {
-        abort_unless($this->generalConfig->allowAdminChanges, 403, 'Administrative changes are disallowed in this environment.');
-
         // Only this plugin settings can be saved, regardless of the request params, and only the ones of the settings page:
         // the others (e.g. `templatePaths`, the folders the templates utility reads) are set in the config file
         $settings = $request->input('settings', []);

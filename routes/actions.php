@@ -1,5 +1,6 @@
 <?php
 
+use CraftCms\Cms\Http\Middleware\RequireAdminChanges;
 use Illuminate\Support\Facades\Route;
 use mutation\translate\controllers\ExportController;
 use mutation\translate\controllers\ImportController;
@@ -35,7 +36,8 @@ Route::middleware(['auth', 'can:accessCp', 'can:'.Translate::ACCESS_PLUGIN_PERMI
             ->middleware(['can:'.Translate::SAVE_TRANSLATIONS_PERMISSION, 'can:'.Translate::TRANSLATE_WITH_AI_PERMISSION]);
     });
 
-    Route::middleware('can:'.Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION)->group(function () {
+    // Admins, when admin changes are allowed (the settings are saved in the project config)
+    Route::middleware(RequireAdminChanges::class)->group(function () {
         Route::post('settings/save', [SettingsController::class, 'save']);
         Route::post('settings/render-ui', [SettingsController::class, 'renderUi']);
     });
