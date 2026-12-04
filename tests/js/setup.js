@@ -15,6 +15,7 @@ beforeEach(() => {
   copiedMessages.value = [];
   copiedMessagesCategory.value = '';
   localStorage.clear();
+  sessionStorage.clear();
   vi.clearAllMocks();
   // The element of the control panel the list scrolls to when the page changes
   document.body.innerHTML = '<div id="main"></div>';

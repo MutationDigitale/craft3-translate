@@ -105,6 +105,20 @@ class MessagesController extends Controller
                 LocaleHelper::getSiteLocales()
             ),
             'sourceMessages' => $sourceMessages,
+            'fallbacks' => $this->sourceMessages->getFallbacks($category, $sourceMessages),
+        ]);
+    }
+
+    /**
+     * Returns what the empty translations of a category fall back to (see {@see SourceMessageService::getFallbacks()}),
+     * e.g. after translations are saved.
+     */
+    public function getFallbacks(Request $request): JsonResponse
+    {
+        $category = $this->getRequiredCategoryParam($request);
+
+        return new JsonResponse([
+            'fallbacks' => $this->sourceMessages->getFallbacks($category, $this->sourceMessages->getSourceMessagesArrayByCategory($category)),
         ]);
     }
 
@@ -260,11 +274,13 @@ class MessagesController extends Controller
             ]);
         }
 
-        dispatch(new TranslateWithAiJob($category, $ids, $sourceLanguage, $targetLanguages, $overwrite, HtmlHelper::canSaveHtml()));
+        $jobId = $this->dispatchAiJob(new TranslateWithAiJob($category, $ids, $sourceLanguage, $targetLanguages, $overwrite, HtmlHelper::canSaveHtml()));
 
         return new JsonResponse([
             'success' => true,
-            'message' => t('{count, plural, =1{# translation is} other{# translations are}} queued for AI. Reload the page once it’s done.', ['count' => $count], 'translations-admin'),
+            'message' => t('{count, plural, =1{# translation is} other{# translations are}} queued for AI.', ['count' => $count], 'translations-admin'),
+            // To show its progress, and reload the translations once it's done
+            'jobId' => $jobId,
         ]);
     }
 

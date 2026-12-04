@@ -214,3 +214,62 @@ describe('the footer', () => {
     expect(wrapper.findAll('.bulk-action').map(b => b.text())).not.toContain('Translate with AI…');
   });
 });
+
+describe('the translations with AI being watched', () => {
+  it('shows their progress, then loads the translations again once done', async () => {
+    vi.useFakeTimers();
+    try {
+      store.commit('setCategory', 'site');
+      store.commit('setLanguages', [{ id: 'en', displayName: 'English' }, { id: 'fr', displayName: 'French' }]);
+      setSourceMessages(items(2));
+      store.commit('setCheckedSourceMessages', [1]);
+      sendActionRequest.mockResolvedValue({ data: { success: true, message: 'Queued', jobId: 'job-1' } });
+      const { wrapper } = mountComponent(TranslationsFooter, { ...permissions, aiPermission: true });
+
+      await wrapper.findAll('.bulk-action').find(b => b.text() === 'Translate with AI…').trigger('click');
+      await wrapper.find('form.ai-modal').trigger('submit');
+      await flushPromises();
+      expect(wrapper.find('.ai-jobs-status').text()).toBe('The translation with AI is queued.');
+      // Kept for the session: still watched after a reload
+      expect(JSON.parse(sessionStorage.getItem('translations-admin:ai-jobs'))).toEqual([expect.objectContaining({ uid: 'job-1', category: 'site' })]);
+
+      sendActionRequest.mockResolvedValue({ data: { jobs: { 'job-1': { status: 'running', progress: 50, label: '1 of 2 translations', error: null } } } });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(sendActionRequest).toHaveBeenLastCalledWith('GET', 'translations-admin/messages/ai-jobs', expect.objectContaining({ params: { uids: 'job-1' } }));
+      expect(wrapper.find('.ai-jobs-status').text()).toBe('Translating with AI: 1 of 2 translations');
+
+      const refreshRequest = store.state.refreshRequest;
+      sendActionRequest.mockResolvedValue({ data: { jobs: { 'job-1': { status: 'done', progress: 100, label: null, error: null } } } });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(showSuccess).toHaveBeenCalledWith('The translation with AI is done.');
+      expect(store.state.refreshRequest).toBe(refreshRequest + 1);
+      expect(wrapper.find('.ai-jobs-status').exists()).toBe(false);
+      expect(sessionStorage.getItem('translations-admin:ai-jobs')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says when a job waits for the queue, and shows why it failed', async () => {
+    vi.useFakeTimers();
+    try {
+      sessionStorage.setItem('translations-admin:ai-jobs', JSON.stringify([{ uid: 'job-2', category: 'emails', queuedAt: Date.now() }]));
+      store.commit('setCategory', 'site');
+      sendActionRequest.mockResolvedValue({ data: { jobs: { 'job-2': { status: 'pending', progress: 0, label: null, error: null } } } });
+      const { wrapper } = mountComponent(TranslationsFooter, { ...permissions, aiPermission: true });
+
+      await vi.advanceTimersByTimeAsync(33000);
+      expect(wrapper.find('.ai-jobs-status').text()).toContain('The translation with AI is waiting for the queue to run.');
+      expect(wrapper.find('.ai-jobs-status a').attributes('href')).toBe('/admin/utilities/queue-manager');
+
+      const refreshRequest = store.state.refreshRequest;
+      sendActionRequest.mockResolvedValue({ data: { jobs: { 'job-2': { status: 'failed', progress: 0, label: null, error: 'Timeout' } } } });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(showError).toHaveBeenCalledWith('The translation with AI failed: Timeout');
+      // Another category: its list isn't loaded again
+      expect(store.state.refreshRequest).toBe(refreshRequest);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

@@ -34,6 +34,54 @@ const labelledBy = (wrapper, element) => element.attributes('aria-labelledby').s
   .map(id => wrapper.find(`#${id}`).text().replace(/\s+/g, ' ').trim()).join(' ');
 
 describe('the translations list', () => {
+  it('warns under a message with a syntax error that it is fixed in the templates', async () => {
+    const broken = 'Hello {name}, you have {count new messages';
+    const { wrapper } = await mountList([sourceMessage(1, broken, { en: broken, fr: 'Bonjour {name}, vous avez {count} nouveaux messages' }), sourceMessage(2, 'Hello {name}')]);
+
+    expect(wrapper.findAll('.key-cell .icu-warning').map(w => w.text())).toEqual([
+      'This message has an error: “{count” is missing its “}”. Fix it in the templates. A correct translation still shows the values.',
+    ]);
+    // The English translation is as broken, not the French one
+    expect(wrapper.findAll('.translation-cell .icu-warning').map(w => w.text())).toEqual([
+      '“{count” is missing its “}”. The site would show the text as it is, without the values.',
+    ]);
+  });
+
+  it('shows what an empty translation falls back to as its placeholder, and loads it again after a save', async () => {
+    sendActionRequest.mockResolvedValue({
+      data: { languages: structuredClone(languages), sourceMessages: [sourceMessage(1, 'hello', { en: 'Hello' })], fallbacks: { 1: { fr: 'Hello' } } },
+    });
+    const { wrapper } = mountComponent(TranslationsList, { currentCategory: 'site', savePermission: true });
+    await flushPromises();
+
+    expect(textarea(wrapper, 'hello', 'fr').attributes('placeholder')).toBe('Hello');
+    expect(textarea(wrapper, 'hello', 'en').attributes('placeholder')).toBeUndefined();
+
+    sendActionRequest.mockResolvedValue({ data: { fallbacks: [] } });
+    store.commit('setLastSave', { messages: { en: { 1: 'Hi' } }, loadCount: store.state.loadCount });
+    await flushPromises();
+
+    expect(sendActionRequest).toHaveBeenLastCalledWith('GET', 'translations-admin/messages/get-fallbacks', expect.objectContaining({ params: { category: 'site' } }));
+    expect(textarea(wrapper, 'hello', 'fr').attributes('placeholder')).toBeUndefined();
+  });
+
+  it('warns under a translation whose placeholders would not be replaced, while it is typed', async () => {
+    const { wrapper } = await mountList([sourceMessage(1, 'Hello {name}', { en: 'Hello {name}', fr: 'Bonjour {name}' })]);
+    expect(wrapper.find('.icu-warning').exists()).toBe(false);
+
+    const field = textarea(wrapper, 'Hello {name}', 'fr');
+    await input(field, 'Bonjour {nom}');
+
+    const warning = wrapper.find('.icu-warning');
+    expect(warning.text()).toContain('“{nom}” isn’t a placeholder of the message');
+    expect(warning.text()).toContain('The “{name}” placeholder of the message is missing.');
+    expect(field.attributes('aria-describedby')).toBe(warning.attributes('id'));
+
+    await input(field, 'Bonjour {name}');
+    expect(wrapper.find('.icu-warning').exists()).toBe(false);
+    expect(field.attributes('aria-describedby')).toBeUndefined();
+  });
+
   it('ignores a load that completes after the list was removed (e.g. the page was left)', async () => {
     let respond;
     sendActionRequest.mockReturnValue(new Promise((resolve) => {

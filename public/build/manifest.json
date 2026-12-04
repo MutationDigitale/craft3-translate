@@ -1,18 +1,4 @@
 {
-  "_AiLanguagesFields-CmTEvDGg.css": {
-    "file": "assets/AiLanguagesFields-CmTEvDGg.css",
-    "src": "_AiLanguagesFields-CmTEvDGg.css"
-  },
-  "_AiLanguagesFields-DVnMUoRm.js": {
-    "file": "assets/AiLanguagesFields-DVnMUoRm.js",
-    "name": "AiLanguagesFields",
-    "imports": [
-      "__plugin-vue_export-helper-DhaL71eE.js"
-    ],
-    "css": [
-      "assets/AiLanguagesFields-CmTEvDGg.css"
-    ]
-  },
   "_CategoryField-CGJIrdOa.js": {
     "file": "assets/CategoryField-CGJIrdOa.js",
     "name": "CategoryField",
@@ -24,8 +10,22 @@
     "file": "assets/_plugin-vue_export-helper-DhaL71eE.js",
     "name": "_plugin-vue_export-helper"
   },
+  "_aiJobs-CETr3mIO.js": {
+    "file": "assets/aiJobs-CETr3mIO.js",
+    "name": "aiJobs",
+    "imports": [
+      "__plugin-vue_export-helper-DhaL71eE.js"
+    ],
+    "css": [
+      "assets/aiJobs-csmwrA_S.css"
+    ]
+  },
+  "_aiJobs-csmwrA_S.css": {
+    "file": "assets/aiJobs-csmwrA_S.css",
+    "src": "_aiJobs-csmwrA_S.css"
+  },
   "assets/cp.js": {
-    "file": "assets/cp-mHu7NR87.js",
+    "file": "assets/cp-7W2-NaV-.js",
     "name": "cp",
     "src": "assets/cp.js",
     "isEntry": true,
@@ -63,29 +63,29 @@
     ]
   },
   "assets/pages/Messages.vue": {
-    "file": "assets/Messages-Div3OHSo.js",
+    "file": "assets/Messages-B2tTihQx.js",
     "name": "Messages",
     "src": "assets/pages/Messages.vue",
     "isDynamicEntry": true,
     "imports": [
       "__plugin-vue_export-helper-DhaL71eE.js",
-      "_AiLanguagesFields-DVnMUoRm.js"
+      "_aiJobs-CETr3mIO.js"
     ],
     "css": [
-      "assets/Messages-v45c8Fcu.css"
+      "assets/Messages-D-L7ZLZu.css"
     ]
   },
   "assets/pages/Utilities.vue": {
-    "file": "assets/Utilities-B3dkQGEr.js",
+    "file": "assets/Utilities-DSWA7H7r.js",
     "name": "Utilities",
     "src": "assets/pages/Utilities.vue",
     "isDynamicEntry": true,
     "imports": [
       "__plugin-vue_export-helper-DhaL71eE.js",
-      "_AiLanguagesFields-DVnMUoRm.js"
+      "_aiJobs-CETr3mIO.js"
     ],
     "css": [
-      "assets/Utilities-CAaV_Q8p.css"
+      "assets/Utilities-Bv-v0Jm0.css"
     ]
   }
 }

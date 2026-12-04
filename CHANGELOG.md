@@ -19,6 +19,7 @@
   - The empty messages of a category, or of all of them, from the utilities
   - Choose the language to translate from (or the messages themselves) and the languages to translate to
   - The translations run in the queue, and only fill the empty translations unless the existing ones are replaced
+  - Their progress is shown on the page that queued them, and the messages page shows the new translations once they're done (the unsaved changes are kept)
   - Add the "Translate with AI" permission
 - The "Parse templates" utility also finds the translations of the Blade templates (e.g. `{{ t('Home', category: 'site') }}`)
 - The "Add missing translations from templates only" setting also includes the translations of the Blade templates
@@ -27,12 +28,15 @@
 - Add the `mutation\translate\events\MessageAdded`, `MessagesSaved` and `MessagesDeleted` events (Laravel events)
 - The messages page can select the messages of every page, like the element indexes ("Select all N results"), for the actions, the copy and the export
 - Choose the number of translations per page (50, 100 or 250), remembered by the browser. The default is now 50 instead of 40
+- An empty translation shows what it falls back to on the site (e.g. the translation of the parent language) as its placeholder
+- A translation whose placeholders wouldn't be replaced shows a warning while it's typed: an ICU syntax error (e.g. an unclosed brace), a placeholder the message doesn't have or is missing, or an apostrophe that makes a placeholder a text (e.g. `l'{site}`)
 - Add a Date Updated column to the messages page (hidden by default, see View): the last change of the message or of one of its translations. The messages can also be sorted by it
 
 ### Changed
 - The config file is now `config/craft/translations-admin.php` (`php artisan vendor:publish --tag=translations-admin` creates it)
 - The pages of the plugin, and their forms, don't reload the control panel, and use the design of the Craft 6 control panel
 - The category of the messages page is chosen in the breadcrumbs, like Craft's site menu, instead of a sidebar, so the table has more room
+- A message is added with the "New message" button and its dialog, instead of the field of the toolbar
 - The messages without a translation now fall back like the other translations of Craft 6, instead of showing the message: to the PHP translation files of the `site` category, to the parent language (e.g. `fr-CA` to `fr`), then to the base language of the app's fallback locale (`APP_FALLBACK_LOCALE`, e.g. `en`, not `en-CA`). They're formatted in the language they fall back to (e.g. their plurals)
 - The PHP translation files of the `site` category are used by Craft 6 when the database has no translation, including the files written by the "Export DB translations to PHP" utility: a translation emptied or deleted in the control panel keeps showing the one of the files until they're exported again or deleted
 - The Date Created column shows the date and time in the user's time zone, formatted like the other dates of the control panel

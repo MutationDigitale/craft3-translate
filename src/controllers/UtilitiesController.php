@@ -94,10 +94,11 @@ class UtilitiesController extends Controller
 
         // A job per category with something to translate, or nothing queued, saying why
         $total = 0;
+        $jobIds = [];
         foreach ($categories as $category) {
             $count = $this->aiTranslations->countTranslations($category, null, $sourceLanguage, $targetLanguages);
             if ($count > 0) {
-                dispatch(new TranslateWithAiJob($category, null, $sourceLanguage, $targetLanguages, false, HtmlHelper::canSaveHtml()));
+                $jobIds[] = $this->dispatchAiJob(new TranslateWithAiJob($category, null, $sourceLanguage, $targetLanguages, false, HtmlHelper::canSaveHtml()));
                 $total += $count;
             }
         }
@@ -112,6 +113,8 @@ class UtilitiesController extends Controller
         return new JsonResponse([
             'success' => true,
             'message' => t('{count, plural, =1{# translation is} other{# translations are}} queued for AI.', ['count' => $total], 'translations-admin'),
+            // To show their progress
+            'jobIds' => array_values(array_filter($jobIds)),
         ]);
     }
 

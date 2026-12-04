@@ -26,9 +26,10 @@
             </select>
           </craft-select>
           <AiLanguagesFields v-model:source="aiSource" v-model:targets="aiTargets" :languages="aiLanguages"></AiLanguagesFields>
-          <div>
+          <div class="ai-utility__submit">
             <craft-button type="submit" variant="accent" class="ai-translate-btn" :loading="running === aiAction || null"
                           :disabled="running !== null || aiTargets.length === 0 || null">{{ t('Translate') }}</craft-button>
+            <AiJobsStatus :jobs="aiJobs" :is-waiting-for-queue="isWaitingForQueue"></AiJobsStatus>
           </div>
         </form>
       </div>
@@ -50,9 +51,11 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { CpContainer, getActionUrl, showError, showNotice, useAppLayout } from '@craftcms/cp';
+import { CpContainer, getActionUrl, showError, showNotice, showSuccess, useAppLayout } from '@craftcms/cp';
 import { postAction, translate as t } from '../helpers';
 import AiLanguagesFields from '../components/AiLanguagesFields.vue';
+import AiJobsStatus from '../components/AiJobsStatus.vue';
+import { useAiJobs } from '../aiJobs';
 
 const props = defineProps({
   title: String,
@@ -106,6 +109,15 @@ function run (action) {
 }
 
 const aiAction = 'translations-admin/utilities/translate-empty';
+// The progress of the queued translations, and a notice once they're done
+const { jobs: aiJobs, watchJob, isWaitingForQueue } = useAiJobs({
+  onDone () {
+    showSuccess(t('The translation with AI is done.'));
+  },
+  onFailed (job) {
+    showError(job.error ? t('The translation with AI failed: {error}', { error: job.error }) : t('The translation with AI failed.'));
+  },
+});
 const aiLanguages = computed(() => props.ai.languages.map(language => ({ id: language.value, label: language.label })));
 const aiCategory = ref('');
 // The messages themselves as the source, and the languages other than the first one (usually the language of the
@@ -123,6 +135,10 @@ function translateEmpty () {
     .then((response) => {
       if (response.data.success) {
         showNotice(response.data.message);
+        const category = aiCategory.value;
+        for (const jobId of response.data.jobIds ?? []) {
+          watchJob(jobId, category);
+        }
       } else {
         showError(response.data.error || t('The translation with AI couldn’t be queued.'));
       }
@@ -143,6 +159,13 @@ function deleteAll () {
 </script>
 
 <style scoped>
+.ai-utility__submit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--c-spacing-md);
+}
+
 .ai-utility__form {
   display: grid;
   gap: var(--c-spacing-lg);

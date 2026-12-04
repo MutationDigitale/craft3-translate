@@ -1,6 +1,7 @@
 <template>
   <!-- Like the footer of Craft's element indexes: the selection and its actions, or the count, with the pagination -->
   <div class="translations-footer">
+    <AiJobsStatus v-if="aiPermission" class="translations-footer__ai" :jobs="aiJobs" :is-waiting-for-queue="isWaitingForQueue"></AiJobsStatus>
     <BulkActionsBar v-if="checkedSourceMessages.length > 0" :selected-count="checkedSourceMessages.length" :actions="bulkActions"
                     @clear="clearSelection">
       <template #center>
@@ -30,6 +31,8 @@ import { BulkActionsBar, PaginationControls, showError, showNotice, showSuccess 
 import { clone, postAction, translate as t } from '../helpers';
 import { copiedMessages, copiedMessagesCategory, PER_PAGE_OPTIONS } from '../store/TranslationsStore';
 import AiTranslateModal from './AiTranslateModal.vue';
+import AiJobsStatus from './AiJobsStatus.vue';
+import { useAiJobs } from '../aiJobs';
 
 const props = defineProps({
   addPermission: Boolean,
@@ -80,6 +83,23 @@ const bulkActions = computed(() => [
   ...(props.deletePermission ? [{ label: t('Delete'), icon: 'trash', variant: 'danger', disabled: isDeleting.value, onClick: deleteMessages }] : []),
 ]);
 
+// The translations with AI queued by the user: once one is done, the translations are loaded again (the changes are kept)
+const { jobs: aiJobs, watchJob, isWaitingForQueue } = useAiJobs({
+  onDone (job) {
+    showSuccess(t('The translation with AI is done.'));
+    if (!job.category || job.category === category.value) {
+      store.commit('requestRefresh');
+    }
+  },
+  onFailed (job) {
+    showError(job.error ? t('The translation with AI failed: {error}', { error: job.error }) : t('The translation with AI failed.'));
+    // The translations saved before the failure
+    if (!job.category || job.category === category.value) {
+      store.commit('requestRefresh');
+    }
+  },
+});
+
 const aiModalOpen = ref(false);
 const isQueuingAi = ref(false);
 const aiLanguages = computed(() => store.state.languages.map(language => ({ id: language.id, label: language.displayName })));
@@ -98,6 +118,7 @@ function translateWithAi ({ sourceLanguage, targetLanguages, overwrite }) {
       if (response.data.success) {
         showNotice(response.data.message);
         aiModalOpen.value = false;
+        watchJob(response.data.jobId, category.value);
       } else {
         showError(response.data.error || t('The translation with AI couldn’t be queued.'));
       }
@@ -218,6 +239,10 @@ function pasteMessages () {
   font-variant-numeric: tabular-nums;
 }
 
+.translations-footer__ai {
+  padding-block-end: var(--c-spacing-sm);
+}
+
 .translations-footer__bar {
   display: flex;
   align-items: center;
@@ -245,10 +270,11 @@ function pasteMessages () {
     flex-wrap: wrap;
   }
 
+  /* With a gap between the parts on a line (e.g. the count and "Translations per page" with a single page) */
   .translations-footer__pagination {
     flex-wrap: wrap;
     justify-content: center;
-    row-gap: var(--c-spacing-sm);
+    gap: var(--c-spacing-sm) var(--c-spacing-md);
   }
 }
 </style>

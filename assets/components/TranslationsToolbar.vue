@@ -19,34 +19,31 @@
              @keydown.enter.prevent>
       <craft-icon slot="prefix" name="search" appearance="plain" aria-hidden="true"></craft-icon>
     </craft-input-search>
-    <!-- Like the View menu of Craft's element indexes: the sort and the columns -->
-    <craft-popover placement="bottom-end" class="view-menu">
+    <!-- Like the View menu of Craft's element indexes: the sort and the columns, with "Use defaults" and "Close" -->
+    <craft-popover ref="viewMenu" placement="bottom-start" class="view-menu">
       <craft-button slot="invoker" type="button" icon="sliders" class="view-button">{{ t('View') }}</craft-button>
       <!-- A label keeps the focus: the popover closes when the focus leaves it (pressing a label moves it to the page) -->
-      <div slot="content" class="translations-menu view-menu__content" @mousedown="keepFocusOnLabel">
-        <div class="view-menu__section">
-          <div :id="sortLabelId" class="view-menu__heading">{{ t('Sort by') }}</div>
-          <div class="view-menu__sort">
-            <craft-select class="view-menu__sort-property">
-              <select slot="input" class="form-control sort-select" :aria-labelledby="sortLabelId"
-                      :value="sortProperty" @change="setSort($event.target.value, sortDirection)">
-                <option value="message">{{ t('Key') }}</option>
-                <option value="dateCreated">{{ t('Date Created') }}</option>
-                <option value="dateUpdated">{{ t('Date Updated') }}</option>
-              </select>
-            </craft-select>
-            <div class="view-menu__directions" role="group" :aria-label="t('Sort direction')">
-              <craft-button type="button" size="small" icon="arrow-up-short-wide" class="sort-asc"
-                            :variant="sortDirection === 'asc' ? 'fill' : 'plain'" :aria-pressed="sortDirection === 'asc' ? 'true' : 'false'"
-                            :aria-label="t('Ascending')" :title="t('Ascending')" @click="setSort(sortProperty, 'asc')"></craft-button>
-              <craft-button type="button" size="small" icon="arrow-down-wide-short" class="sort-desc"
-                            :variant="sortDirection === 'desc' ? 'fill' : 'plain'" :aria-pressed="sortDirection === 'desc' ? 'true' : 'false'"
-                            :aria-label="t('Descending')" :title="t('Descending')" @click="setSort(sortProperty, 'desc')"></craft-button>
-            </div>
-          </div>
+      <div slot="content-body" class="view-menu__body" @mousedown="keepFocusOnLabel">
+        <div class="view-menu__sort">
+          <craft-select :label="t('Sort by')">
+            <select slot="input" class="form-control sort-select"
+                    :value="sortProperty" @change="setSort($event.target.value, sortDirection)">
+              <option value="message">{{ t('Key') }}</option>
+              <option value="dateCreated">{{ t('Date Created') }}</option>
+              <option value="dateUpdated">{{ t('Date Updated') }}</option>
+            </select>
+          </craft-select>
+          <craft-button-group role="group" :aria-label="t('Sort direction')">
+            <craft-button type="button" variant="fill" icon="arrow-up-short-wide" class="sort-asc"
+                          :active="sortDirection === 'asc' || null" :aria-pressed="sortDirection === 'asc' ? 'true' : 'false'"
+                          :aria-label="t('Ascending')" :title="t('Ascending')" @click="setSort(sortProperty, 'asc')"></craft-button>
+            <craft-button type="button" variant="fill" icon="arrow-down-wide-short" class="sort-desc"
+                          :active="sortDirection === 'desc' || null" :aria-pressed="sortDirection === 'desc' ? 'true' : 'false'"
+                          :aria-label="t('Descending')" :title="t('Descending')" @click="setSort(sortProperty, 'desc')"></craft-button>
+          </craft-button-group>
         </div>
-        <div class="view-menu__section">
-          <div class="view-menu__heading">{{ t('Table Columns') }}</div>
+        <fieldset class="view-menu__columns">
+          <legend class="view-menu__heading">{{ t('Table Columns') }}</legend>
           <!-- Without a label attribute: it would replace the slotted label, with the native name of the language -->
           <craft-checkbox v-for="language in languages" :key="language.id">
             <input :id="`language-checkbox-${language.id}`" type="checkbox" slot="input" class="form-control"
@@ -63,22 +60,18 @@
                    @input="setColumns(column.key, $event.target.checked)">
             <label slot="label" :for="`column-checkbox-${column.key}`">{{ t(column.name) }}</label>
           </craft-checkbox>
-        </div>
+        </fieldset>
+      </div>
+      <div slot="content-footer" class="flex items-center gap-md">
+        <craft-button v-if="isCustomized" type="button" variant="plain" class="use-defaults-btn" @click="useDefaults">{{ craftT('Use defaults', {}, 'app') }}</craft-button>
+        <craft-button type="button" variant="fill" class="ms-auto view-close-btn" @click="closeViewMenu">{{ craftT('Close', {}, 'app') }}</craft-button>
       </div>
     </craft-popover>
     <div v-if="addPermission || savePermission || exportPermission" class="translations-toolbar__actions">
-      <template v-if="addPermission">
-        <!-- A textarea, for the messages on several lines: one line high like the other controls, and taller with more lines -->
-        <craft-textarea class="translations-toolbar__message"
-                        :class="{'translations-toolbar__message--multiline': messageLines > 1}" :rows="messageLines">
-          <textarea slot="input" class="form-control" :rows="messageLines" v-model="messageToAdd"
-                    :placeholder="t('Message')" :aria-label="t('Message')"></textarea>
-        </craft-textarea>
-        <craft-button type="button" icon="plus" class="add-button" @click="canAdd && addMessage()"
-                      :disabled="!canAdd || null" :loading="isAdding || null">
-          {{ t('Add') }}
-        </craft-button>
-      </template>
+      <!-- A dialog, like Craft's "New entry": the toolbar keeps its room for the search -->
+      <craft-button v-if="addPermission" type="button" icon="plus" class="new-message-btn" @click="newMessageOpen = true">
+        {{ t('New message') }}
+      </craft-button>
       <SaveTranslations v-if="savePermission" class="translations-toolbar__save"></SaveTranslations>
       <!-- The selected messages, or the whole category -->
       <craft-button v-if="exportPermission" type="button" class="export-btn"
@@ -86,6 +79,8 @@
         {{ t('Export') }}
       </craft-button>
     </div>
+    <NewMessageModal v-if="addPermission" v-model="messageToAdd" :open="newMessageOpen" :busy="isAdding" :category="category"
+                     @close="newMessageOpen = false" @submit="addMessage"></NewMessageModal>
   </div>
 </template>
 
@@ -93,9 +88,11 @@
 import { computed, onBeforeUnmount, reactive, ref } from 'vue';
 import { useRemember } from '@inertiajs/vue3';
 import { useStore } from 'vuex';
-import { showError, showSuccess } from '@craftcms/cp';
+import { showError, showSuccess, t as craftT } from '@craftcms/cp';
 import { downloadFile, postAction, translate as t } from '../helpers';
+import { DEFAULT_LANGUAGE_COUNT, DEFAULT_SORT, defaultColumns } from '../store/TranslationsStore';
 import SaveTranslations from './SaveTranslations.vue';
+import NewMessageModal from './NewMessageModal.vue';
 
 defineProps({
   addPermission: Boolean,
@@ -141,15 +138,18 @@ const filterValue = computed(() => {
 
 const sortProperty = computed(() => store.state.sortProperty);
 const sortDirection = computed(() => store.state.sortDirection);
-const sortLabelId = 'translations-sort-label';
+
+// Whether the view isn't the default one (see useDefaults())
+const isCustomized = computed(() => sortProperty.value !== DEFAULT_SORT.property || sortDirection.value !== DEFAULT_SORT.direction ||
+  languages.value.some((language, index) => language.checked !== index < DEFAULT_LANGUAGE_COUNT) ||
+  Object.entries(defaultColumns()).some(([key, column]) => columns.value[key]?.checked !== column.checked));
+
+const viewMenu = ref(null);
 
 const checkedSourceMessages = computed(() => store.state.checkedSourceMessages);
 const isExporting = ref(false);
 
-// The lines of the message to add, at most 6 (then it scrolls)
-const messageLines = computed(() => Math.min((messageToAdd.value ?? '').split(/\r\n|\r|\n/).length, 6));
-
-const canAdd = computed(() => !isAdding.value && messageToAdd.value !== null && messageToAdd.value.trim() !== '');
+const newMessageOpen = ref(false);
 
 function setFilterValue (value) {
   store.commit('setEmptyMessages', value === '' ? false : (value === '*' ? true : value));
@@ -159,6 +159,17 @@ function keepFocusOnLabel (event) {
   if (event.target.closest('label')) {
     event.preventDefault();
   }
+}
+
+// The default sort, languages and columns, like "Use defaults" of Craft's View menu
+function useDefaults () {
+  setSort(DEFAULT_SORT.property, DEFAULT_SORT.direction);
+  store.dispatch('updateLanguages', languages.value.map((language, index) => ({ ...language, checked: index < DEFAULT_LANGUAGE_COUNT })));
+  store.dispatch('updateColumns', defaultColumns());
+}
+
+function closeViewMenu () {
+  viewMenu.value?.hide?.() ?? (viewMenu.value.open = false);
 }
 
 function setSort (property, direction) {
@@ -206,9 +217,10 @@ function addMessage () {
     .then((response) => {
       if (response.data.success) {
         showSuccess(t('Translation added'));
-        // Kept when it was changed during the request
+        // Kept when it was changed during the request (the dialog stays open, with it)
         if (messageToAdd.value === message) {
           messageToAdd.value = '';
+          newMessageOpen.value = false;
         }
         // Not in the list of another category, if it was changed during the request
         if (isMounted && addCategory === category.value) {
@@ -266,66 +278,38 @@ function addMessage () {
 
 .translations-toolbar__actions {
   display: flex;
-  flex: 1 1 22rem;
+  flex: 0 1 auto;
   align-items: flex-start;
+  margin-inline-start: auto;
   gap: var(--c-spacing-md);
-}
-
-.translations-toolbar__message {
-  flex: 1;
-  min-width: 10rem;
-}
-
-/* One line high, like the other controls of the toolbar */
-.translations-toolbar__message textarea {
-  box-sizing: border-box;
-  height: var(--c-size-control-md);
-  min-height: var(--c-size-control-md);
-  padding-block: 0;
-  line-height: calc(var(--c-size-control-md) - 2px);
-  resize: none;
-  overflow: hidden;
-}
-
-.translations-toolbar__message--multiline textarea {
-  height: auto;
-  padding-block: 6px;
-  line-height: 1.5;
-  overflow-y: auto;
 }
 
 .translations-toolbar__save {
   margin-inline-start: auto;
 }
 
-.view-menu__content {
+.view-menu__body {
   display: grid;
   gap: var(--c-spacing-lg);
-  padding: var(--c-spacing-md);
-  min-width: 16rem;
 }
 
-.view-menu__section {
+/* Like Craft's View menu: the select and the direction buttons on the same line */
+.view-menu__sort {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--c-spacing-md);
+}
+
+.view-menu__columns {
   display: grid;
   gap: var(--c-spacing-sm);
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .view-menu__heading {
+  padding: 0;
   font-weight: 600;
-}
-
-.view-menu__sort {
-  display: flex;
-  align-items: center;
-  gap: var(--c-spacing-sm);
-}
-
-.view-menu__sort-property {
-  flex: 1;
-}
-
-.view-menu__directions {
-  display: flex;
-  gap: var(--c-spacing-xs);
 }
 </style>

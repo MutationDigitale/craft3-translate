@@ -13,12 +13,14 @@ use mutation\translate\Translate;
 // access to the plugin.
 Route::middleware(['auth', 'can:accessCp', 'can:'.Translate::ACCESS_PLUGIN_PERMISSION])->group(function () {
     Route::get('messages/get-translations', [MessagesController::class, 'getTranslations']);
+    Route::get('messages/get-fallbacks', [MessagesController::class, 'getFallbacks']);
     Route::post('messages/add', [MessagesController::class, 'add'])->middleware('can:'.Translate::ADD_TRANSLATIONS_PERMISSION);
     Route::post('messages/add-multiple', [MessagesController::class, 'addMultiple'])->middleware('can:'.Translate::ADD_TRANSLATIONS_PERMISSION);
     Route::post('messages/delete', [MessagesController::class, 'delete'])->middleware('can:'.Translate::DELETE_TRANSLATIONS_PERMISSION);
     Route::post('messages/save', [MessagesController::class, 'save'])->middleware('can:'.Translate::SAVE_TRANSLATIONS_PERMISSION);
     Route::post('messages/translate-with-ai', [MessagesController::class, 'translateWithAi'])
         ->middleware(['can:'.Translate::SAVE_TRANSLATIONS_PERMISSION, 'can:'.Translate::TRANSLATE_WITH_AI_PERMISSION]);
+    Route::get('messages/ai-jobs', [MessagesController::class, 'aiJobs'])->middleware('can:'.Translate::TRANSLATE_WITH_AI_PERMISSION);
 
     Route::post('export/export', [ExportController::class, 'export'])->middleware('can:'.Translate::EXPORT_TRANSLATIONS_PERMISSION);
     Route::post('import/import', [ImportController::class, 'import'])->middleware('can:'.Translate::IMPORT_TRANSLATIONS_PERMISSION);

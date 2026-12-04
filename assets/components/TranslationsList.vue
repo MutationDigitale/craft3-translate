@@ -77,11 +77,16 @@
           <td class="cp-table-cell key-cell">
             <div class="mobile-only cell-label">{{ t('Key') }}</div>
             <pre :id="'source-message-key-' + sourceMessage.id">{{ sourceMessage.message }}</pre>
+            <!-- The message of the templates is broken: fixed there, its translations can still be correct -->
+            <p v-if="keyWarnings.has(sourceMessage.id)" class="icu-warning icu-warning--key">
+              <craft-icon name="triangle-exclamation" aria-hidden="true"></craft-icon>
+              <span>{{ keyWarnings.get(sourceMessage.id) }}</span>
+            </p>
           </td>
 
           <td v-for="language in checkedLanguages" v-bind:key="language.id"
               class="cp-table-cell translation-cell"
-              :class="{'modified': sourceMessage.id in (modifiedMessages[language.id] ?? {})}">
+              :class="{'modified': sourceMessage.id in (modifiedMessages[language.id] ?? {}), 'has-warning': icuWarnings.has(`${sourceMessage.id}-${language.id}`)}">
             <div class="mobile-only cell-label">
               <span>{{ language.displayName }}</span>
               <span class="text-quiet" v-if="language.nativeName"> – {{ language.nativeName }}</span>
@@ -97,8 +102,16 @@
                         @input="change(sourceMessage, language)"
                         :readonly="!savePermission || isBusy"
                         :rows="getNumberOfLines(sourceMessage.languages[language.id])"
+                        :placeholder="fallbacks[sourceMessage.id]?.[language.id] ?? null"
+                        :aria-describedby="icuWarnings.has(`${sourceMessage.id}-${language.id}`) ? `icu-warning-${sourceMessage.id}-${language.id}` : null"
                         autocomplete="off"></textarea>
             </craft-textarea>
+            <!-- Its placeholders don't match the message's, or its syntax is invalid: the values wouldn't be shown -->
+            <p v-if="icuWarnings.has(`${sourceMessage.id}-${language.id}`)" :id="`icu-warning-${sourceMessage.id}-${language.id}`"
+               class="icu-warning">
+              <craft-icon name="triangle-exclamation" aria-hidden="true"></craft-icon>
+              <span>{{ icuWarnings.get(`${sourceMessage.id}-${language.id}`) }}</span>
+            </p>
             <!-- Only visual: the field is named by its column -->
             <span class="language-label" aria-hidden="true">{{ language.id }}</span>
           </td>
@@ -119,8 +132,9 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import { showError, t as craftT } from '@craftcms/cp';
-import { PER_PAGE_OPTIONS } from '../store/TranslationsStore';
+import { DEFAULT_LANGUAGE_COUNT, PER_PAGE_OPTIONS } from '../store/TranslationsStore';
 import { formatDbDate, getAction, readLocalStorage, searchable, translate as t } from '../helpers';
+import { icuProblems, icuProblemText, keyIcuProblemText } from '../icu';
 
 const props = defineProps({
   currentCategory: String,
@@ -134,6 +148,10 @@ const selectAllCheckbox = ref(null);
 let lastCheckbox = null;
 // Identifies the last load, the responses of the previous ones are ignored (e.g. after changing category)
 let loadRequest = 0;
+// What the empty translations fall back to on the site (e.g. the translation of the parent language), by source message ID
+// and language: shown as their placeholder
+const fallbacks = ref({});
+let fallbacksRequest = 0;
 // The last load failed: the list isn't the category's
 const loadFailed = ref(false);
 
@@ -195,6 +213,33 @@ const selectionBanner = computed(() => {
 });
 const selectAllResultsLabel = computed(() => t('Select all {total, plural, =1{# result} other{# results}}', { total: filteredSourceMessages.value.length }));
 // The checkbox, the key, the languages and the date
+// The ICU problems of the displayed translations, by "<source message ID>-<language ID>": a text for each field
+const icuWarnings = computed(() => {
+  const warnings = new Map();
+  for (const sourceMessage of displayedSourceMessages.value) {
+    for (const language of checkedLanguages.value) {
+      const problems = icuProblems(sourceMessage.message, sourceMessage.languages[language.id]);
+      if (problems.length > 0) {
+        warnings.set(`${sourceMessage.id}-${language.id}`, problems.map(icuProblemText).join(' '));
+      }
+    }
+  }
+  return warnings;
+});
+
+
+// The displayed messages with a syntax error, by source message ID
+const keyWarnings = computed(() => {
+  const warnings = new Map();
+  for (const sourceMessage of displayedSourceMessages.value) {
+    const warning = keyIcuProblemText(sourceMessage.message ?? '');
+    if (warning) {
+      warnings.set(sourceMessage.id, warning);
+    }
+  }
+  return warnings;
+});
+
 const columnCount = computed(() => 2 + checkedLanguages.value.length + checkedColumns.value.length);
 
 function selectAllResults () {
@@ -219,6 +264,8 @@ function changeCategory () {
 
 function loadSourceMessages () {
   const request = ++loadRequest;
+  // The fallbacks are loaded with the translations
+  fallbacksRequest++;
   store.commit('setIsLoading', true);
   loadFailed.value = false;
 
@@ -227,14 +274,15 @@ function loadSourceMessages () {
       if (request !== loadRequest) {
         return;
       }
-      // The columns chosen before, or the first 5 languages
+      // The columns chosen before, or the first languages
       const localStorageLanguages = readLocalStorage('admin-translations-languages');
       const loadedLanguages = response.data.languages.map((language, index) => {
         const localStorageLanguage = localStorageLanguages?.find?.(o => o.id === language.id);
-        return { ...language, checked: localStorageLanguage ? localStorageLanguage.checked : index < 5 };
+        return { ...language, checked: localStorageLanguage ? localStorageLanguage.checked : index < DEFAULT_LANGUAGE_COUNT };
       });
       store.dispatch('updateLanguages', loadedLanguages);
       store.dispatch('loadSourceMessages', response.data.sourceMessages);
+      setFallbacks(response.data.fallbacks);
     })
     .catch(() => {
       if (request === loadRequest) {
@@ -246,6 +294,47 @@ function loadSourceMessages () {
       if (request === loadRequest) {
         store.commit('setIsLoading', false);
       }
+    });
+}
+
+
+function setFallbacks (value) {
+  // An empty PHP array is a JSON array
+  fallbacks.value = value && !Array.isArray(value) ? value : {};
+}
+
+// The translations loaded again, without the loading state: the fields can still be edited, and keep their changes (e.g.
+// once a translation with AI is done)
+function refreshSourceMessages () {
+  const request = loadRequest;
+  const refreshedCategory = category.value;
+  getAction('translations-admin/messages/get-translations', { category: refreshedCategory })
+    .then((response) => {
+      // Not after another load (it has the latest translations), or for another category
+      if (request === loadRequest && refreshedCategory === category.value && !isLoading.value) {
+        store.dispatch('refreshSourceMessages', response.data.sourceMessages);
+        setFallbacks(response.data.fallbacks);
+      }
+    })
+    .catch(() => {
+      showError(t('Translations could not be loaded'));
+    });
+}
+
+watch(() => store.state.refreshRequest, refreshSourceMessages);
+
+// After a save: a saved translation can be the fallback of another language (e.g. French for French (Canada))
+function loadFallbacks () {
+  const request = ++fallbacksRequest;
+  const loadedCategory = category.value;
+  getAction('translations-admin/messages/get-fallbacks', { category: loadedCategory })
+    .then((response) => {
+      if (request === fallbacksRequest && loadedCategory === category.value) {
+        setFallbacks(response.data.fallbacks);
+      }
+    })
+    .catch(() => {
+      // Kept as they were: only a hint
     });
 }
 
@@ -471,6 +560,7 @@ function onTranslationsSaved ({ messages: savedMessages, loadCount }) {
       }
     }
   }
+  loadFallbacks();
 }
 
 // Synchronously: each save is handled, even two in a row
@@ -478,6 +568,7 @@ watch(() => store.state.lastSave, (save) => save && onTranslationsSaved(save), {
 onBeforeUnmount(() => {
   // A load still running is ignored: the store is the next page's (e.g. after Back, the page is created again)
   loadRequest++;
+  fallbacksRequest++;
 });
 
 // After the watchers: the change of category loads the messages
@@ -648,6 +739,32 @@ store.commit('setCategory', props.currentCategory);
 
 .translation-cell.modified {
   box-shadow: inset 3px 0 0 var(--c-color-accent-border-normal);
+}
+
+/* What an empty translation falls back to on the site */
+.translation-cell textarea::placeholder {
+  font-style: italic;
+}
+
+/* Like Craft's field warnings */
+.icu-warning {
+  display: flex;
+  gap: var(--c-spacing-xs);
+  margin: 0;
+  padding: var(--c-spacing-xs) var(--c-spacing-sm) var(--c-spacing-sm);
+  color: var(--c-color-warning-on-quiet, var(--c-text-quiet));
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Under the key, without the padding of the fields */
+.icu-warning--key {
+  padding: var(--c-spacing-xs) 0 0;
+}
+
+.icu-warning craft-icon {
+  flex: none;
+  margin-block-start: 2px;
 }
 
 .translation-cell.modified .language-label {

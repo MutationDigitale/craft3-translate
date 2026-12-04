@@ -2,6 +2,8 @@
 
 namespace mutation\translate\services;
 
+use CraftCms\Cms\Cms;
+use CraftCms\Cms\Support\Facades\I18N;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -11,6 +13,7 @@ use mutation\translate\helpers\DbHelper;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\models\Message;
 use mutation\translate\models\SourceMessage;
+use Throwable;
 
 class SourceMessageService
 {
@@ -18,6 +21,46 @@ class SourceMessageService
      * Whether the `messageHash` column exists (only remembered once it does)
      */
     private bool $hasMessageHashColumn = false;
+
+    /**
+     * Returns what the empty translations fall back to on the site: what Craft's `t()` returns for them (like the `t` filter
+     * of the templates), i.e. the `site` translation files, the parent locale (e.g. `fr` for `fr-CA`), the app's fallback
+     * locale, then Laravel's JSON translation files. Only the ones that aren't the message itself.
+     *
+     * @param  array<int, array{id: int, message: string, languages: array<string, string|null>}>  $sourceMessages  See {@see getSourceMessagesArrayByCategory()}
+     * @return array<int, array<string, string>> The fallback translations, by source message ID and language
+     */
+    public function getFallbacks(string $category, array $sourceMessages): array
+    {
+        // Without the markers of the `translationDebugOutput` setting (e.g. `$Accueil$`)
+        $debugOutput = (bool) Cms::config()->translationDebugOutput;
+
+        $fallbacks = [];
+        foreach ($sourceMessages as $sourceMessage) {
+            if (! is_string($sourceMessage['message']) || $sourceMessage['message'] === '') {
+                continue;
+            }
+            foreach ($sourceMessage['languages'] as $language => $translation) {
+                if (trim((string) $translation) !== '') {
+                    continue;
+                }
+                try {
+                    // Without parameters: the translation as it is (with its placeholders)
+                    $fallback = I18N::translate($sourceMessage['message'], [], $category, $language);
+                } catch (Throwable) {
+                    continue;
+                }
+                if ($debugOutput) {
+                    $fallback = mb_substr($fallback, 1, -1);
+                }
+                if ($fallback !== $sourceMessage['message'] && trim($fallback) !== '') {
+                    $fallbacks[$sourceMessage['id']][$language] = $fallback;
+                }
+            }
+        }
+
+        return $fallbacks;
+    }
 
     public function getSourceMessagesArrayByCategory(string $category): array
     {

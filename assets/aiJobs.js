@@ -1,0 +1,109 @@
+import { onBeforeUnmount, ref } from 'vue';
+import { getAction } from './helpers';
+
+// The translations with AI being watched, kept for the session: they're still watched after a reload or on another page
+const STORAGE_KEY = 'translations-admin:ai-jobs';
+// The seconds between two checks of their progress
+const POLL_INTERVAL = 3000;
+// A job still pending after this delay: the queue is probably not running
+export const PENDING_HINT_DELAY = 30000;
+
+function readStoredJobs () {
+  try {
+    const jobs = JSON.parse(sessionStorage.getItem(STORAGE_KEY));
+    return Array.isArray(jobs) ? jobs.filter(job => typeof job?.uid === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function storeJobs (jobs) {
+  try {
+    if (jobs.length > 0) {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(jobs.map(({ uid, category, queuedAt }) => ({ uid, category, queuedAt }))));
+    } else {
+      sessionStorage.removeItem(STORAGE_KEY);
+    }
+  } catch {
+    // Only watched on this page
+  }
+}
+
+/**
+ * Watches the translations with AI queued by the user (see the ai-jobs action): their progress, and when they're done or
+ * failed.
+ *
+ * @param {{onDone?: function(object): void, onFailed?: function(object): void}} callbacks
+ */
+export function useAiJobs ({ onDone = () => {}, onFailed = () => {} } = {}) {
+  // {uid, category, queuedAt, status, progress, label}
+  const jobs = ref(readStoredJobs().map(job => ({ status: 'pending', progress: 0, label: null, ...job })));
+  // Updated with the checks: whether a job is pending since a while
+  const now = ref(Date.now());
+  let timer = null;
+  let stopped = false;
+
+  function schedule () {
+    clearTimeout(timer);
+    if (!stopped && jobs.value.length > 0) {
+      timer = setTimeout(poll, POLL_INTERVAL);
+    }
+  }
+
+  function poll () {
+    const uids = jobs.value.map(job => job.uid);
+    getAction('translations-admin/messages/ai-jobs', { uids: uids.join(',') })
+      .then((response) => {
+        if (stopped) {
+          return;
+        }
+        now.value = Date.now();
+        const statuses = response.data.jobs ?? {};
+        const finished = [];
+        for (const job of jobs.value) {
+          const status = statuses[job.uid];
+          if (!status) {
+            continue;
+          }
+          Object.assign(job, { status: status.status, progress: status.progress, label: status.label, error: status.error });
+          if (status.status === 'done' || status.status === 'failed') {
+            finished.push(job);
+          }
+        }
+        if (finished.length > 0) {
+          jobs.value = jobs.value.filter(job => !finished.includes(job));
+          storeJobs(jobs.value);
+          for (const job of finished) {
+            (job.status === 'done' ? onDone : onFailed)(job);
+          }
+        }
+      })
+      .catch(() => {
+        // Checked again at the next interval (e.g. a network error)
+      })
+      .finally(schedule);
+  }
+
+  function watchJob (uid, category = '') {
+    if (!uid || jobs.value.some(job => job.uid === uid)) {
+      return;
+    }
+    jobs.value = [...jobs.value, { uid, category, queuedAt: Date.now(), status: 'pending', progress: 0, label: null }];
+    storeJobs(jobs.value);
+    now.value = Date.now();
+    schedule();
+  }
+
+  // Whether a job waits for the queue since a while
+  function isWaitingForQueue (job) {
+    return job.status === 'pending' && now.value - job.queuedAt > PENDING_HINT_DELAY;
+  }
+
+  schedule();
+  onBeforeUnmount(() => {
+    stopped = true;
+    clearTimeout(timer);
+  });
+
+  return { jobs, watchJob, isWaitingForQueue };
+}

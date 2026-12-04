@@ -108,3 +108,22 @@ describe('the preferences', () => {
     setItem.mockRestore();
   });
 });
+
+describe('refreshSourceMessages', () => {
+  it('updates the translations that are not changed or being saved, and the dates', async () => {
+    setSourceMessages([sourceMessage(1, 'Hello', { en: 'Hello' }), sourceMessage(2, 'Bye')]);
+    store.state.sourceMessages[0].languages.fr = 'Typed';
+    store.dispatch('updateModifiedMessages', { fr: { 1: 'Typed' } });
+    store.commit('setSavingMessages', { en: { 2: 'Being saved' } });
+
+    await store.dispatch('refreshSourceMessages', [
+      { ...sourceMessage(1, 'Hello', { en: 'Hello', fr: 'Bonjour' }), dateUpdated: '2026-12-04 10:00:00' },
+      { ...sourceMessage(2, 'Bye', { en: 'Bye (AI)', fr: 'Au revoir' }), dateUpdated: '2026-12-04 10:00:00' },
+      sourceMessage(3, 'Not listed', { fr: 'Pas listé' }),
+    ]);
+
+    expect(store.state.sourceMessages.map(s => s.languages)).toEqual([{ en: 'Hello', fr: 'Typed' }, { en: '', fr: 'Au revoir' }]);
+    expect(store.state.originalSourceMessages.map(s => s.languages)).toEqual([{ en: 'Hello', fr: '' }, { en: '', fr: 'Au revoir' }]);
+    expect(store.state.sourceMessages.map(s => s.dateUpdated)).toEqual(['2026-12-04 10:00:00', '2026-12-04 10:00:00']);
+  });
+});

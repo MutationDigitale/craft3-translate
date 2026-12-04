@@ -5,10 +5,15 @@ namespace mutation\translate\controllers;
 use CraftCms\Cms\Cp\Data\ActionItem;
 use CraftCms\Cms\Http\RespondsWithFlash;
 use CraftCms\Cms\Http\Responses\CpScreenResponse;
+use CraftCms\Cms\Queue\Enums\JobStatus;
+use CraftCms\Cms\Queue\JobProgress;
 use CraftCms\Cms\Support\Url;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\JobQueued;
+use Illuminate\Support\Facades\Event;
 use mutation\translate\helpers\LocaleHelper;
+use mutation\translate\jobs\TranslateWithAiJob;
 use mutation\translate\models\Settings;
 
 use function CraftCms\Cms\t;
@@ -131,5 +136,53 @@ abstract class Controller
         return $sourceLanguage === ''
             ? ''
             : ' '.t('To translate from the messages themselves, choose “The message (its key)”.', category: 'translations-admin');
+    }
+
+    /**
+     * Queues a translation with AI, and returns the ID of its progress (see {@see aiJobs()}), or null when it's unknown (e.g.
+     * with a queue that isn't tracked by Craft).
+     */
+    protected function dispatchAiJob(TranslateWithAiJob $job): ?string
+    {
+        $uid = null;
+        // The ID Craft gives to the progress of the job (the UUID of its payload, see Craft's StoreJob listener)
+        Event::listen(JobQueued::class, function (JobQueued $event) use ($job, &$uid) {
+            if ($event->job === $job) {
+                $uid = $event->payload()['uuid'] ?? null;
+            }
+        });
+        dispatch($job);
+
+        return is_string($uid) ? $uid : null;
+    }
+
+    /**
+     * Returns the progress of translations with AI, e.g. to show it and reload the translations once they're done: the
+     * status (`pending`, `running`, `failed` or `done`), the progress (0-100), its label and the error.
+     */
+    public function aiJobs(Request $request): JsonResponse
+    {
+        $uids = array_slice(array_filter(explode(',', (string) $request->query('uids')), fn ($uid) => preg_match('/^[\w-]{1,64}$/', $uid)), 0, 50);
+        $progress = app(JobProgress::class);
+
+        $jobs = [];
+        foreach ($uids as $uid) {
+            $job = $progress->getProgress($uid);
+            // Not found: done and removed (or cancelled), there's nothing more to wait for
+            $status = match ($job?->status) {
+                JobStatus::Pending, JobStatus::Delayed => 'pending',
+                JobStatus::Reserved => 'running',
+                JobStatus::Failed => 'failed',
+                default => 'done',
+            };
+            $jobs[$uid] = [
+                'status' => $status,
+                'progress' => $status === 'done' ? 100 : (int) ($job->progress ?? 0),
+                'label' => $status === 'running' ? $job?->label : null,
+                'error' => $status === 'failed' ? ($job->error ?: null) : null,
+            ];
+        }
+
+        return new JsonResponse(['jobs' => (object) $jobs]);
     }
 }

@@ -5,6 +5,18 @@ import { clone, writeLocalStorage } from '../helpers';
 // The choices of the number of messages per page, like Craft's element indexes (50 by default)
 export const PER_PAGE_OPTIONS = [50, 100, 250];
 
+// The default view (see "Use defaults" in the View menu): sorted by key, the first 5 languages, and the Date Created column
+export const DEFAULT_SORT = { property: 'message', direction: 'asc' };
+export const DEFAULT_LANGUAGE_COUNT = 5;
+
+export function defaultColumns () {
+  return {
+    dateCreated: { key: 'dateCreated', name: 'Date Created', checked: true },
+    // The last change of the message or of one of its translations
+    dateUpdated: { key: 'dateUpdated', name: 'Date Updated', checked: false },
+  };
+}
+
 // Compares like localeCompare(), but a single collator is much faster in the categories with a lot of messages
 const collator = new Intl.Collator();
 
@@ -15,11 +27,7 @@ export const store = createStore({
     isDeleting: false,
     category: null,
     languages: [],
-    columns: {
-      dateCreated: { key: 'dateCreated', name: 'Date Created', checked: true },
-      // The last change of the message or of one of its translations
-      dateUpdated: { key: 'dateUpdated', name: 'Date Updated', checked: false },
-    },
+    columns: defaultColumns(),
     originalSourceMessages: [],
     sourceMessages: [],
     filteredSourceMessages: [],
@@ -33,11 +41,13 @@ export const store = createStore({
     loadCount: 0,
     // The last saved translations, and the number of loads when they were sent (see TranslationsList)
     lastSave: null,
+    // Incremented to load the translations again without losing the changes (e.g. once a translation with AI is done)
+    refreshRequest: 0,
     search: '',
     // false (all the messages), true (empty in a displayed language) or a language ID (empty in that language)
     emptyMessages: false,
-    sortProperty: 'message',
-    sortDirection: 'asc'
+    sortProperty: DEFAULT_SORT.property,
+    sortDirection: DEFAULT_SORT.direction
   },
   getters: {
     // Whether there are unsaved changes
@@ -108,6 +118,9 @@ export const store = createStore({
     setLastSave (state, value) {
       state.lastSave = value;
     },
+    requestRefresh (state) {
+      state.refreshRequest++;
+    },
     incrementLoadCount (state) {
       state.loadCount++;
     },
@@ -161,6 +174,27 @@ export const store = createStore({
         ...added.map(sourceMessage => currentOriginals.get(sourceMessage.id) ?? clone(sourceMessage)),
       ]);
       commit('incrementLoadCount');
+    },
+    // The translations loaded again (e.g. saved by a translation with AI): only the ones that aren't changed or being saved
+    // are updated, with the dates
+    refreshSourceMessages ({ state }, loadedSourceMessages) {
+      const current = new Map(state.sourceMessages.map(sourceMessage => [sourceMessage.id, sourceMessage]));
+      const originals = new Map(state.originalSourceMessages.map(sourceMessage => [sourceMessage.id, sourceMessage]));
+      for (const loaded of loadedSourceMessages) {
+        const sourceMessage = current.get(loaded.id);
+        const original = originals.get(loaded.id);
+        if (!sourceMessage || !original) {
+          continue;
+        }
+        for (const [languageId, translation] of Object.entries(loaded.languages)) {
+          if (!(loaded.id in (state.modifiedMessages[languageId] ?? {})) && !(loaded.id in (state.savingMessages[languageId] ?? {}))) {
+            sourceMessage.languages[languageId] = translation;
+            original.languages[languageId] = translation;
+          }
+        }
+        sourceMessage.dateUpdated = loaded.dateUpdated;
+        original.dateUpdated = loaded.dateUpdated;
+      }
     },
     // Unlike updateSourceMessages, the other messages keep their unsaved changes
     addSourceMessages ({ commit, state }, sourceMessages) {
