@@ -2,6 +2,7 @@
 
 namespace mutation\translate\controllers;
 
+use CraftCms\Cms\Cp\Data\ActionItem;
 use CraftCms\Cms\Http\Responses\CpScreenResponse;
 use CraftCms\Cms\Support\Facades\I18N;
 use CraftCms\Cms\Support\Url;
@@ -40,10 +41,11 @@ class MessagesController extends Controller
         abort_if($category !== null && ! in_array($category, $categories, true), 404, t('Invalid category.', category: 'translations-admin'));
 
         $user = currentUser();
+        $category ??= $categories[0];
 
         return $this->cpPage('Messages', t('Messages', category: 'translations-admin'), 'translations', [
             'categories' => $categories,
-            'category' => $category ?? $categories[0],
+            'category' => $category,
             'categoriesUrl' => Url::cpUrl('translations-admin'),
             'permissions' => [
                 'save' => (bool) $user?->can(Translate::SAVE_TRANSLATIONS_PERMISSION),
@@ -55,7 +57,35 @@ class MessagesController extends Controller
                     && (bool) $user?->can(Translate::TRANSLATE_WITH_AI_PERMISSION)
                     && AiTranslationService::isAvailable(),
             ],
-        ]);
+        ], $this->categoryCrumb($categories, $category));
+    }
+
+    /**
+     * Returns the crumb of the category, with a menu of the categories like Craft's site menu, or none with one category.
+     *
+     * @param  string[]  $categories
+     * @return ActionItem[]
+     */
+    private function categoryCrumb(array $categories, string $category): array
+    {
+        if (count($categories) < 2) {
+            return [];
+        }
+
+        return [
+            new ActionItem()
+                ->id('translations-category-crumb')
+                ->icon('layer-group')
+                ->ariaLabel(t('Category', category: 'translations-admin'))
+                ->label($category)
+                ->items(array_map(fn (string $cat) => [
+                    'type' => 'link',
+                    'label' => $cat,
+                    // The slashes of a category (e.g. `forms/contact`) are kept: Apache refuses the encoded ones (%2F)
+                    'href' => Url::cpUrl('translations-admin/'.implode('/', array_map('rawurlencode', explode('/', $cat)))),
+                    'selected' => $cat === $category,
+                ], $categories)),
+        ];
     }
 
     public function getTranslations(Request $request): JsonResponse

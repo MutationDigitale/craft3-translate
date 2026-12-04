@@ -1,25 +1,13 @@
 <template>
   <CpContainer class="pb-lg translations-admin-page">
-    <div class="translations-admin-layout" :class="{'translations-admin-layout--categories': categories.length > 1}">
-      <aside v-if="categories.length > 1" class="translations-admin-layout__sidebar">
-        <!-- On small and medium screens, the categories are behind a toggle, like the sidebar of the control panel -->
-        <craft-button type="button" class="categories-toggle" :icon="categoriesOpen ? 'chevron-up' : 'chevron-down'"
-                      :aria-expanded="categoriesOpen ? 'true' : 'false'"
-                      @click="categoriesOpen = !categoriesOpen">
-          {{ t('Categories: {category}', { category }) }}
-        </craft-button>
-        <div id="translations-categories" class="categories-list" :class="{'categories-list--open': categoriesOpen}">
-          <TranslationsMenu :categories="categories"></TranslationsMenu>
-        </div>
-      </aside>
-      <div ref="layoutMain" class="translations-admin-layout__main">
-        <TranslationsToolbar :add-permission="permissions.add" :save-permission="permissions.save" :export-permission="permissions.export"></TranslationsToolbar>
-        <TranslationsList :current-category="category" :save-permission="permissions.save"></TranslationsList>
-        <div id="footer">
-          <TranslationsFooter :add-permission="permissions.add"
-                              :delete-permission="permissions.delete"
-                              :ai-permission="permissions.translateWithAi"></TranslationsFooter>
-        </div>
+    <!-- The category is chosen in the breadcrumbs, like Craft's site menu (see MessagesController::categoryCrumb()) -->
+    <div ref="layoutMain" class="translations-admin-layout__main">
+      <TranslationsToolbar :add-permission="permissions.add" :save-permission="permissions.save" :export-permission="permissions.export"></TranslationsToolbar>
+      <TranslationsList :current-category="category" :save-permission="permissions.save"></TranslationsList>
+      <div id="footer">
+        <TranslationsFooter :add-permission="permissions.add"
+                            :delete-permission="permissions.delete"
+                            :ai-permission="permissions.translateWithAi"></TranslationsFooter>
       </div>
     </div>
   </CpContainer>
@@ -29,11 +17,9 @@
 import { onBeforeUnmount, provide, reactive, ref, watch } from 'vue';
 import { router, useRemember } from '@inertiajs/vue3';
 import { CpContainer, t as craftT, useAppLayout } from '@craftcms/cp';
-import { translate as t } from '../helpers';
 import { resetStore, store } from '../store/TranslationsStore';
 import TranslationsFooter from '../components/TranslationsFooter.vue';
 import TranslationsList from '../components/TranslationsList.vue';
-import TranslationsMenu from '../components/TranslationsMenu.vue';
 import TranslationsToolbar from '../components/TranslationsToolbar.vue';
 
 // The messages page: an Inertia page of the control panel, so it's opened without reloading the control panel
@@ -63,13 +49,9 @@ watch(() => [store.state.search, store.state.sortProperty, store.state.sortDirec
 
 provide('store', store);
 
-// The categories toggle of the small screens, closed after choosing one
-const categoriesOpen = ref(false);
-
-// Another category of the menu (an Inertia visit keeping the page)
+// Another category, if the page is kept by the visit
 watch(() => props.category, (category) => {
   store.commit('setCategory', category);
-  categoriesOpen.value = false;
 });
 
 // Whether a visit stays on the messages page (another category): the changes being saved aren't lost then
@@ -190,44 +172,3 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', onBeforeUnload);
 });
 </script>
-
-<style scoped>
-.translations-admin-layout--categories {
-  display: grid;
-  grid-template-columns: 13rem minmax(0, 1fr);
-  gap: var(--c-spacing-xl);
-  align-items: start;
-}
-
-.translations-admin-layout__sidebar {
-  position: sticky;
-  top: var(--c-spacing-md);
-}
-
-.categories-toggle {
-  display: none;
-}
-
-/* Below 1200px, the categories are behind a toggle: the table needs the room (the sidebar of the control panel takes some) */
-@media (max-width: 1199px) {
-  .translations-admin-layout--categories {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .translations-admin-layout__sidebar {
-    position: static;
-  }
-
-  .categories-toggle {
-    display: inline-flex;
-  }
-
-  .categories-list:not(.categories-list--open) {
-    display: none;
-  }
-
-  .categories-list--open {
-    margin-block-start: var(--c-spacing-sm);
-  }
-}
-</style>

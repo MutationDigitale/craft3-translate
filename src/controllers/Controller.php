@@ -30,7 +30,10 @@ abstract class Controller
      *
      * @param  array<string, mixed>  $props
      */
-    protected function cpPage(string $page, string $title, string $subnavItem, array $props = []): CpScreenResponse
+    /**
+     * @param  ActionItem[]  $crumbs  Crumbs after the page's one (e.g. the category menu of the messages page)
+     */
+    protected function cpPage(string $page, string $title, string $subnavItem, array $props = [], array $crumbs = []): CpScreenResponse
     {
         $pluginName = $this->settings->pluginName;
 
@@ -40,6 +43,7 @@ abstract class Controller
             ->crumbs([
                 new ActionItem()->label($pluginName)->href(Url::cpUrl('translations-admin')),
                 new ActionItem()->label($title),
+                ...$crumbs,
             ])
             ->selectedSubnavItem($subnavItem)
             ->inertiaPage("translations-admin/{$page}", ['title' => $title, ...$props]);

@@ -32,6 +32,7 @@
 ### Changed
 - The config file is now `config/craft/translations-admin.php` (`php artisan vendor:publish --tag=translations-admin` creates it)
 - The pages of the plugin, and their forms, don't reload the control panel, and use the design of the Craft 6 control panel
+- The category of the messages page is chosen in the breadcrumbs, like Craft's site menu, instead of a sidebar, so the table has more room
 - The messages without a translation now fall back like the other translations of Craft 6, instead of showing the message: to the PHP translation files of the `site` category, to the parent language (e.g. `fr-CA` to `fr`), then to the base language of the app's fallback locale (`APP_FALLBACK_LOCALE`, e.g. `en`, not `en-CA`). They're formatted in the language they fall back to (e.g. their plurals)
 - The PHP translation files of the `site` category are used by Craft 6 when the database has no translation, including the files written by the "Export DB translations to PHP" utility: a translation emptied or deleted in the control panel keeps showing the one of the files until they're exported again or deleted
 - The Date Created column shows the date and time in the user's time zone, formatted like the other dates of the control panel

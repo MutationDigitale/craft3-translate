@@ -110,7 +110,6 @@ return [
     'Translations not pasted: you aren’t allowed to save HTML in the translations (“{translation}”).' => 'Traductions non collées : vous n’avez pas la permission d’enregistrer du HTML dans les traductions (« {translation} »).',
     'You aren’t allowed to save HTML in the translations (“{translation}” of “{key}”).' => 'Vous n’avez pas la permission d’enregistrer du HTML dans les traductions (« {translation} » de « {key} »).',
     'The file couldn’t be imported.' => 'Le fichier n’a pas pu être importé.',
-    'Categories: {category}' => 'Catégories : {category}',
     'Loading translations' => 'Chargement des traductions',
     'All {count, plural, =1{# result on this page is} other{# results on this page are}} selected.' => '{count, plural, =1{Le seul résultat de cette page est sélectionné} other{Les # résultats de cette page sont sélectionnés}}.',
     'All {total, plural, =1{# result is} other{# results are}} selected.' => '{total, plural, =1{Le résultat est sélectionné} other{Les # résultats sont sélectionnés}}.',
