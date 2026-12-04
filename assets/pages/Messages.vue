@@ -1,5 +1,5 @@
 <template>
-  <CpContainer class="py-lg translations-admin-page">
+  <CpContainer class="pb-lg translations-admin-page">
     <div class="translations-admin-layout" :class="{'translations-admin-layout--categories': categories.length > 1}">
       <aside v-if="categories.length > 1" class="translations-admin-layout__sidebar">
         <!-- On small and medium screens, the categories are behind a toggle, like the sidebar of the control panel -->

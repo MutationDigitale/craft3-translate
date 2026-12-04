@@ -261,6 +261,8 @@ class MessagesController extends Controller
                 array_map(fn ($translation) => $translation ?? '', $sourceMessage->getTranslations())
             ),
             'dateCreated' => $sourceMessage->dateCreated,
+            // Just added, with its translations
+            'dateUpdated' => $sourceMessage->dateCreated,
         ];
     }
 

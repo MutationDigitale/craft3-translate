@@ -32,6 +32,7 @@
                       :value="sortProperty" @change="setSort($event.target.value, sortDirection)">
                 <option value="message">{{ t('Key') }}</option>
                 <option value="dateCreated">{{ t('Date Created') }}</option>
+                <option value="dateUpdated">{{ t('Date Updated') }}</option>
               </select>
             </craft-select>
             <div class="view-menu__directions" role="group" :aria-label="t('Sort direction')">

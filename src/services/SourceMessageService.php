@@ -26,6 +26,7 @@ class SourceMessageService
         return array_map(fn ($sourceMessage) => [
             'id' => $sourceMessage['id'],
             'dateCreated' => $sourceMessage['dateCreated'],
+            'dateUpdated' => $sourceMessage['dateUpdated'],
             'message' => $sourceMessage['message'],
             'languages' => $sourceMessage['languages'],
         ], $sourceMessages);
@@ -312,7 +313,9 @@ class SourceMessageService
     /**
      * Returns the source messages with their translations in every site language (an empty string without a translation row).
      *
-     * @return array<int, array{id: int, category: string, message: string, dateCreated: string, languages: array<string, string|null>}>
+     * The date updated is the last change of the message or of one of its translations.
+     *
+     * @return array<int, array{id: int, category: string, message: string, dateCreated: string, dateUpdated: string, languages: array<string, string|null>}>
      */
     private function getSourceMessagesWithTranslations(?\Closure $condition = null, bool $allLanguages = false): array
     {
@@ -326,15 +329,20 @@ class SourceMessageService
 
         $emptyLanguages = array_fill_keys(LocaleHelper::getSiteLocaleIds(), '');
         $sourceMessages = [];
-        foreach ($query->get(['s.id', 's.category', 's.message', 's.dateCreated', 'm.language', 'm.translation']) as $row) {
+        foreach ($query->get(['s.id', 's.category', 's.message', 's.dateCreated', 's.dateUpdated', 'm.language', 'm.translation', 'm.dateUpdated as translationDateUpdated']) as $row) {
             $id = (int) $row->id;
             $sourceMessages[$id] ??= [
                 'id' => $id,
                 'category' => $row->category,
                 'message' => $row->message,
                 'dateCreated' => $row->dateCreated,
+                'dateUpdated' => $row->dateUpdated,
                 'languages' => $emptyLanguages,
             ];
+            // The dates of the database (Y-m-d H:i:s) compare as strings
+            if ($row->translationDateUpdated !== null && $row->translationDateUpdated > $sourceMessages[$id]['dateUpdated']) {
+                $sourceMessages[$id]['dateUpdated'] = $row->translationDateUpdated;
+            }
             if ($row->language !== null && ($allLanguages || array_key_exists($row->language, $emptyLanguages))) {
                 $sourceMessages[$id]['languages'][$row->language] = $row->translation;
             }

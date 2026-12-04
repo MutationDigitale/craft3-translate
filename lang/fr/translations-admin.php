@@ -26,6 +26,7 @@ return [
     'Controls whether missing translations are only added when they are translated in a template (with the `t` filter in Twig, or `t()` in Blade). When disabled, the messages translated in PHP code are also added, including the names Craft translates itself (e.g. sites, sections and fields).' => 'N’ajoute les traductions manquantes que lorsqu’elles sont traduites dans un gabarit (avec le filtre `t` en Twig, ou `t()` en Blade). Lorsque cette option est désactivée, les messages traduits dans le code PHP sont aussi ajoutés, y compris les noms que Craft traduit lui-même (p. ex. les sites, les sections et les champs).',
     'Copy translations' => 'Copier',
     'Date Created' => 'Date de création',
+    'Date Updated' => 'Date de mise à jour',
     'Delete' => 'Supprimer',
     'Delete all' => 'Tout supprimer',
     'Delete all database translations' => 'Supprimer toutes les traductions de la base de données',

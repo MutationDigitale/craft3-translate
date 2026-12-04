@@ -8,7 +8,7 @@
     <craft-empty v-else-if="!isLoading && displayedSourceMessages.length === 0"
                  :label="loadFailed ? t('Translations could not be loaded') : sourceMessages.length === 0 ? t('No translations yet.') : t('No translations match the search and filters.')"></craft-empty>
     <div v-else class="translations-list__scroller">
-      <table class="cp-table cp-table--editable translate-table" ref="translateTable" :style="{ '--translate-table-min-width': tableMinWidth }">
+      <table class="cp-table cp-table--editable translate-table" ref="translateTable" :style="tableStyle">
         <thead>
         <tr>
           <th class="cp-table-cell cp-table-cell--header cp-table-cell--select checkbox-cell thin" scope="col"
@@ -35,11 +35,11 @@
             <span>{{ language.displayName }}</span>
             <span class="text-quiet" v-if="language.nativeName"> – {{ language.nativeName }}</span>
           </th>
-          <th v-if="columns['dateCreated'].checked"
-              class="cp-table-cell cp-table-cell--header orderable date-column thin" :class="{'ordered': sortProperty === 'dateCreated'}"
-              scope="col" :aria-sort="ariaSort('dateCreated')">
-            <button type="button" class="sort-button" @click="changeSort('dateCreated')">
-              {{ t('Date Created') }}&nbsp;<craft-icon appearance="plain" :name="sortIcon('dateCreated')"></craft-icon>
+          <th v-for="column in checkedColumns" :key="column.key"
+              class="cp-table-cell cp-table-cell--header orderable date-column thin" :class="{'ordered': sortProperty === column.key}"
+              scope="col" :aria-sort="ariaSort(column.key)">
+            <button type="button" class="sort-button" @click="changeSort(column.key)">
+              {{ t(column.name) }}&nbsp;<craft-icon appearance="plain" :name="sortIcon(column.key)"></craft-icon>
             </button>
           </th>
         </tr>
@@ -103,9 +103,10 @@
             <span class="language-label" aria-hidden="true">{{ language.id }}</span>
           </td>
 
-          <td v-if="columns['dateCreated'].checked" class="cp-table-cell date-column thin">
-            <span class="mobile-only-inline">{{ t('Date Created') }}: </span>
-            <time :datetime="sourceMessage.dateCreated">{{ formatDbDate(sourceMessage.dateCreated) }}</time>
+          <td v-for="column in checkedColumns" :key="column.key" class="cp-table-cell date-column thin"
+              :title="formatDbDate(sourceMessage[column.key])">
+            <span class="mobile-only-inline">{{ t(column.name) }}: </span>
+            <time :datetime="sourceMessage[column.key]">{{ formatDbDate(sourceMessage[column.key]) }}</time>
           </td>
         </tr>
         </tbody>
@@ -151,14 +152,22 @@ const search = computed(() => store.state.search);
 const sortProperty = computed(() => store.state.sortProperty);
 const sortDirection = computed(() => store.state.sortDirection);
 const columns = computed(() => store.state.columns);
+// The date columns that are displayed
+const checkedColumns = computed(() => Object.values(columns.value).filter(column => column.checked));
 const displayedSourceMessages = computed(() => store.getters.displayedSourceMessages);
 const checkedSourceMessages = computed({
   get: () => store.state.checkedSourceMessages,
   set: value => store.commit('setCheckedSourceMessages', value),
 });
 const checkedLanguages = computed(() => languages.value.filter(lang => lang.checked === true));
-// Enough room for each column (the language ones at least 12rem): on narrower screens, the list scrolls horizontally
-const tableMinWidth = computed(() => `${3 + 12 + checkedLanguages.value.length * 12 + (columns.value.dateCreated.checked ? 12 : 0)}rem`);
+// The numbers of columns the widths of the columns depend on (see the styles). Enough room for each column (the key and
+// languages at least 12rem, the dates 7rem): on narrower screens, the list scrolls horizontally
+const tableStyle = computed(() => ({
+  '--translate-table-min-width': `${2.5 + (checkedLanguages.value.length + 1) * 12 + checkedColumns.value.length * 7}rem`,
+  '--text-columns': checkedLanguages.value.length + 1,
+  '--date-columns': checkedColumns.value.length,
+  '--date-columns-divisor': Math.max(checkedColumns.value.length, 1),
+}));
 // The saved translations, indexed by source message ID
 const originalSourceMessagesById = computed(() => new Map(store.state.originalSourceMessages.map(sourceMessage => [sourceMessage.id, sourceMessage])));
 
@@ -186,7 +195,7 @@ const selectionBanner = computed(() => {
 });
 const selectAllResultsLabel = computed(() => t('Select all {total, plural, =1{# result} other{# results}}', { total: filteredSourceMessages.value.length }));
 // The checkbox, the key, the languages and the date
-const columnCount = computed(() => 2 + checkedLanguages.value.length + (columns.value.dateCreated.checked ? 1 : 0));
+const columnCount = computed(() => 2 + checkedLanguages.value.length + checkedColumns.value.length);
 
 function selectAllResults () {
   store.commit('setCheckedSourceMessages', filteredSourceMessages.value.map(sourceMessage => sourceMessage.id));
@@ -242,8 +251,10 @@ function loadSourceMessages () {
 
 function loadColumns () {
   const localStorageColumns = readLocalStorage('admin-translations-columns');
-  if (localStorageColumns) {
-    store.commit('setColumns', localStorageColumns);
+  // Only the choices of the known columns: a column added since (e.g. Date Updated) has its default
+  if (localStorageColumns && typeof localStorageColumns === 'object') {
+    store.commit('setColumns', Object.fromEntries(Object.entries(store.state.columns).map(([key, column]) =>
+      [key, { ...column, checked: typeof localStorageColumns[key]?.checked === 'boolean' ? localStorageColumns[key].checked : column.checked }])));
   }
   const localStoragePerPage = readLocalStorage('admin-translations-per-page');
   if (PER_PAGE_OPTIONS.includes(localStoragePerPage)) {
@@ -442,6 +453,8 @@ function onTranslationsSaved ({ messages: savedMessages, loadCount }) {
   // Loaded again during the request (e.g. after leaving the category and coming back): the loaded values can be the ones
   // before the save
   const reloaded = loadCount !== store.state.loadCount;
+  // Like the dates of the database (UTC)
+  const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
 
   // Only the sent translations are saved, the ones changed during the request stay modified
   for (const sourceMessage of sourceMessages.value) {
@@ -452,6 +465,8 @@ function onTranslationsSaved ({ messages: savedMessages, loadCount }) {
           sourceMessage.languages[languageId] = savedTranslation;
         }
         originalSourceMessagesById.value.get(sourceMessage.id).languages[languageId] = savedTranslation;
+        sourceMessage.dateUpdated = now;
+        originalSourceMessagesById.value.get(sourceMessage.id).dateUpdated = now;
         change(sourceMessage, { id: languageId });
       }
     }
@@ -483,9 +498,15 @@ store.commit('setCategory', props.currentCategory);
 
 .translations-list__scroller {
   overflow-x: auto;
+  /* The widths of the columns depend on the width of the list (cqw) */
+  container-type: inline-size;
 }
 
 .translate-table {
+  /* The width of the table */
+  --table-width: max(100cqw, var(--translate-table-min-width));
+  /* The dates get narrower first (from 12rem to 7rem, on two lines), when the key and languages would have less than 14rem */
+  --date-width: clamp(7rem, calc((var(--table-width) - 2.5rem - var(--text-columns) * 14rem) / var(--date-columns-divisor)), 12rem);
   width: 100%;
   min-width: var(--translate-table-min-width);
   /* The languages share the width equally */
@@ -493,11 +514,12 @@ store.commit('setCategory', props.currentCategory);
 }
 
 .translate-table th.cp-table-cell--select {
-  width: 3rem;
+  width: 2.5rem;
 }
 
+/* About the width of a language, a bit narrower: the languages have the room of their label (e.g. "fr") */
 .translate-table th.key-column {
-  width: 28%;
+  width: calc((var(--table-width) - 2.5rem - var(--date-columns) * var(--date-width) - (var(--text-columns) - 1) * 2rem) / var(--text-columns));
 }
 
 .translate-table th.language-column {
@@ -505,8 +527,9 @@ store.commit('setCategory', props.currentCategory);
 }
 
 .translate-table th.date-column {
-  /* The date and the time (e.g. 2026-12-01 19:15:40) */
-  width: 12rem;
+  /* The date and the time (e.g. Dec 1, 2026, 5:30 PM), cut when the list is narrow */
+  width: var(--date-width);
+  white-space: normal;
 }
 
 .translate-table .cp-table-cell--select {
@@ -633,8 +656,14 @@ store.commit('setCategory', props.currentCategory);
 }
 
 .date-column {
-  white-space: nowrap;
   line-height: 1.5;
+}
+
+/* On one line, cut with an ellipsis when the column is narrow (the full date is in the title) */
+.translate-table tbody td.date-column {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 tr.sel td,

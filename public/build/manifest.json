@@ -25,7 +25,7 @@
     "name": "_plugin-vue_export-helper"
   },
   "assets/cp.js": {
-    "file": "assets/cp-B8AR85_r.js",
+    "file": "assets/cp-D4cxoIqE.js",
     "name": "cp",
     "src": "assets/cp.js",
     "isEntry": true,
@@ -63,7 +63,7 @@
     ]
   },
   "assets/pages/Messages.vue": {
-    "file": "assets/Messages-Do7-nYLd.js",
+    "file": "assets/Messages-Dw7Hu6wD.js",
     "name": "Messages",
     "src": "assets/pages/Messages.vue",
     "isDynamicEntry": true,
@@ -72,7 +72,7 @@
       "_AiLanguagesFields-DVnMUoRm.js"
     ],
     "css": [
-      "assets/Messages-B1fx-RP9.css"
+      "assets/Messages-DvgP1r8N.css"
     ]
   },
   "assets/pages/Utilities.vue": {

@@ -17,6 +17,8 @@ export const store = createStore({
     languages: [],
     columns: {
       dateCreated: { key: 'dateCreated', name: 'Date Created', checked: true },
+      // The last change of the message or of one of its translations
+      dateUpdated: { key: 'dateUpdated', name: 'Date Updated', checked: false },
     },
     originalSourceMessages: [],
     sourceMessages: [],

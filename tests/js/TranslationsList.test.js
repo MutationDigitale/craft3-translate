@@ -101,6 +101,45 @@ describe('the translations list', () => {
     expect(keyHeader.attributes('aria-sort')).toBe('descending');
   });
 
+  it('shows the Date Updated column only when it is chosen, and sorts by it', async () => {
+    const messages = [
+      { ...sourceMessage(1, 'Old'), dateUpdated: '2026-01-02 00:00:00' },
+      { ...sourceMessage(2, 'New'), dateUpdated: '2026-03-01 00:00:00' },
+    ];
+    const { wrapper } = await mountList(messages);
+    const headers = () => wrapper.findAll('thead th.date-column').map(th => th.text().trim());
+
+    expect(headers()).toEqual(['Date Created']);
+    await store.dispatch('updateColumns', { ...store.state.columns, dateUpdated: { ...store.state.columns.dateUpdated, checked: true } });
+    expect(headers()).toEqual(['Date Created', 'Date Updated']);
+    // Sorted by key: New, then Old
+    expect(wrapper.findAll('tbody tr')[0].findAll('time')[1].attributes('datetime')).toBe('2026-03-01 00:00:00');
+
+    await wrapper.findAll('thead th.date-column')[1].find('button').trigger('click');
+    expect(store.state.sortProperty).toBe('dateUpdated');
+    await flushPromises();
+    expect(displayedKeys(wrapper)).toEqual(['Old', 'New']);
+  });
+
+  it('keeps the Date Updated column hidden with the columns chosen before it existed', async () => {
+    localStorage.setItem('admin-translations-columns', JSON.stringify({ dateCreated: { key: 'dateCreated', name: 'Date Created', checked: false } }));
+    const { wrapper } = await mountList([sourceMessage(1, 'Hello')]);
+
+    expect(store.state.columns.dateCreated.checked).toBe(false);
+    expect(store.state.columns.dateUpdated.checked).toBe(false);
+    expect(wrapper.findAll('thead th.date-column')).toHaveLength(0);
+  });
+
+  it('updates the Date Updated of the saved messages', async () => {
+    const { wrapper } = await mountList([{ ...sourceMessage(1, 'Hello'), dateUpdated: '2026-01-01 00:00:00' }]);
+    await textarea(wrapper, 'Hello', 'fr').setValue('Bonjour');
+
+    store.commit('setLastSave', { messages: { fr: { 1: 'Bonjour' } }, loadCount: store.state.loadCount });
+
+    expect(store.state.sourceMessages[0].dateUpdated > '2026-01-01 00:00:00').toBe(true);
+    expect(store.state.sourceMessages[0].dateUpdated).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+  });
+
   it('loads the messages of the category', async () => {
     const { wrapper } = await mountList(items(3, i => ({ fr: `Élément ${i}` })));
 
