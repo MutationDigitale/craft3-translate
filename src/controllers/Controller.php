@@ -6,7 +6,9 @@ use CraftCms\Cms\Cp\Data\ActionItem;
 use CraftCms\Cms\Http\RespondsWithFlash;
 use CraftCms\Cms\Http\Responses\CpScreenResponse;
 use CraftCms\Cms\Support\Url;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\models\Settings;
 
 use function CraftCms\Cms\t;
@@ -68,5 +70,62 @@ abstract class Controller
         );
 
         return $category;
+    }
+
+    /**
+     * Returns the source and target languages of a translation with AI, validated: a site locale ID or '' (the messages
+     * themselves) for the source, and other site locale IDs for the targets.
+     *
+     * @return array{0: string, 1: string[]}
+     */
+    protected function getAiLanguagesParams(Request $request): array
+    {
+        $localeIds = LocaleHelper::getSiteLocaleIds();
+        // An empty string is null here (ConvertEmptyStringsToNull)
+        $source = $request->input('sourceLanguage') ?? '';
+        $targets = $request->input('targetLanguages', []);
+
+        abort_if(! is_string($source) || ($source !== '' && ! in_array($source, $localeIds, true)), 400, 'Invalid source language.');
+        abort_if(! is_array($targets), 400, 'Invalid target languages.');
+        $targets = array_values(array_unique(array_filter($targets, fn ($target) => is_string($target) && $target !== $source && in_array($target, $localeIds, true))));
+        abort_if($targets === [], 400, t('Choose at least one language to translate to.', category: 'translations-admin'));
+
+        return [$source, $targets];
+    }
+
+    /**
+     * Returns the response when no AI provider can be used for the plugin's task.
+     */
+    protected function aiUnavailableResponse(): JsonResponse
+    {
+        return new JsonResponse([
+            'success' => false,
+            'error' => t('No AI provider is available for translating: choose one in Settings → AI.', category: 'translations-admin'),
+        ]);
+    }
+
+    /**
+     * Returns the name of the language a translation with AI is made from, for its messages: the language, or the keys.
+     */
+    protected function aiSourceName(string $sourceLanguage): string
+    {
+        foreach (LocaleHelper::getSiteLocales() as $locale) {
+            if ($locale->id === $sourceLanguage) {
+                return $locale->getDisplayName(app()->getLocale());
+            }
+        }
+
+        return t('the message (its key)', category: 'translations-admin');
+    }
+
+    /**
+     * Returns a hint to add to "Nothing to translate" with a source language: its translations are often empty, the
+     * messages themselves being in that language.
+     */
+    protected function aiSourceHint(string $sourceLanguage): string
+    {
+        return $sourceLanguage === ''
+            ? ''
+            : ' '.t('To translate from the messages themselves, choose “The message (its key)”.', category: 'translations-admin');
     }
 }

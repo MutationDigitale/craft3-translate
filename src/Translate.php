@@ -2,6 +2,7 @@
 
 namespace mutation\translate;
 
+use CraftCms\Cms\Ai\AiTasks;
 use CraftCms\Cms\Cp\Data\NavItem;
 use CraftCms\Cms\Plugin\Plugin;
 use CraftCms\Cms\Plugin\PluginSettings;
@@ -18,11 +19,13 @@ use CraftCms\Cms\User\Data\Permission;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use mutation\translate\ai\TranslateMessagesTask;
 use mutation\translate\console\commands\DeleteCommand;
 use mutation\translate\console\commands\ExportCommand;
 use mutation\translate\console\commands\ImportCommand;
 use mutation\translate\gql\StaticMessagesQuery;
 use mutation\translate\models\Settings;
+use mutation\translate\services\AiTranslationService;
 use mutation\translate\services\DbMessageReader;
 use mutation\translate\services\ExportService;
 use mutation\translate\services\ImportService;
@@ -46,6 +49,7 @@ use function CraftCms\Cms\t;
  * @property-read TemplateService $template
  * @property-read ImportService $import
  * @property-read ExportService $export
+ * @property-read AiTranslationService $aiTranslations
  * @property-read Settings $settings
  */
 class Translate extends Plugin
@@ -53,6 +57,8 @@ class Translate extends Plugin
     public const SAVE_TRANSLATIONS_PERMISSION = 'saveTranslations';
 
     public const SAVE_HTML_TRANSLATIONS_PERMISSION = 'saveHtmlTranslations';
+
+    public const TRANSLATE_WITH_AI_PERMISSION = 'translateWithAi';
 
     public const ADD_TRANSLATIONS_PERMISSION = 'addTranslations';
 
@@ -77,6 +83,7 @@ class Translate extends Plugin
         'template' => TemplateService::class,
         'import' => ImportService::class,
         'export' => ExportService::class,
+        'aiTranslations' => AiTranslationService::class,
     ];
 
     // No minimum version to update from: the migrations of the Craft 5 versions are kept (database/migrations), and Craft 6
@@ -139,6 +146,8 @@ class Translate extends Plugin
         if ($this->pluginsService?->isPluginInstalled($this->handle) && $this->pluginsService->isPluginEnabled($this->handle)) {
             $this->initDbMessages();
             $this->initAddMissingTranslations();
+            // The AI task, with its provider and model in Settings → AI
+            $this->callAfterResolving(AiTasks::class, fn (AiTasks $tasks) => $tasks->register(TranslateMessagesTask::class));
         }
     }
 
@@ -157,6 +166,11 @@ class Translate extends Plugin
                 self::SAVE_HTML_TRANSLATIONS_PERMISSION,
                 t('Save HTML in translations', category: 'translations-admin'),
                 warning: t('HTML in translations can change the site and the control panel (e.g. the instructions of the fields): only give it to trusted users.', category: 'translations-admin'),
+            ),
+            new Permission(
+                self::TRANSLATE_WITH_AI_PERMISSION,
+                t('Translate with AI', category: 'translations-admin'),
+                warning: t('Uses the AI provider of Settings → AI, which can cost money.', category: 'translations-admin'),
             ),
             new Permission(self::ADD_TRANSLATIONS_PERMISSION, t('Add translations', category: 'translations-admin')),
             new Permission(self::DELETE_TRANSLATIONS_PERMISSION, t('Delete translations', category: 'translations-admin')),

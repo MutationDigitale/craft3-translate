@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
-import { showSuccess, t } from '@craftcms/cp';
+import { showError, showNotice, showSuccess, t } from '@craftcms/cp';
 import TranslationsFooter from '../../assets/components/TranslationsFooter.vue';
 import { store } from '../../assets/store/TranslationsStore';
 import { items, mountComponent, sendActionRequest, setSourceMessages, sourceMessage } from './helpers';
@@ -164,5 +164,53 @@ describe('the footer', () => {
 
     expect(store.state.checkedSourceMessages).toEqual([7]);
     expect(store.state.sourceMessages.map(s => s.id)).toEqual([1, 7]);
+  });
+
+  it('queues the translation of the selection with AI, from the languages chosen in its dialog', async () => {
+    store.commit('setCategory', 'site');
+    store.commit('setLanguages', [{ id: 'en', displayName: 'English' }, { id: 'fr', displayName: 'French' }]);
+    setSourceMessages(items(3));
+    store.commit('setCheckedSourceMessages', [1, 3]);
+    sendActionRequest.mockResolvedValue({ data: { success: true, message: 'Queued' } });
+    const { wrapper } = mountComponent(TranslationsFooter, { ...permissions, aiPermission: true });
+
+    await wrapper.findAll('.bulk-action').find(b => b.text() === 'Translate with AI…').trigger('click');
+    // From the messages themselves by default, to the languages other than the first one
+    expect(wrapper.find('select.ai-source-select').element.value).toBe('');
+    expect(wrapper.findAll('input.ai-target-checkbox').map(input => [input.element.value, input.element.checked])).toEqual([['en', false], ['fr', true]]);
+
+    await wrapper.find('input.ai-overwrite-checkbox').setValue(true);
+    await wrapper.find('form.ai-modal').trigger('submit');
+    await flushPromises();
+
+    expect(sendActionRequest).toHaveBeenCalledWith('POST', 'translations-admin/messages/translate-with-ai', {
+      data: { category: 'site', sourceMessageId: [1, 3], sourceLanguage: '', targetLanguages: ['fr'], overwrite: true },
+    });
+    expect(showNotice).toHaveBeenCalledWith('Queued');
+    expect(wrapper.find('.ai-modal').exists()).toBe(false);
+  });
+
+  it('keeps the AI dialog open and tells why when nothing can be translated', async () => {
+    store.commit('setCategory', 'site');
+    store.commit('setLanguages', [{ id: 'en', displayName: 'English' }, { id: 'fr', displayName: 'French' }]);
+    setSourceMessages(items(2));
+    store.commit('setCheckedSourceMessages', [1, 2]);
+    sendActionRequest.mockResolvedValue({ data: { success: false, error: 'Nothing to translate' } });
+    const { wrapper } = mountComponent(TranslationsFooter, { ...permissions, aiPermission: true });
+
+    await wrapper.findAll('.bulk-action').find(b => b.text() === 'Translate with AI…').trigger('click');
+    await wrapper.find('form.ai-modal').trigger('submit');
+    await flushPromises();
+
+    expect(showError).toHaveBeenCalledWith('Nothing to translate');
+    expect(wrapper.find('.ai-modal').exists()).toBe(true);
+  });
+
+  it('only offers to translate with AI with the permission and an AI provider', () => {
+    setSourceMessages(items(1));
+    store.commit('setCheckedSourceMessages', [1]);
+    const { wrapper } = mountComponent(TranslationsFooter, permissions);
+
+    expect(wrapper.findAll('.bulk-action').map(b => b.text())).not.toContain('Translate with AI…');
   });
 });

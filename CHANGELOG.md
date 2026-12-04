@@ -14,6 +14,12 @@
 
 ### Added
 - Add support for Craft 6
+- **Translate with AI**, with the AI provider and model of the "Translate static messages" task in Settings → AI:
+  - The selected messages, from the messages page (Actions → Translate with AI…)
+  - The empty messages of a category, or of all of them, from the utilities
+  - Choose the language to translate from (or the messages themselves) and the languages to translate to
+  - The translations run in the queue, and only fill the empty translations unless the existing ones are replaced
+  - Add the "Translate with AI" permission
 - The "Parse templates" utility also finds the translations of the Blade templates (e.g. `{{ t('Home', category: 'site') }}`)
 - The "Add missing translations from templates only" setting also includes the translations of the Blade templates
 - Add the "Save HTML in translations" permission: the translations with HTML can change the site and the control panel (e.g. the instructions of the fields), so the users without it (except the admins) can't save, paste or import new or changed translations with HTML

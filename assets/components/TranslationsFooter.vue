@@ -18,19 +18,24 @@
         {{ t('Paste translations') }}
       </craft-button>
     </div>
+    <AiTranslateModal v-if="aiPermission" :open="aiModalOpen" :busy="isQueuingAi" :count="checkedSourceMessages.length"
+                      :languages="aiLanguages" @close="aiModalOpen = false" @submit="translateWithAi"></AiTranslateModal>
   </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import { BulkActionsBar, PaginationControls, showError, showNotice, showSuccess } from '@craftcms/cp';
 import { clone, postAction, translate as t } from '../helpers';
 import { copiedMessages, copiedMessagesCategory, PER_PAGE_OPTIONS } from '../store/TranslationsStore';
+import AiTranslateModal from './AiTranslateModal.vue';
 
 const props = defineProps({
   addPermission: Boolean,
   deletePermission: Boolean,
+  // Translate with AI: the permissions, and an AI provider for the plugin's task
+  aiPermission: Boolean,
 });
 
 const store = useStore();
@@ -70,9 +75,40 @@ const pagination = computed(() => ({
 
 // The actions of the selected messages, in the menu of the selection bar
 const bulkActions = computed(() => [
+  ...(props.aiPermission ? [{ label: t('Translate with AI…'), icon: 'language', onClick: () => { aiModalOpen.value = true; } }] : []),
   ...(props.addPermission ? [{ label: t('Copy translations'), icon: 'copy', onClick: copyMessages }] : []),
   ...(props.deletePermission ? [{ label: t('Delete'), icon: 'trash', variant: 'danger', disabled: isDeleting.value, onClick: deleteMessages }] : []),
 ]);
+
+const aiModalOpen = ref(false);
+const isQueuingAi = ref(false);
+const aiLanguages = computed(() => store.state.languages.map(language => ({ id: language.id, label: language.displayName })));
+
+// Queued: the server answers right away, the translations are saved by the job
+function translateWithAi ({ sourceLanguage, targetLanguages, overwrite }) {
+  isQueuingAi.value = true;
+  postAction('translations-admin/messages/translate-with-ai', {
+    category: category.value,
+    sourceMessageId: [...checkedSourceMessages.value],
+    sourceLanguage,
+    targetLanguages,
+    overwrite,
+  })
+    .then((response) => {
+      if (response.data.success) {
+        showNotice(response.data.message);
+        aiModalOpen.value = false;
+      } else {
+        showError(response.data.error || t('The translation with AI couldn’t be queued.'));
+      }
+    })
+    .catch(() => {
+      showError(t('The translation with AI couldn’t be queued.'));
+    })
+    .finally(() => {
+      isQueuingAi.value = false;
+    });
+}
 
 function clearSelection () {
   store.commit('setCheckedSourceMessages', []);

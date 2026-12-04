@@ -11,8 +11,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use mutation\translate\helpers\HtmlHelper;
 use mutation\translate\helpers\LocaleHelper;
+use mutation\translate\jobs\TranslateWithAiJob;
 use mutation\translate\models\Settings;
 use mutation\translate\models\SourceMessage;
+use mutation\translate\services\AiTranslationService;
 use mutation\translate\services\MessagesService;
 use mutation\translate\services\SourceMessageService;
 use mutation\translate\Translate;
@@ -26,6 +28,7 @@ class MessagesController extends Controller
         Settings $settings,
         private readonly SourceMessageService $sourceMessages,
         private readonly MessagesService $messages,
+        private readonly AiTranslationService $aiTranslations,
     ) {
         parent::__construct($settings);
     }
@@ -47,6 +50,10 @@ class MessagesController extends Controller
                 'add' => (bool) $user?->can(Translate::ADD_TRANSLATIONS_PERMISSION),
                 'delete' => (bool) $user?->can(Translate::DELETE_TRANSLATIONS_PERMISSION),
                 'export' => (bool) $user?->can(Translate::EXPORT_TRANSLATIONS_PERMISSION),
+                // Only when an AI provider can be used for the plugin's task (Settings → AI)
+                'translateWithAi' => (bool) $user?->can(Translate::SAVE_TRANSLATIONS_PERMISSION)
+                    && (bool) $user?->can(Translate::TRANSLATE_WITH_AI_PERMISSION)
+                    && AiTranslationService::isAvailable(),
             ],
         ]);
     }
@@ -196,6 +203,41 @@ class MessagesController extends Controller
     /**
      * Returns the error of a translation that can't be saved, as a failure of the save and paste actions.
      */
+    /**
+     * Translates the selected messages with AI, in the queue: their empty translations in the target languages, or all of
+     * them when `overwrite` is set.
+     */
+    public function translateWithAi(Request $request): JsonResponse
+    {
+        $category = $this->getRequiredCategoryParam($request);
+        [$sourceLanguage, $targetLanguages] = $this->getAiLanguagesParams($request);
+        $ids = array_values(array_filter(array_map('intval', (array) $request->input('sourceMessageId', []))));
+        abort_if($ids === [], 400, 'Invalid source message IDs.');
+
+        if (! AiTranslationService::isAvailable()) {
+            return $this->aiUnavailableResponse();
+        }
+
+        // Not queued when nothing can be translated, saying why
+        $overwrite = $request->boolean('overwrite');
+        $count = $this->aiTranslations->countTranslations($category, $ids, $sourceLanguage, $targetLanguages, $overwrite);
+        if ($count === 0) {
+            return new JsonResponse([
+                'success' => false,
+                'error' => $overwrite
+                    ? t('Nothing to translate: the selected messages have no text in {source}.', ['source' => $this->aiSourceName($sourceLanguage)], 'translations-admin').$this->aiSourceHint($sourceLanguage)
+                    : t('Nothing to translate: the selected messages have no text in {source}, or are already translated in the chosen languages.', ['source' => $this->aiSourceName($sourceLanguage)], 'translations-admin').$this->aiSourceHint($sourceLanguage),
+            ]);
+        }
+
+        dispatch(new TranslateWithAiJob($category, $ids, $sourceLanguage, $targetLanguages, $overwrite, HtmlHelper::canSaveHtml()));
+
+        return new JsonResponse([
+            'success' => true,
+            'message' => t('{count, plural, =1{# translation is} other{# translations are}} queued for AI. Reload the page once it’s done.', ['count' => $count], 'translations-admin'),
+        ]);
+    }
+
     private function translationErrorResponse(string $translation, string $message): JsonResponse
     {
         return new JsonResponse([

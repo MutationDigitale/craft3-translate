@@ -1,0 +1,281 @@
+<?php
+
+namespace mutation\translate\services;
+
+use Closure;
+use CraftCms\Cms\Ai\Exceptions\AiUnavailableException;
+use CraftCms\Cms\Support\Facades\Ai;
+use CraftCms\Cms\Translation\Locale;
+use Illuminate\Support\Facades\Log;
+use mutation\translate\ai\TranslateMessagesTask;
+use mutation\translate\ai\TranslationAgent;
+use mutation\translate\helpers\HtmlHelper;
+use mutation\translate\helpers\LocaleHelper;
+use Throwable;
+
+/**
+ * Translates static messages with the AI provider and model chosen for the plugin's task in Settings → AI, and saves the
+ * translations.
+ *
+ * @internal
+ */
+class AiTranslationService
+{
+    /**
+     * The messages sent in one request: enough to give the model some context, small enough for the local models.
+     */
+    public const BATCH_SIZE = 20;
+
+    /**
+     * The seconds a request can take: local models can be slow, especially while they're loaded
+     */
+    public const TIMEOUT = 300;
+
+    public function __construct(
+        private readonly SourceMessageService $sourceMessages,
+        private readonly MessagesService $messages,
+    ) {}
+
+    /**
+     * Returns whether the task can run: an AI provider and model are set for it (or the default ones), and it's enabled.
+     */
+    public static function isAvailable(): bool
+    {
+        try {
+            return Ai::available(TranslateMessagesTask::handle());
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Returns the number of translations a translation with AI would save (see {@see translate()}), to tell it before it's
+     * queued, or that there's nothing to translate.
+     *
+     * @param  int[]|null  $sourceMessageIds
+     * @param  string[]  $targetLanguages
+     */
+    public function countTranslations(string $category, ?array $sourceMessageIds, string $sourceLanguage, array $targetLanguages, bool $overwrite = false): int
+    {
+        return array_sum(array_map('count', $this->collectTexts($category, $sourceMessageIds, $sourceLanguage, $targetLanguages, $overwrite)));
+    }
+
+    /**
+     * Translates messages of a category and saves the translations.
+     *
+     * @param  int[]|null  $sourceMessageIds  The messages to translate, or null for all the messages of the category
+     * @param  string  $sourceLanguage  The language to translate from (a site locale ID), or '' for the messages themselves
+     * @param  string[]  $targetLanguages  The languages to translate to (site locale IDs)
+     * @param  bool  $overwrite  Whether the existing translations are replaced (otherwise only the empty ones are filled)
+     * @param  bool  $allowHtml  Whether translations with HTML can be saved (see the "Save HTML in translations" permission)
+     * @param  (Closure(int $done, int $total): void)|null  $onProgress
+     * @return array{translated: int, failed: int}
+     *
+     * @throws AiUnavailableException when no AI provider can be used
+     */
+    public function translate(
+        string $category,
+        ?array $sourceMessageIds,
+        string $sourceLanguage,
+        array $targetLanguages,
+        bool $overwrite = false,
+        bool $allowHtml = false,
+        ?Closure $onProgress = null,
+    ): array {
+        $locales = $this->siteLocales();
+        $work = $this->collectTexts($category, $sourceMessageIds, $sourceLanguage, $targetLanguages, $overwrite);
+
+        $total = array_sum(array_map('count', $work));
+        $done = 0;
+        $translated = 0;
+        $failed = 0;
+        $onProgress?->__invoke(0, $total);
+
+        foreach ($work as $targetLanguage => $texts) {
+            $agent = new TranslationAgent(
+                $sourceLanguage === '' ? 'the language they are written in' : $this->languageName($locales[$sourceLanguage]),
+                $this->languageName($locales[$targetLanguage]),
+                $category,
+            );
+
+            foreach (array_chunk($texts, self::BATCH_SIZE, true) as $batch) {
+                $translations = $this->translateBatch($agent, $batch, $allowHtml);
+                $filled = [];
+                if (! $overwrite && $translations !== []) {
+                    // Not the translations someone filled while the AI was translating them
+                    $current = $this->sourceMessages->getTranslationsByIds(array_keys($translations));
+                    $filled = array_filter(
+                        $translations,
+                        fn ($id) => trim((string) ($current[$id][$targetLanguage] ?? '')) !== '',
+                        ARRAY_FILTER_USE_KEY,
+                    );
+                    $translations = array_diff_key($translations, $filled);
+                }
+                if ($translations !== []) {
+                    $this->messages->saveTranslations([$targetLanguage => $translations]);
+                }
+                $translated += count($translations);
+                $failed += count($batch) - count($translations) - count($filled);
+                $done += count($batch);
+                $onProgress?->__invoke($done, $total);
+            }
+        }
+
+        return ['translated' => $translated, 'failed' => $failed];
+    }
+
+    /**
+     * Returns the texts to translate, by target language and source message ID: the messages with a text in the source
+     * language, and an empty translation in the target language (or any translation when they're replaced).
+     *
+     * @return array<string, array<int, string>>
+     */
+    private function collectTexts(string $category, ?array $sourceMessageIds, string $sourceLanguage, array $targetLanguages, bool $overwrite): array
+    {
+        $locales = $this->siteLocales();
+
+        $sourceMessages = $this->sourceMessages->getSourceMessagesArrayByCategory($category);
+        if ($sourceMessageIds !== null) {
+            $ids = array_flip(array_map('intval', $sourceMessageIds));
+            $sourceMessages = array_filter($sourceMessages, fn ($sourceMessage) => isset($ids[$sourceMessage['id']]));
+        }
+
+        $work = [];
+        foreach ($targetLanguages as $targetLanguage) {
+            if (! isset($locales[$targetLanguage]) || $targetLanguage === $sourceLanguage) {
+                continue;
+            }
+            foreach ($sourceMessages as $sourceMessage) {
+                $text = $sourceLanguage === '' ? $sourceMessage['message'] : ($sourceMessage['languages'][$sourceLanguage] ?? null);
+                $current = $sourceMessage['languages'][$targetLanguage] ?? null;
+                if ($text === null || trim($text) === '' || (! $overwrite && $current !== null && trim($current) !== '')) {
+                    continue;
+                }
+                $work[$targetLanguage][$sourceMessage['id']] = $text;
+            }
+        }
+
+        return $work;
+    }
+
+    /**
+     * @return array<string, Locale>
+     */
+    private function siteLocales(): array
+    {
+        $locales = [];
+        foreach (LocaleHelper::getSiteLocales() as $locale) {
+            $locales[$locale->id] = $locale;
+        }
+
+        return $locales;
+    }
+
+    /**
+     * Returns the valid translations of a batch, indexed by source message ID.
+     *
+     * @param  array<int, string>  $texts  Indexed by source message ID
+     * @return array<int, string>
+     *
+     * @throws AiUnavailableException
+     */
+    private function translateBatch(TranslationAgent $agent, array $texts, bool $allowHtml): array
+    {
+        $prompt = json_encode(
+            array_map(fn ($id, $text) => ['id' => $id, 'text' => $text], array_keys($texts), $texts),
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT
+        );
+
+        try {
+            $response = Ai::task(TranslateMessagesTask::handle())->prompt($agent, "Translate these texts:\n\n{$prompt}", [], self::TIMEOUT);
+        } catch (AiUnavailableException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            Log::warning('The AI couldn’t translate '.count($texts).' messages: '.$e->getMessage(), ['exception' => $e]);
+
+            return [];
+        }
+
+        $translations = [];
+        foreach ((array) ($response['translations'] ?? []) as $item) {
+            $id = (int) ($item['id'] ?? 0);
+            $translation = $item['translation'] ?? null;
+            if (! isset($texts[$id]) || ! is_string($translation) || trim($translation) === '') {
+                continue;
+            }
+            $placeholders = self::placeholders($texts[$id]);
+            // An apostrophe before a brace starts an ICU quote (e.g. l'{name} would show "{name}"): doubled, it's an apostrophe
+            if ($placeholders !== [] && ! preg_match("/'[{}#|]/", $texts[$id])) {
+                $translation = preg_replace("/(?<!')'(?=[{}#|])/", "''", $translation);
+            }
+            // Not a translation that lost or renamed a placeholder: it would show the wrong values
+            if (self::placeholders($translation) !== $placeholders) {
+                Log::info("The AI translation of the \"{$texts[$id]}\" message wasn't saved, its placeholders differ: {$translation}");
+
+                continue;
+            }
+            // Not HTML the user who asked for the translations isn't allowed to save, unless the text already had it
+            if (! $allowHtml && HtmlHelper::containsHtml($translation) && ! HtmlHelper::containsHtml($texts[$id])) {
+                continue;
+            }
+            $translations[$id] = $translation;
+        }
+
+        return $translations;
+    }
+
+    /**
+     * Returns the names of the placeholders of an ICU text (e.g. `name` for `{name}`, and `count` and `name` for
+     * `{count, plural, one{# item for {name}} other{# items}}`), sorted. The texts of plural and select branches aren't
+     * placeholders, and the quoted texts (e.g. `'{literal}'`) are skipped.
+     *
+     * @return string[]
+     */
+    private static function placeholders(string $text): array
+    {
+        $names = [];
+        // Whether each nesting level is a text (true) or the branches of a plural or select (false)
+        $levels = [true];
+        $length = strlen($text);
+        for ($i = 0; $i < $length; $i++) {
+            $char = $text[$i];
+            $inText = end($levels);
+            if ($inText && $char === "'") {
+                if (($text[$i + 1] ?? '') === "'") {
+                    $i++;
+                } elseif (str_contains('{}#|', $text[$i + 1] ?? '')) {
+                    // A quoted text, until the next single apostrophe
+                    $end = strpos($text, "'", $i + 1);
+                    $i = $end === false ? $length : $end;
+                }
+            } elseif ($inText && $char === '{') {
+                if (! preg_match('/\G\{\s*([\w.-]+)\s*(?:\}|,\s*(\w+)\s*([,}]))/', $text, $match, 0, $i)) {
+                    continue;
+                }
+                $names[] = $match[1];
+                $i += strlen($match[0]) - 1;
+                if (in_array($match[2] ?? '', ['plural', 'select', 'selectordinal'], true) && $match[3] === ',') {
+                    $levels[] = false;
+                } elseif (($match[3] ?? '}') === ',') {
+                    // A style (e.g. {price, number, currency}): until the end of the placeholder
+                    $end = strpos($text, '}', $i);
+                    $i = $end === false ? $length : $end;
+                }
+            } elseif ($char === '{') {
+                $levels[] = true;
+            } elseif ($char === '}' && count($levels) > 1) {
+                array_pop($levels);
+            }
+        }
+
+        $names = array_values(array_unique($names));
+        sort($names);
+
+        return $names;
+    }
+
+    private function languageName(Locale $locale): string
+    {
+        return "{$locale->getDisplayName('en')} ({$locale->id})";
+    }
+}

@@ -1,0 +1,83 @@
+<template>
+  <Modal :is-active="open" :label="t('Translate with AI')" width="sm" @close="emit('close')">
+    <form class="ai-modal" @submit.prevent="submit">
+      <h2 class="cp-h2">{{ t('Translate with AI') }}</h2>
+      <p class="text-quiet">{{ intro }}</p>
+      <AiLanguagesFields v-model:source="source" v-model:targets="targets" :languages="languages"></AiLanguagesFields>
+      <craft-checkbox :label="t('Replace the existing translations')">
+        <input type="checkbox" slot="input" class="form-control ai-overwrite-checkbox" :checked="overwrite"
+               @change="overwrite = $event.target.checked">
+      </craft-checkbox>
+      <div class="ai-modal__buttons">
+        <craft-button type="button" class="ai-cancel" @click="emit('close')">{{ t('Cancel') }}</craft-button>
+        <craft-button type="submit" variant="primary" class="ai-submit" :disabled="targets.length === 0 || busy || null"
+                      :loading="busy || null">{{ t('Translate') }}</craft-button>
+      </div>
+    </form>
+  </Modal>
+</template>
+
+<script setup>
+import { computed, ref, watch } from 'vue';
+import { Modal } from '@craftcms/cp';
+import { translate as t } from '../helpers';
+import AiLanguagesFields from './AiLanguagesFields.vue';
+
+const props = defineProps({
+  open: Boolean,
+  busy: Boolean,
+  count: { type: Number, default: 0 },
+  languages: { type: Array, default: () => [] },
+});
+
+const emit = defineEmits(['close', 'submit']);
+
+const intro = computed(() => t('{count, plural, =1{The selected message is} other{The # selected messages are}} translated in the queue, with the AI provider of Settings → AI.', { count: props.count }));
+
+const source = ref('');
+const targets = ref([]);
+// Only the empty translations are filled by default
+const overwrite = ref(false);
+
+// When it opens: the messages themselves as the source by default, and the languages other than the first one (usually
+// the language of the messages) as the targets
+watch(() => props.open, (open) => {
+  if (!open) {
+    return;
+  }
+  if (source.value !== '' && !props.languages.some(language => language.id === source.value)) {
+    source.value = '';
+  }
+  if (targets.value.length === 0) {
+    targets.value = props.languages.slice(1).map(language => language.id).filter(id => id !== source.value);
+  }
+}, { immediate: true });
+
+function submit () {
+  if (targets.value.length > 0 && !props.busy) {
+    emit('submit', { sourceLanguage: source.value, targetLanguages: targets.value, overwrite: overwrite.value });
+  }
+}
+</script>
+
+<style scoped>
+.ai-modal {
+  display: grid;
+  gap: var(--c-spacing-lg);
+  padding: var(--c-spacing-xl);
+}
+
+.ai-modal .cp-h2 {
+  margin: 0;
+}
+
+.ai-modal p {
+  margin: 0;
+}
+
+.ai-modal__buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--c-spacing-sm);
+}
+</style>

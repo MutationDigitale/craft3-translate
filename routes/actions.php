@@ -17,6 +17,8 @@ Route::middleware(['auth', 'can:accessCp', 'can:'.Translate::ACCESS_PLUGIN_PERMI
     Route::post('messages/add-multiple', [MessagesController::class, 'addMultiple'])->middleware('can:'.Translate::ADD_TRANSLATIONS_PERMISSION);
     Route::post('messages/delete', [MessagesController::class, 'delete'])->middleware('can:'.Translate::DELETE_TRANSLATIONS_PERMISSION);
     Route::post('messages/save', [MessagesController::class, 'save'])->middleware('can:'.Translate::SAVE_TRANSLATIONS_PERMISSION);
+    Route::post('messages/translate-with-ai', [MessagesController::class, 'translateWithAi'])
+        ->middleware(['can:'.Translate::SAVE_TRANSLATIONS_PERMISSION, 'can:'.Translate::TRANSLATE_WITH_AI_PERMISSION]);
 
     Route::post('export/export', [ExportController::class, 'export'])->middleware('can:'.Translate::EXPORT_TRANSLATIONS_PERMISSION);
     Route::post('import/import', [ImportController::class, 'import'])->middleware('can:'.Translate::IMPORT_TRANSLATIONS_PERMISSION);
@@ -26,6 +28,7 @@ Route::middleware(['auth', 'can:accessCp', 'can:'.Translate::ACCESS_PLUGIN_PERMI
         Route::post('utilities/import', [UtilitiesController::class, 'import']);
         Route::post('utilities/export', [UtilitiesController::class, 'export']);
         Route::post('utilities/delete', [UtilitiesController::class, 'delete']);
+        Route::post('utilities/translate-empty', [UtilitiesController::class, 'translateEmpty'])->middleware('can:'.Translate::TRANSLATE_WITH_AI_PERMISSION);
     });
 
     Route::middleware('can:'.Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION)->group(function () {

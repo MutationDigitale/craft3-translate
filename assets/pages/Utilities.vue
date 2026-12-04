@@ -10,6 +10,31 @@
       <hr class="my-lg">
     </template>
 
+    <template v-if="ai.allowed">
+      <!-- Translates the empty messages with AI, in the queue -->
+      <div class="py-4 ai-utility">
+        <h2 class="cp-h2 mb-3">{{ t('Translate empty messages with AI') }}</h2>
+        <p class="mb-3">{{ t('Translate the messages without a translation in the chosen languages, with the AI provider of Settings → AI. The translations are saved in the queue.') }}</p>
+        <div v-if="!ai.available" class="mb-3">
+          <craft-callout variant="warning">{{ t('No AI provider is available for translating: choose one in Settings → AI.') }}</craft-callout>
+        </div>
+        <form v-else class="ai-utility__form" @submit.prevent="translateEmpty">
+          <craft-select :label="t('Category')">
+            <select slot="input" class="form-control ai-category-select" v-model="aiCategory">
+              <option value="">{{ t('All categories') }}</option>
+              <option v-for="option in ai.categories" :key="option.value" :value="option.value">{{ option.label }}</option>
+            </select>
+          </craft-select>
+          <AiLanguagesFields v-model:source="aiSource" v-model:targets="aiTargets" :languages="aiLanguages"></AiLanguagesFields>
+          <div>
+            <craft-button type="submit" variant="accent" class="ai-translate-btn" :loading="running === aiAction || null"
+                          :disabled="running !== null || aiTargets.length === 0 || null">{{ t('Translate') }}</craft-button>
+          </div>
+        </form>
+      </div>
+      <hr class="my-lg">
+    </template>
+
     <div class="py-4">
       <h2 class="cp-h2 mb-3">{{ t('Delete all database translations') }}</h2>
       <!-- The callout is `display: contents`: the margin goes on its wrapper -->
@@ -23,13 +48,16 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { CpContainer, getActionUrl, useAppLayout } from '@craftcms/cp';
-import { translate as t } from '../helpers';
+import { CpContainer, getActionUrl, showError, showNotice, useAppLayout } from '@craftcms/cp';
+import { postAction, translate as t } from '../helpers';
+import AiLanguagesFields from '../components/AiLanguagesFields.vue';
 
 const props = defineProps({
   title: String,
+  // The translation of the empty messages with AI (see UtilitiesController)
+  ai: { type: Object, default: () => ({ allowed: false, available: false, categories: [], languages: [] }) },
 });
 
 useAppLayout(() => ({ title: props.title }));
@@ -77,9 +105,47 @@ function run (action) {
   });
 }
 
+const aiAction = 'translations-admin/utilities/translate-empty';
+const aiLanguages = computed(() => props.ai.languages.map(language => ({ id: language.value, label: language.label })));
+const aiCategory = ref('');
+// The messages themselves as the source, and the languages other than the first one (usually the language of the
+// messages) as the targets
+const aiSource = ref('');
+const aiTargets = ref(aiLanguages.value.slice(1).map(language => language.id));
+
+// Queued: the server answers right away, the translations are saved by the jobs
+function translateEmpty () {
+  if (running.value !== null || aiTargets.value.length === 0) {
+    return;
+  }
+  running.value = aiAction;
+  postAction(aiAction, { category: aiCategory.value, sourceLanguage: aiSource.value, targetLanguages: aiTargets.value })
+    .then((response) => {
+      if (response.data.success) {
+        showNotice(response.data.message);
+      } else {
+        showError(response.data.error || t('The translation with AI couldn’t be queued.'));
+      }
+    })
+    .catch(() => {
+      showError(t('The translation with AI couldn’t be queued.'));
+    })
+    .finally(() => {
+      running.value = null;
+    });
+}
+
 function deleteAll () {
   if (window.confirm(t('Are you sure you want to delete all database translations? This action is irreversible.'))) {
     run(deleteAction);
   }
 }
 </script>
+
+<style scoped>
+.ai-utility__form {
+  display: grid;
+  gap: var(--c-spacing-lg);
+  max-width: 32rem;
+}
+</style>

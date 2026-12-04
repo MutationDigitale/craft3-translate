@@ -1,21 +1,31 @@
 {
-  "_CategoryField-DLfaQQ8f.js": {
-    "file": "assets/CategoryField-DLfaQQ8f.js",
-    "name": "CategoryField",
+  "_AiLanguagesFields-CmTEvDGg.css": {
+    "file": "assets/AiLanguagesFields-CmTEvDGg.css",
+    "src": "_AiLanguagesFields-CmTEvDGg.css"
+  },
+  "_AiLanguagesFields-DVnMUoRm.js": {
+    "file": "assets/AiLanguagesFields-DVnMUoRm.js",
+    "name": "AiLanguagesFields",
     "imports": [
-      "_helpers-Dxw-G-7t.js"
+      "__plugin-vue_export-helper-DhaL71eE.js"
+    ],
+    "css": [
+      "assets/AiLanguagesFields-CmTEvDGg.css"
     ]
   },
-  "__plugin-vue_export-helper-BDNMzG2s.js": {
-    "file": "assets/_plugin-vue_export-helper-BDNMzG2s.js",
+  "_CategoryField-CGJIrdOa.js": {
+    "file": "assets/CategoryField-CGJIrdOa.js",
+    "name": "CategoryField",
+    "imports": [
+      "__plugin-vue_export-helper-DhaL71eE.js"
+    ]
+  },
+  "__plugin-vue_export-helper-DhaL71eE.js": {
+    "file": "assets/_plugin-vue_export-helper-DhaL71eE.js",
     "name": "_plugin-vue_export-helper"
   },
-  "_helpers-Dxw-G-7t.js": {
-    "file": "assets/helpers-Dxw-G-7t.js",
-    "name": "helpers"
-  },
   "assets/cp.js": {
-    "file": "assets/cp-J2L8-g_8.js",
+    "file": "assets/cp-B8AR85_r.js",
     "name": "cp",
     "src": "assets/cp.js",
     "isEntry": true,
@@ -27,53 +37,55 @@
     ]
   },
   "assets/pages/Export.vue": {
-    "file": "assets/Export-DuqptUSX.js",
+    "file": "assets/Export-CGee82d6.js",
     "name": "Export",
     "src": "assets/pages/Export.vue",
     "isDynamicEntry": true,
     "imports": [
-      "_CategoryField-DLfaQQ8f.js",
-      "_helpers-Dxw-G-7t.js",
-      "__plugin-vue_export-helper-BDNMzG2s.js"
+      "_CategoryField-CGJIrdOa.js",
+      "__plugin-vue_export-helper-DhaL71eE.js"
     ],
     "css": [
       "assets/Export-N-mHqdcJ.css"
     ]
   },
   "assets/pages/Import.vue": {
-    "file": "assets/Import-Cg0pzyeM.js",
+    "file": "assets/Import-BTcWiFyh.js",
     "name": "Import",
     "src": "assets/pages/Import.vue",
     "isDynamicEntry": true,
     "imports": [
-      "_CategoryField-DLfaQQ8f.js",
-      "_helpers-Dxw-G-7t.js",
-      "__plugin-vue_export-helper-BDNMzG2s.js"
+      "_CategoryField-CGJIrdOa.js",
+      "__plugin-vue_export-helper-DhaL71eE.js"
     ],
     "css": [
       "assets/Import-DnmfpyVX.css"
     ]
   },
   "assets/pages/Messages.vue": {
-    "file": "assets/Messages-DoywqS4Z.js",
+    "file": "assets/Messages-Do7-nYLd.js",
     "name": "Messages",
     "src": "assets/pages/Messages.vue",
     "isDynamicEntry": true,
     "imports": [
-      "_helpers-Dxw-G-7t.js",
-      "__plugin-vue_export-helper-BDNMzG2s.js"
+      "__plugin-vue_export-helper-DhaL71eE.js",
+      "_AiLanguagesFields-DVnMUoRm.js"
     ],
     "css": [
-      "assets/Messages-BIVI3_I0.css"
+      "assets/Messages-B1fx-RP9.css"
     ]
   },
   "assets/pages/Utilities.vue": {
-    "file": "assets/Utilities-DOEqz-Cn.js",
+    "file": "assets/Utilities-B3dkQGEr.js",
     "name": "Utilities",
     "src": "assets/pages/Utilities.vue",
     "isDynamicEntry": true,
     "imports": [
-      "_helpers-Dxw-G-7t.js"
+      "__plugin-vue_export-helper-DhaL71eE.js",
+      "_AiLanguagesFields-DVnMUoRm.js"
+    ],
+    "css": [
+      "assets/Utilities-CAaV_Q8p.css"
     ]
   }
 }

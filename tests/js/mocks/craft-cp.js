@@ -143,3 +143,14 @@ export const PaginationControls = defineComponent({
     ]);
   },
 });
+
+// The dialog: its content while it's active
+export const Modal = defineComponent({
+  // eslint-disable-next-line vue/multi-word-component-names -- Craft's component name
+  name: 'Modal',
+  props: { isActive: Boolean, label: String, width: String },
+  emits: ['close'],
+  setup (props, { slots }) {
+    return () => props.isActive ? h('div', { class: 'modal', role: 'dialog', 'aria-label': props.label }, slots.default?.()) : null;
+  },
+});

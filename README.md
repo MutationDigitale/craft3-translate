@@ -41,6 +41,7 @@ You can now edit your translations in the control panel `/admin/translations-adm
 Users need the **Access Translations** permission (named after the **Plugin Name** setting) to see the translations. You also have special permissions for the Translations admin plugin:
 - Save translations
 - Save HTML in translations
+- Translate with AI
 - Add translations
 - Delete translations
 - Export translations
@@ -100,6 +101,15 @@ The Export button of the messages page exports the selected messages, or the who
 The files saved by spreadsheet apps can be imported as is: the delimiter (comma, semicolon or tab) and the encoding (UTF-8, UTF-16 or Windows-1252) are detected automatically. An empty cell clears the translation, and when a key is in the file more than once, its last row wins.
 
 A file isn't imported when it has new or changed translations with HTML and the user can't save HTML in translations (see [Permissions](#permissions)). The same applies to the translations saved or pasted in the messages page.
+
+## Translate with AI
+
+The plugin adds a **Translate static messages** task to the AI settings of Craft (**Settings → AI**), where you choose its provider and model (or use the default ones). The model needs to support structured output.
+
+- In the messages page, select messages (or all the results of the category), then **Actions → Translate with AI…**. Choose the language to translate from (or the messages themselves, their keys), and the languages to translate to. Only the empty translations are filled, unless **Replace the existing translations** is checked.
+- In the utilities, **Translate empty messages with AI** translates the messages without a translation in the chosen languages, of one category or of all of them.
+
+The translations run in the queue, in batches of 20 messages, and are saved as they're translated (the queue needs to run, e.g. with `php artisan queue:work`). The placeholders (e.g. `{name}`) and the ICU syntax are kept: a translation whose placeholders differ from the text's isn't saved. Users need the **Save translations** and **Translate with AI** permissions; the AI provider can cost money.
 
 ## Console commands
 

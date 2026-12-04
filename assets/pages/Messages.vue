@@ -17,7 +17,8 @@
         <TranslationsList :current-category="category" :save-permission="permissions.save"></TranslationsList>
         <div id="footer">
           <TranslationsFooter :add-permission="permissions.add"
-                              :delete-permission="permissions.delete"></TranslationsFooter>
+                              :delete-permission="permissions.delete"
+                              :ai-permission="permissions.translateWithAi"></TranslationsFooter>
         </div>
       </div>
     </div>
