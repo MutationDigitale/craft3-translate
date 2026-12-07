@@ -10,9 +10,12 @@ use function CraftCms\Cms\t;
 
 class ExportCommand extends Command
 {
+    use ChoosesCategoriesAndLanguages;
     use CraftCommand;
 
-    protected $signature = 'translations-admin:export';
+    protected $signature = 'translations-admin:export
+                            {--category=* : Only export these categories (all of them by default)}
+                            {--language=* : Only export these languages (all the site languages by default)}';
 
     protected $description = 'Exports the database translations to PHP files.';
 
@@ -20,7 +23,13 @@ class ExportCommand extends Command
 
     public function handle(ExportService $export): int
     {
-        $count = $export->exportDatabaseTranslationsToPhp();
+        $categories = $this->chosenCategories();
+        $languages = $categories === false ? false : $this->chosenLanguages();
+        if ($categories === false || $languages === false) {
+            return self::FAILURE;
+        }
+
+        $count = $export->exportDatabaseTranslationsToPhp($categories, $languages);
 
         if (is_int($count)) {
             $this->components->success(t('{count} translation(s) exported to PHP files.', ['count' => $count], 'translations-admin'));

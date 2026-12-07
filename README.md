@@ -138,8 +138,10 @@ E.g. ask the assistant to "translate the empty French translations of the site c
 php artisan translations-admin:import   # Import PHP translations to the database
 php artisan translations-admin:export   # Export database translations to PHP files (not the empty ones)
 php artisan translations-admin:delete   # Delete all database translations
-php artisan translations-admin:parse    # Parse the templates for missing translations (--category=site for some categories)
+php artisan translations-admin:parse    # Parse the templates for missing translations
 ```
+
+The `import`, `export` and `parse` commands handle every category, and every site language for `import` and `export`, unless they're given some with `--category` and `--language` (repeated for more than one, e.g. `php artisan translations-admin:export --category=site --language=fr --language=fr-CA`).
 
 The PHP translation files are in the `lang` folder (e.g. `lang/fr-CA/site.php`), the one Craft 6 reads: move the files of a Craft 5 `@translations` alias there. The commands of the Craft 5 versions (`php craft translations-admin/utilities/import`, etc.) still work.
 

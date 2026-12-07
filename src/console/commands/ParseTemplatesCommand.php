@@ -4,13 +4,13 @@ namespace mutation\translate\console\commands;
 
 use CraftCms\Cms\Console\CraftCommand;
 use Illuminate\Console\Command;
-use mutation\translate\models\Settings;
 use mutation\translate\services\TemplateService;
 
 use function CraftCms\Cms\t;
 
 class ParseTemplatesCommand extends Command
 {
+    use ChoosesCategoriesAndLanguages;
     use CraftCommand;
 
     protected $signature = 'translations-admin:parse
@@ -18,17 +18,14 @@ class ParseTemplatesCommand extends Command
 
     protected $description = 'Parses the site templates and adds their missing messages to the database.';
 
-    public function handle(TemplateService $template, Settings $settings): int
+    public function handle(TemplateService $template): int
     {
-        $categories = $this->option('category');
-        $unknown = array_diff($categories, $settings->getCategories());
-        if ($unknown !== []) {
-            $this->components->error(t('Unknown categories: {categories}.', ['categories' => implode(', ', $unknown)], 'translations-admin'));
-
+        $categories = $this->chosenCategories();
+        if ($categories === false) {
             return self::FAILURE;
         }
 
-        $count = $template->parseTemplates($categories !== [] ? array_values(array_unique($categories)) : null);
+        $count = $template->parseTemplates($categories);
         $this->components->success(t('{count} translation(s) imported.', ['count' => $count], 'translations-admin'));
 
         return self::SUCCESS;

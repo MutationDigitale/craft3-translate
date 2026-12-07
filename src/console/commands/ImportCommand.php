@@ -10,9 +10,12 @@ use function CraftCms\Cms\t;
 
 class ImportCommand extends Command
 {
+    use ChoosesCategoriesAndLanguages;
     use CraftCommand;
 
-    protected $signature = 'translations-admin:import';
+    protected $signature = 'translations-admin:import
+                            {--category=* : Only import these categories (all of them by default)}
+                            {--language=* : Only import these languages (all the site languages by default)}';
 
     protected $description = 'Imports the PHP translations to the database.';
 
@@ -20,7 +23,13 @@ class ImportCommand extends Command
 
     public function handle(ImportService $import): int
     {
-        $count = $import->importPhpTranslationsToDatabase();
+        $categories = $this->chosenCategories();
+        $languages = $categories === false ? false : $this->chosenLanguages();
+        if ($categories === false || $languages === false) {
+            return self::FAILURE;
+        }
+
+        $count = $import->importPhpTranslationsToDatabase($categories, $languages);
 
         if (is_int($count)) {
             $this->components->success(t('{count} translation(s) imported to the database.', ['count' => $count], 'translations-admin'));
