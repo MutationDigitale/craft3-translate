@@ -53,7 +53,7 @@ Users need the **Access Translations** permission (named after the **Plugin Name
 | Delete messages | Deleting messages and their translations | |
 | Export translations | Downloading CSV files | |
 | Import translations | Importing CSV files (adds their messages and replaces the translations) | |
-| Use translations utilities | Parsing the templates, and importing or exporting the PHP translation files | |
+| Use translations utilities | Parsing the templates, and importing or exporting the PHP translation files | Save translations, to import the PHP files |
 
 Two optional permissions limit what the others apply to:
 - **Only some languages**: only the checked languages can be saved, pasted, imported (CSV or PHP files) or translated with AI. The other languages are read-only on the messages page.
@@ -143,6 +143,8 @@ php artisan translations-admin:delete   # Delete all database translations
 The PHP translation files are in the `lang` folder (e.g. `lang/fr-CA/site.php`). The commands of the Craft 5 versions (`php craft translations-admin/utilities/import`, etc.) still work.
 
 ## GraphQL
+
+The `staticMessages` query is available to the GraphQL schemas with **Query for static messages** checked (under the plugin's name, in **Settings → GraphQL → Schemas**), including the public schema. It returns the translations of every category and language.
 
 Query static messages this way:
 ```GRAPHQL

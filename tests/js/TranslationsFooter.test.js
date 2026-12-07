@@ -263,6 +263,19 @@ describe('the translations with AI being watched', () => {
       await vi.advanceTimersByTimeAsync(3000);
       expect(sendActionRequest).toHaveBeenLastCalledWith('GET', 'translations-admin/messages/ai-jobs', expect.objectContaining({ params: { uids: 'job-1' } }));
       expect(wrapper.find('.ai-jobs-status').text()).toBe('Translating with AI: 1 of 2 translations');
+      // Announced without the progress, which changes at each check
+      expect(wrapper.find('.ai-jobs [role=status]').text()).toBe('Translating with AI…');
+      expect(wrapper.find('.ai-jobs-status').attributes('role')).toBeUndefined();
+
+      // Not checked while the tab is hidden, and checked as soon as it's shown again
+      const calls = sendActionRequest.mock.calls.length;
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(sendActionRequest.mock.calls.length).toBe(calls);
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await flushPromises();
+      expect(sendActionRequest.mock.calls.length).toBe(calls + 1);
 
       const refreshRequest = store.state.refreshRequest;
       sendActionRequest.mockResolvedValue({ data: { jobs: { 'job-1': { status: 'done', progress: 100, label: null, error: null } } } });

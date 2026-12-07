@@ -143,7 +143,15 @@ class ImportService
         $columns = $this->getLanguageColumns($headers, $languageNames);
         // Only the languages the user can save translations in (the other columns are ignored, and told)
         if ($languages !== null) {
+            $languageColumns = $columns;
             $columns = array_filter($columns, fn (string $locale) => in_array($locale, $languages, true));
+
+            // The file has languages, but the user can't save any of them: not the "no language column" error
+            if ($languageColumns !== [] && $columns === []) {
+                throw new InvalidArgumentException(t('You aren’t allowed to save the translations of the languages of this file ({languages}).', category: 'translations-admin', parameters: [
+                    'languages' => implode(', ', array_unique($languageColumns)),
+                ]));
+            }
         }
 
         // Not imported by position: the translations would be saved in the wrong languages if the columns aren't in the

@@ -551,6 +551,62 @@ describe('the translations list', () => {
     expect(checkedIds()).toEqual([]);
   });
 
+  it('loads the translations again after a save made during a refresh, so the refresh doesn\'t show older values', async () => {
+    const { wrapper } = await mountList(items(1));
+    await textarea(wrapper, 'Item 001', 'fr').setValue('Saved');
+    const sent = clone(store.state.modifiedMessages);
+
+    // The refresh (e.g. once a translation with AI is done) reads the translations before the save
+    let answerStale;
+    sendActionRequest.mockReturnValueOnce(new Promise((resolve) => {
+      answerStale = resolve;
+    }));
+    store.commit('requestRefresh');
+    await flushPromises();
+    // The save completes first
+    store.commit('setLastSave', { messages: sent, loadCount: store.state.loadCount });
+    // Then the stale response arrives, and the refresh is made again
+    sendActionRequest.mockResolvedValue({ data: { languages: structuredClone(languages), sourceMessages: [sourceMessage(1, 'Item 001', { fr: 'Saved' })] } });
+    answerStale({ data: { languages: structuredClone(languages), sourceMessages: items(1) } });
+    await flushPromises();
+
+    expect(textarea(wrapper, 'Item 001', 'fr').element.value).toBe('Saved');
+    expect(store.state.originalSourceMessages[0].languages.fr).toBe('Saved');
+    expect(store.state.modifiedMessages).toEqual({});
+  });
+
+  it('keeps the fields editable while messages are added or deleted, but not while loading', async () => {
+    const { wrapper } = await mountList([sourceMessage(1, 'Busy')]);
+
+    store.commit('setIsAdding', true);
+    await wrapper.vm.$nextTick();
+    expect(textarea(wrapper, 'Busy', 'fr').attributes('readonly')).toBeUndefined();
+    expect(wrapper.find('.translations-list').attributes('aria-busy')).toBe('true');
+    store.commit('setIsAdding', false);
+    store.commit('setIsDeleting', true);
+    await wrapper.vm.$nextTick();
+    expect(textarea(wrapper, 'Busy', 'fr').attributes('readonly')).toBeUndefined();
+    store.commit('setIsDeleting', false);
+  });
+
+  it('keeps showing a translation filled under the "Empty in" filter when other messages are deleted', async () => {
+    store.commit('setEmptyMessages', 'fr');
+    const { wrapper } = await mountList([sourceMessage(1, 'First'), sourceMessage(2, 'Second'), sourceMessage(3, 'Done', { fr: 'Fait' })]);
+    expect(displayedKeys(wrapper)).toEqual(['First', 'Second']);
+
+    await textarea(wrapper, 'First', 'fr').setValue('Premier');
+    await store.dispatch('removeSourceMessages', [2]);
+    await flushPromises();
+    expect(displayedKeys(wrapper)).toEqual(['First']);
+
+    // Until the filter is chosen again
+    store.commit('setEmptyMessages', false);
+    await flushPromises();
+    store.commit('setEmptyMessages', 'fr');
+    await flushPromises();
+    expect(displayedKeys(wrapper)).toEqual([]);
+  });
+
   it('tells the screen readers when it loads, and can\'t be edited while busy', async () => {
     const { wrapper } = await mountList([sourceMessage(1, 'Busy')]);
     expect(wrapper.find('[role=status]').text()).toBe('');
@@ -572,5 +628,12 @@ describe('the translations list', () => {
     await flushPromises();
 
     expect(wrapper.find('craft-empty').attributes('label')).toBe('Translations could not be loaded');
+
+    // Loaded again with the button
+    sendActionRequest.mockResolvedValue({ data: { languages: structuredClone(languages), sourceMessages: [sourceMessage(1, 'Hello')] } });
+    await wrapper.find('.retry-load-btn').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.retry-load-btn').exists()).toBe(false);
+    expect(displayedKeys(wrapper)).toEqual(['Hello']);
   });
 });

@@ -1,12 +1,17 @@
 <template>
-  <!-- The progress of the translations with AI being watched, like the job progress of Craft's sidebar -->
-  <div v-if="jobs.length > 0" class="ai-jobs-status" role="status">
-    <craft-spinner v-if="!waiting"></craft-spinner>
-    <craft-icon v-else name="clock" aria-hidden="true"></craft-icon>
-    <span>
-      {{ text }}
-      <a v-if="waiting && queueManagerUrl" :href="queueManagerUrl">{{ craftT('Queue Manager', {}, 'app') }}</a>
-    </span>
+  <div class="ai-jobs">
+    <!-- Announced by the screen readers when the state changes, not at each progress (checked every few seconds). Always
+         in the page: a live region added with its text isn't always announced. -->
+    <span class="sr-only" role="status">{{ announcement }}</span>
+    <!-- The progress of the translations with AI being watched, like the job progress of Craft's sidebar -->
+    <div v-if="jobs.length > 0" v-bind="$attrs" class="ai-jobs-status">
+      <craft-spinner v-if="!waiting"></craft-spinner>
+      <craft-icon v-else name="clock" aria-hidden="true"></craft-icon>
+      <span>
+        {{ text }}
+        <a v-if="waiting && queueManagerUrl" :href="queueManagerUrl">{{ craftT('Queue Manager', {}, 'app') }}</a>
+      </span>
+    </div>
   </div>
 </template>
 
@@ -14,6 +19,9 @@
 import { computed } from 'vue';
 import { getCpUrl, t as craftT } from '@craftcms/cp';
 import { translate as t } from '../helpers';
+
+// The class of the parent goes on the progress (the root only holds it and the announcement)
+defineOptions({ inheritAttrs: false });
 
 const props = defineProps({
   jobs: { type: Array, default: () => [] },
@@ -24,6 +32,17 @@ const props = defineProps({
 const job = computed(() => props.jobs.find(job => job.status === 'running') ?? props.jobs[0]);
 const waiting = computed(() => job.value?.status !== 'running' && props.jobs.every(job => props.isWaitingForQueue(job)));
 const queueManagerUrl = computed(() => getCpUrl('utilities/queue-manager'));
+
+// Without the progress, which changes every few seconds
+const announcement = computed(() => {
+  if (!job.value) {
+    return '';
+  }
+  if (job.value.status === 'running') {
+    return t('Translating with AI…');
+  }
+  return waiting.value ? t('The translation with AI is waiting for the queue to run.') : t('The translation with AI is queued.');
+});
 
 const text = computed(() => {
   if (!job.value) {
@@ -45,6 +64,11 @@ const text = computed(() => {
 </script>
 
 <style scoped>
+/* Only the progress takes space in the layout (e.g. no gap when nothing is watched) */
+.ai-jobs {
+  display: contents;
+}
+
 .ai-jobs-status {
   display: flex;
   align-items: center;

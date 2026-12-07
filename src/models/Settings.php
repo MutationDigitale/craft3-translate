@@ -118,6 +118,15 @@ class Settings extends PluginSettings
                         'categories' => implode(', ', $invalid),
                     ], 'translations-admin'));
                 }
+                // The permissions are case-insensitive (e.g. "Only some categories" would give both or none), and so are
+                // MySQL's comparisons
+                $categories = self::normalizeCategories($value);
+                $sameCase = array_diff_key($categories, array_unique(array_map('mb_strtolower', $categories)));
+                if ($sameCase !== []) {
+                    $fail(t('Categories can’t only differ by case: {categories}.', [
+                        'categories' => implode(', ', $sameCase),
+                    ], 'translations-admin'));
+                }
             }],
             'gqlCacheInvalidation' => [Rule::in([self::GQL_CACHE_INVALIDATION_ALL, self::GQL_CACHE_INVALIDATION_STATIC_MESSAGES])],
         ];

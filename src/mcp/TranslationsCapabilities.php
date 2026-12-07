@@ -61,11 +61,12 @@ readonly class TranslationsCapabilities
         $locales = LocaleHelper::getSiteLocales();
         $languageIds = array_map(fn ($locale) => $locale->id, $locales);
         $emptyCounts = $this->sourceMessages->getEmptyCounts($categories, $languageIds);
+        $messageCounts = $this->sourceMessages->getMessageCounts($categories);
 
         return [
             'categories' => array_map(fn (string $category) => [
                 'category' => $category,
-                'messages' => count($this->sourceMessages->getSourceMessageIdsByCategory($category)),
+                'messages' => $messageCounts[$category] ?? 0,
                 'empty' => $emptyCounts[$category] ?? [],
             ], $categories),
             'languages' => array_map(fn ($locale) => [
@@ -143,7 +144,8 @@ readonly class TranslationsCapabilities
     #[McpTool(
         name: 'translations_save',
         description: 'Saves translations of messages of a category in one language (static message translations of the Translations admin plugin). Only fills the empty translations unless overwrite is true.',
-        annotations: new ToolAnnotations(destructiveHint: false, idempotentHint: true),
+        // Destructive: with overwrite, existing translations are replaced (MCP clients ask to confirm)
+        annotations: new ToolAnnotations(destructiveHint: true, idempotentHint: true),
     )]
     #[RequiresPermission(Translate::ACCESS_PLUGIN_PERMISSION)]
     #[RequiresPermission(Translate::SAVE_TRANSLATIONS_PERMISSION)]

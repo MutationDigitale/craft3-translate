@@ -11,12 +11,14 @@ use CraftCms\Cms\Support\Url;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobQueued;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\jobs\TranslateWithAiJob;
 use mutation\translate\models\Settings;
 
+use function CraftCms\Cms\currentUser;
 use function CraftCms\Cms\t;
 
 /**
@@ -25,6 +27,9 @@ use function CraftCms\Cms\t;
 abstract class Controller
 {
     use RespondsWithFlash;
+
+    /** How long the owner of a translation with AI is kept, to show its progress (see aiJobs()) */
+    private const int AI_JOB_OWNER_DAYS = 7;
 
     public function __construct(
         protected readonly Settings $settings,
@@ -107,12 +112,21 @@ abstract class Controller
         $categories = $request->input($name);
 
         abort_if(
-            ! is_array($categories) || $categories === [] || array_diff($categories, $accessible) !== [],
+            ! self::isStringList($categories) || array_diff($categories, $accessible) !== [],
             400,
             t('Invalid category.', category: 'translations-admin'),
         );
 
         return array_values(array_intersect($accessible, $categories));
+    }
+
+    /**
+     * Returns whether a request param is a non-empty list of strings (e.g. not `categories[0][]=…`, which `array_diff()`
+     * can't compare).
+     */
+    protected static function isStringList(mixed $value): bool
+    {
+        return is_array($value) && $value !== [] && array_all($value, fn ($item) => is_string($item));
     }
 
     /**
@@ -130,7 +144,7 @@ abstract class Controller
         $languages = $request->input($name);
 
         abort_if(
-            ! is_array($languages) || $languages === [] || array_diff($languages, $siteLocaleIds) !== [],
+            ! self::isStringList($languages) || array_diff($languages, $siteLocaleIds) !== [],
             400,
             'Invalid languages.',
         );
@@ -212,21 +226,35 @@ abstract class Controller
         });
         dispatch($job);
 
-        return is_string($uid) ? $uid : null;
+        if (! is_string($uid)) {
+            return null;
+        }
+        // Its progress is only shown to the user who queued it (see aiJobs())
+        Cache::put(self::aiJobOwnerKey($uid), currentUser()?->getCraftUserId(), now()->addDays(self::AI_JOB_OWNER_DAYS));
+
+        return $uid;
+    }
+
+    private static function aiJobOwnerKey(string $uid): string
+    {
+        return "translations-admin:ai-job-owner:{$uid}";
     }
 
     /**
      * Returns the progress of translations with AI, e.g. to show it and reload the translations once they're done: the
-     * status (`pending`, `running`, `failed` or `done`), the progress (0-100), its label and the error.
+     * status (`pending`, `running`, `failed` or `done`), the progress (0-100), its label and the error. Only for the jobs the
+     * user queued: the other ones (e.g. of another user or plugin) are `done`, like the unknown ones.
      */
     public function aiJobs(Request $request): JsonResponse
     {
-        $uids = array_slice(array_filter(explode(',', (string) $request->query('uids')), fn ($uid) => preg_match('/^[\w-]{1,64}$/', $uid)), 0, 50);
+        $uids = $request->query('uids');
+        $uids = array_slice(array_filter(explode(',', is_string($uids) ? $uids : ''), fn ($uid) => preg_match('/^[\w-]{1,64}$/', $uid)), 0, 50);
         $progress = app(JobProgress::class);
+        $userId = currentUser()?->getCraftUserId();
 
         $jobs = [];
         foreach ($uids as $uid) {
-            $job = $progress->getProgress($uid);
+            $job = $userId !== null && Cache::get(self::aiJobOwnerKey($uid)) === $userId ? $progress->getProgress($uid) : null;
             // Not found: done and removed (or cancelled), there's nothing more to wait for
             $status = match ($job?->status) {
                 JobStatus::Pending, JobStatus::Delayed => 'pending',

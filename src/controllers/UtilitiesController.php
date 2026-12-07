@@ -41,6 +41,8 @@ class UtilitiesController extends Controller
 
         return $this->cpPage('Utilities', t('Utilities', category: 'translations-admin'), 'utilities', [
             'categories' => $this->getCategoryOptions(),
+            // The import of the PHP files saves translations
+            'canImport' => (bool) $user?->can(Translate::SAVE_TRANSLATIONS_PERMISSION),
             // The languages of the PHP files: imported only in the ones the user can save
             'languages' => array_map(fn (Locale $locale) => [
                 'value' => $locale->id,
@@ -64,7 +66,8 @@ class UtilitiesController extends Controller
 
     public function missing(): Response
     {
-        $count = $this->template->parseTemplates();
+        // Only in the categories the user can access (see the "Only some categories" permission)
+        $count = $this->template->parseTemplates($this->accessibleCategories());
 
         return $this->asSuccess(t('{count} translation(s) imported.', ['count' => $count], 'translations-admin'));
     }

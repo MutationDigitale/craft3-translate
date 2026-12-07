@@ -17,14 +17,14 @@
         </craft-checkbox>
       </fieldset>
     </div>
-    <p v-if="readOnlyLanguages.length > 0" :id="`${name}-import-hint`" class="files-utility__hint mb-3">
+    <p v-if="importAllowed && readOnlyLanguages.length > 0" :id="`${name}-import-hint`" class="files-utility__hint mb-3">
       {{ t('To import, uncheck the languages you aren’t allowed to change: {languages}.', { languages: readOnlyLanguages.join(', ') }) }}
     </p>
     <div class="flex gap-sm">
-      <craft-button type="button" variant="accent" :class="`${name}-import-btn`" :loading="running === importAction || null"
+      <craft-button v-if="importAllowed" type="button" variant="accent" :class="`${name}-import-btn`" :loading="running === importAction || null"
                     :disabled="running !== null || !canImport || null" :aria-describedby="readOnlyLanguages.length > 0 ? `${name}-import-hint` : null"
                     @click="run(importAction)">{{ t('Import') }}</craft-button>
-      <craft-button type="button" :class="`${name}-export-btn`" :loading="running === exportAction || null"
+      <craft-button type="button" :variant="importAllowed ? null : 'accent'" :class="`${name}-export-btn`" :loading="running === exportAction || null"
                     :disabled="running !== null || !hasChoice || null" @click="confirmExport">{{ t('Export') }}</craft-button>
     </div>
   </div>
@@ -44,6 +44,8 @@ const props = defineProps({
   categories: { type: Array, default: () => [] },
   // {value, label, editable}
   languages: { type: Array, default: () => [] },
+  // Whether the user can import (it saves translations)
+  importAllowed: { type: Boolean, default: true },
   importAction: { type: String, required: true },
   exportAction: { type: String, required: true },
   // The action that is running, or null

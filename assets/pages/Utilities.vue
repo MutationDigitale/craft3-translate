@@ -13,7 +13,7 @@
     <!-- The PHP translation files (e.g. lang/fr/site.php): Craft 6 falls back to the ones of the site category -->
     <FilesUtility name="php" :heading="t('PHP translation files')"
                   :instructions="t('Import the translations of the PHP files of the lang folder (e.g. lang/fr/site.php) to the database, or export the translations of the database to them. The import fills the empty translations of the database. The export replaces the files of the chosen categories and languages.')"
-                  :categories="categories" :languages="languages" :import-action="phpImportAction" :export-action="phpExportAction"
+                  :categories="categories" :languages="languages" :import-allowed="canImport" :import-action="phpImportAction" :export-action="phpExportAction"
                   :running="running" @run="run"></FilesUtility>
 
     <template v-if="ai.allowed">
@@ -59,6 +59,8 @@ const props = defineProps({
   categories: { type: Array, default: () => [] },
   // The site languages, of the PHP files: {value, label, editable}
   languages: { type: Array, default: () => [] },
+  // Whether the user can import the PHP files (it saves translations)
+  canImport: { type: Boolean, default: true },
   // The translation of the empty messages with AI (see UtilitiesController)
   ai: { type: Object, default: () => ({ allowed: false, available: false, categories: [], languages: [] }) },
 });

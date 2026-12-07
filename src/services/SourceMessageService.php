@@ -118,6 +118,28 @@ class SourceMessageService
     }
 
     /**
+     * Returns the number of messages of categories, without loading them.
+     *
+     * @param  string[]  $categories
+     * @return array<string, int> By category (0 when it has no message)
+     */
+    public function getMessageCounts(array $categories): array
+    {
+        if ($categories === []) {
+            return [];
+        }
+
+        $counts = DB::table(SourceMessage::TABLE)
+            ->whereIn('category', $categories)
+            ->groupBy('category')
+            // An alias: the databases name the column differently (e.g. `count` on PostgreSQL)
+            ->selectRaw('category, COUNT(*) as total')
+            ->pluck('total', 'category');
+
+        return array_combine($categories, array_map(fn (string $category) => (int) ($counts[$category] ?? 0), $categories));
+    }
+
+    /**
      * Returns the number of empty translations of the messages, by category and language: the ones without a translation, or
      * a blank one.
      *
@@ -131,12 +153,7 @@ class SourceMessageService
             return [];
         }
 
-        $totals = DB::table(SourceMessage::TABLE)
-            ->whereIn('category', $categories)
-            ->groupBy('category')
-            // An alias: the databases name the column differently (e.g. `count` on PostgreSQL)
-            ->selectRaw('category, COUNT(*) as total')
-            ->pluck('total', 'category');
+        $totals = $this->getMessageCounts($categories);
 
         $translated = [];
         $rows = DB::table(SourceMessage::TABLE, 's')

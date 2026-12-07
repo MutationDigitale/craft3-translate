@@ -108,4 +108,13 @@ describe('the translation files', () => {
     expect(wrapper.find('.php-import-btn').attributes('disabled')).toBeUndefined();
     expect(wrapper.find('#php-import-hint').exists()).toBe(false);
   });
+
+  it('only offers the export without the permission to save translations', () => {
+    const limited = [languages[0], { ...languages[1], editable: false }];
+    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai, categories, languages: limited, canImport: false } });
+
+    expect(wrapper.find('.php-import-btn').exists()).toBe(false);
+    expect(wrapper.find('#php-import-hint').exists()).toBe(false);
+    expect(wrapper.find('.php-export-btn').attributes('variant')).toBe('accent');
+  });
 });

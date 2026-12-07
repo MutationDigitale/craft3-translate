@@ -3,11 +3,17 @@
 namespace mutation\translate\gql;
 
 use CraftCms\Cms\Element\ElementCaches;
+use CraftCms\Cms\Gql\Events\GqlSchemaComponentsResolving;
 use CraftCms\Cms\Gql\GqlEntityRegistry;
+use CraftCms\Cms\Gql\GqlHelper;
 use CraftCms\Cms\Gql\Queries\Query;
+use CraftCms\Cms\User\Elements\User;
 use GraphQL\Type\Definition\ObjectType;
 use GraphQL\Type\Definition\Type;
 use mutation\translate\services\SourceMessageService;
+use mutation\translate\Translate;
+
+use function CraftCms\Cms\t;
 
 /**
  * The `staticMessages` GraphQL query: the translations of messages, by language and category.
@@ -20,8 +26,28 @@ class StaticMessagesQuery extends Query
      */
     public const CACHE_TAG = 'translations-admin:staticMessages';
 
+    /** The GraphQL schema option allowing the query (Settings → GraphQL → Schemas) */
+    public const SCHEMA_COMPONENT = 'translationsAdmin.staticMessages';
+
+    /**
+     * Adds the option allowing the query to the GraphQL schemas, like Craft's queries: the schemas without it (e.g. the
+     * public one) can't query the translations.
+     */
+    public static function registerSchemaComponent(GqlSchemaComponentsResolving $event): void
+    {
+        $event->queries[Translate::getInstance()->name][self::SCHEMA_COMPONENT.':read'] = [
+            'label' => t('Query for static messages', category: 'translations-admin'),
+            'info' => t('Adds the “staticMessages” query: the translations of every category and language.', category: 'translations-admin'),
+            'authenticated' => fn (User $user): bool => $user->can(Translate::ACCESS_PLUGIN_PERMISSION),
+        ];
+    }
+
     public static function getQueries(bool $checkToken = true): array
     {
+        if ($checkToken && ! GqlHelper::canSchema(self::SCHEMA_COMPONENT)) {
+            return [];
+        }
+
         return [
             'staticMessages' => [
                 'type' => Type::listOf(self::getStaticMessageType()),

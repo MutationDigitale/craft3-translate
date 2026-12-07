@@ -50,7 +50,7 @@ class MessagesController extends Controller
             'categories' => $categories,
             'category' => $category,
             // The messages with an empty translation in a language (e.g. from the "Missing translations" widget)
-            'empty' => in_array($empty = (string) $request->query('empty', ''), LocaleHelper::getSiteLocaleIds(), true) ? $empty : null,
+            'empty' => in_array($empty = $request->query('empty'), LocaleHelper::getSiteLocaleIds(), true) ? $empty : null,
             'permissions' => [
                 'save' => (bool) $user?->can(Translate::SAVE_TRANSLATIONS_PERMISSION),
                 'add' => (bool) $user?->can(Translate::ADD_TRANSLATIONS_PERMISSION),
@@ -216,7 +216,12 @@ class MessagesController extends Controller
     public function save(Request $request): JsonResponse
     {
         $translations = $request->input('translations');
-        abort_if(! is_array($translations), 400, 'Invalid translations.');
+        // By language and message ID: a translation, or null (an empty string, see ConvertEmptyStringsToNull)
+        abort_if(
+            ! is_array($translations) || ! array_all($translations, fn ($items) => is_array($items) && array_all($items, fn ($translation) => $translation === null || is_string($translation))),
+            400,
+            'Invalid translations.',
+        );
 
         $ids = [];
         foreach ($translations as $items) {

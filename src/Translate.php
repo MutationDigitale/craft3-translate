@@ -5,6 +5,7 @@ namespace mutation\translate;
 use CraftCms\Cms\Ai\AiTasks;
 use CraftCms\Cms\Cms;
 use CraftCms\Cms\Cp\Data\NavItem;
+use CraftCms\Cms\Gql\Events\GqlSchemaComponentsResolving;
 use CraftCms\Cms\Mcp\CapabilityRegistry;
 use CraftCms\Cms\Plugin\Plugin;
 use CraftCms\Cms\Plugin\PluginSettings;
@@ -163,6 +164,8 @@ class Translate extends Plugin
             $this->callAfterResolving(AiTasks::class, fn (AiTasks $tasks) => $tasks->register(TranslateMessagesTask::class));
             // The translations tools of Craft's AI assistant and MCP server
             $this->callAfterResolving(CapabilityRegistry::class, fn (CapabilityRegistry $capabilities) => $capabilities->register(TranslationsCapabilities::class));
+            // The GraphQL schema option of the `staticMessages` query
+            Event::listen(GqlSchemaComponentsResolving::class, StaticMessagesQuery::registerSchemaComponent(...));
         }
     }
 
@@ -231,7 +234,7 @@ class Translate extends Plugin
             new Permission(
                 self::TRANSLATIONS_UTILITIES_PERMISSION,
                 t('Use translations utilities', category: 'translations-admin'),
-                info: t('Parse the templates, and import or export the PHP translation files.', category: 'translations-admin'),
+                info: t('Parse the templates, and import or export the PHP translation files. Importing also needs “Save translations”.', category: 'translations-admin'),
             ),
             new Permission(
                 PermissionHelper::LIMIT_LANGUAGES_PERMISSION,

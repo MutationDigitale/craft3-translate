@@ -42,6 +42,8 @@ export function useAiJobs ({ onDone = () => {}, onFailed = () => {} } = {}) {
   const now = ref(Date.now());
   let timer = null;
   let stopped = false;
+  // A check skipped while the tab is hidden: done when it's shown again
+  let pausedWhileHidden = false;
 
   function schedule () {
     clearTimeout(timer);
@@ -51,6 +53,11 @@ export function useAiJobs ({ onDone = () => {}, onFailed = () => {} } = {}) {
   }
 
   function poll () {
+    // Not while the tab is hidden (e.g. a long translation left running in another tab)
+    if (document.hidden) {
+      pausedWhileHidden = true;
+      return;
+    }
     const uids = jobs.value.map(job => job.uid);
     getAction('translations-admin/messages/ai-jobs', { uids: uids.join(',') })
       .then((response) => {
@@ -99,10 +106,19 @@ export function useAiJobs ({ onDone = () => {}, onFailed = () => {} } = {}) {
     return job.status === 'pending' && now.value - job.queuedAt > PENDING_HINT_DELAY;
   }
 
+  function onVisibilityChange () {
+    if (!document.hidden && pausedWhileHidden) {
+      pausedWhileHidden = false;
+      poll();
+    }
+  }
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
   schedule();
   onBeforeUnmount(() => {
     stopped = true;
     clearTimeout(timer);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
   });
 
   return { jobs, watchJob, isWaitingForQueue };

@@ -36,9 +36,10 @@ class TemplateService
     /**
      * Parses the site templates and adds the missing messages of the configured categories to the database, except the excluded ones.
      *
+     * @param  string[]|null  $categories  Only these categories of the settings (e.g. the ones a user can access), or null for all of them
      * @return int The number of messages added
      */
-    public function parseTemplates(): int
+    public function parseTemplates(?array $categories = null): int
     {
         $twig = Twig::get(TemplateMode::Site);
 
@@ -64,7 +65,7 @@ class TemplateService
         }
 
         $settings = $this->settings;
-        $categories = $settings->getCategories();
+        $categories = $categories === null ? $settings->getCategories() : array_intersect($settings->getCategories(), $categories);
         $sourceMessageService = $this->sourceMessages;
         $count = 0;
 

@@ -1,12 +1,16 @@
 <template>
-  <div class="translations-list" :class="{'translations-list--busy': isBusy}" :aria-busy="isBusy ? 'true' : null">
+  <div class="translations-list" :class="{'translations-list--busy': isLoading}" :aria-busy="isBusy ? 'true' : null">
     <!-- Announced by the screen readers -->
     <div class="sr-only" role="status">{{ isLoading ? t('Loading translations') : '' }}</div>
     <div v-if="isLoading && sourceMessages.length === 0" class="translations-list__state">
       <craft-spinner></craft-spinner>
     </div>
+    <div v-else-if="!isLoading && loadFailed" class="translations-list__state translations-list__failed">
+      <craft-empty :label="t('Translations could not be loaded')"></craft-empty>
+      <craft-button type="button" class="retry-load-btn" icon="arrows-rotate" @click="loadSourceMessages">{{ t('Try again') }}</craft-button>
+    </div>
     <craft-empty v-else-if="!isLoading && displayedSourceMessages.length === 0"
-                 :label="loadFailed ? t('Translations could not be loaded') : sourceMessages.length === 0 ? t('No translations yet.') : t('No translations match the search and filters.')"></craft-empty>
+                 :label="sourceMessages.length === 0 ? t('No translations yet.') : t('No translations match the search and filters.')"></craft-empty>
     <div v-else class="translations-list__scroller">
       <table class="cp-table cp-table--editable translate-table" ref="translateTable" :style="tableStyle">
         <thead>
@@ -91,7 +95,7 @@
               <span>{{ language.displayName }}</span>
               <span class="text-quiet" v-if="language.nativeName"> – {{ language.nativeName }}</span>
             </div>
-            <craft-textarea :readonly="!savePermission || language.editable === false || isBusy || null"
+            <craft-textarea :readonly="!savePermission || language.editable === false || isLoading || null"
                             :rows="getNumberOfLines(sourceMessage.languages[language.id])">
               <!-- Not keyup: the translations can be changed without the keyboard (e.g. pasted with the mouse or corrected by the spell checker) -->
               <!-- Named by the language and the key -->
@@ -100,7 +104,7 @@
                         :aria-labelledby="'language-header-' + language.id + ' source-message-key-' + sourceMessage.id"
                         v-model="sourceMessage.languages[language.id]"
                         @input="change(sourceMessage, language)"
-                        :readonly="!savePermission || language.editable === false || isBusy"
+                        :readonly="!savePermission || language.editable === false || isLoading"
                         :rows="getNumberOfLines(sourceMessage.languages[language.id])"
                         :placeholder="fallbackPlaceholder(sourceMessage.id, language.id)"
                         :aria-describedby="icuWarnings.has(`${sourceMessage.id}-${language.id}`) ? `icu-warning-${sourceMessage.id}-${language.id}` : null"
@@ -158,7 +162,8 @@ const loadFailed = ref(false);
 const isLoading = computed(() => store.state.isLoading);
 const isAdding = computed(() => store.state.isAdding);
 const isDeleting = computed(() => store.state.isDeleting);
-// Loading, adding or deleting: the translations can't be changed meanwhile (also from the keyboard)
+// Loading, adding or deleting. Only a load makes the fields read-only (it replaces the list): an add or a delete keeps the
+// other messages and their changes, so typing isn't dropped meanwhile
 const isBusy = computed(() => isLoading.value || isAdding.value || isDeleting.value);
 const category = computed(() => store.state.category);
 const languages = computed(() => store.state.languages);
@@ -375,7 +380,10 @@ function loadColumns () {
   }
 }
 
-function filterSourceMessages () {
+// keepShown: the messages already shown stay (e.g. a translation just filled under the "Empty in" filter doesn't disappear
+// when a translation with AI is done, or messages are added or deleted), until the search or the filters change
+function filterSourceMessages ({ keepShown = false } = {}) {
+  const shownIds = keepShown ? new Set(store.state.filteredSourceMessages.map(sourceMessage => sourceMessage.id)) : null;
   const searched = searchable(search.value).trim();
   let filtered = sourceMessages.value.filter((sourceMessage) => {
     if (searched === '' || sourceMessage.message == null) {
@@ -392,7 +400,7 @@ function filterSourceMessages () {
   if (emptyMessages.value) {
     // Empty in one of the displayed languages, or in one language (even when its column is hidden)
     const languageIds = emptyMessages.value === true ? checkedLanguages.value.map(language => language.id) : [emptyMessages.value];
-    filtered = filtered.filter(sourceMessage => languageIds.some(id => (sourceMessage.languages[id] ?? '').trim() === ''));
+    filtered = filtered.filter(sourceMessage => shownIds?.has(sourceMessage.id) || languageIds.some(id => (sourceMessage.languages[id] ?? '').trim() === ''));
   }
   store.commit('setFilteredSourceMessages', filtered);
 }
@@ -535,12 +543,12 @@ function sortIcon (property) {
 }
 
 // Keeps the search and filters when messages are loaded, added or deleted
-watch(sourceMessages, filterSourceMessages);
+watch(sourceMessages, () => filterSourceMessages({ keepShown: true }));
 watch([search, emptyMessages], () => {
   filterSourceMessages();
   store.commit('setPage', 1);
 });
-watch(languages, filterSourceMessages, { deep: true });
+watch(languages, () => filterSourceMessages(), { deep: true });
 // The actions apply to the selected messages of every page (the footer tells how many), but not to the ones hidden by the
 // search and filters, or deleted
 watch(filteredSourceMessages, (filtered) => {
@@ -609,6 +617,12 @@ store.commit('setCategory', props.currentCategory);
   display: flex;
   justify-content: center;
   padding: var(--c-spacing-xl);
+}
+
+.translations-list__failed {
+  flex-direction: column;
+  align-items: center;
+  gap: var(--c-spacing-md);
 }
 
 .translations-list__scroller {
