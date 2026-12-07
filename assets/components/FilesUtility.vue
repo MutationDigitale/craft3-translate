@@ -3,19 +3,8 @@
     <h2 class="cp-h2 mb-3">{{ heading }}</h2>
     <p class="mb-3">{{ instructions }}</p>
     <div class="files-utility__choices mb-3">
-      <!-- Not with one category or language: it's always that one -->
-      <fieldset v-if="categories.length > 1" class="files-utility__choice">
-        <legend class="files-utility__legend">{{ t('Categories') }}</legend>
-        <craft-checkbox v-for="option in categories" :key="option.value" :label="option.label">
-          <input v-model="chosenCategories" type="checkbox" slot="input" :class="['form-control', `${name}-category-checkbox`]" :value="option.value">
-        </craft-checkbox>
-      </fieldset>
-      <fieldset v-if="languages.length > 1" class="files-utility__choice">
-        <legend class="files-utility__legend">{{ t('Languages') }}</legend>
-        <craft-checkbox v-for="option in languages" :key="option.value" :label="option.label">
-          <input v-model="chosenLanguages" type="checkbox" slot="input" :class="['form-control', `${name}-language-checkbox`]" :value="option.value">
-        </craft-checkbox>
-      </fieldset>
+      <ChoiceCheckboxes v-model="chosenCategories" :legend="t('Categories')" :options="categories" :input-class="`${name}-category-checkbox`"></ChoiceCheckboxes>
+      <ChoiceCheckboxes v-model="chosenLanguages" :legend="t('Languages')" :options="languages" :input-class="`${name}-language-checkbox`"></ChoiceCheckboxes>
     </div>
     <p v-if="importAllowed && readOnlyLanguages.length > 0" :id="`${name}-import-hint`" class="files-utility__hint mb-3">
       {{ t('To import, uncheck the languages you aren’t allowed to change: {languages}.', { languages: readOnlyLanguages.join(', ') }) }}
@@ -33,6 +22,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { translate as t } from '../helpers';
+import ChoiceCheckboxes from './ChoiceCheckboxes.vue';
 
 // The import and export of translation files, for the chosen categories and languages
 const props = defineProps({
@@ -87,21 +77,6 @@ function run (action) {
   display: flex;
   flex-wrap: wrap;
   gap: var(--c-spacing-xl);
-}
-
-.files-utility__choice {
-  display: grid;
-  align-content: start;
-  gap: var(--c-spacing-sm);
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.files-utility__legend {
-  margin-block-end: var(--c-spacing-xs);
-  padding: 0;
-  font-weight: 600;
 }
 
 .files-utility__hint {

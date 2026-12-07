@@ -30,6 +30,7 @@ use mutation\translate\ai\TranslateMessagesTask;
 use mutation\translate\console\commands\DeleteCommand;
 use mutation\translate\console\commands\ExportCommand;
 use mutation\translate\console\commands\ImportCommand;
+use mutation\translate\console\commands\ParseTemplatesCommand;
 use mutation\translate\gql\StaticMessagesQuery;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\PermissionHelper;
@@ -110,6 +111,7 @@ class Translate extends Plugin
         ImportCommand::class,
         ExportCommand::class,
         DeleteCommand::class,
+        ParseTemplatesCommand::class,
     ];
 
     protected array $gqlQueries = [

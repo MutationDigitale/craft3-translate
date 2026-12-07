@@ -30,6 +30,8 @@
 - **Craft's AI assistant and MCP server** can read and save the translations (`translations_overview`, `translations_search` and `translations_save` tools), with the permissions of the user: e.g. "translate the empty French translations of the site category". Saving only fills the empty translations unless asked to replace them, and needs the user's approval
 - The "Parse templates" utility and the "Add missing translations from templates only" setting also find the translations of the Blade templates (e.g. `{{ t('Home', category: 'site') }}`)
 - Add the "Save HTML in translations" permission: the translations with HTML can change the site and the control panel (e.g. the instructions of the fields), so the users without it (except the admins) can't save, paste or import new or changed translations with HTML
+- The "Parse templates" utility parses the chosen categories (all of them by default)
+- Add the `php artisan translations-admin:parse` command, which parses the templates like the utility (`--category=site` for some categories), e.g. in a deploy script
 - Add a `templatePaths` setting (in the config file), for the additional folders of templates the "Parse templates" utility parses
 - Add the `mutation\translate\events\MessageAdded`, `MessagesSaved` and `MessagesDeleted` events (Laravel events)
 - The messages page can select the messages of every page, like the element indexes ("Select all N results"), for the actions, the copy and the export

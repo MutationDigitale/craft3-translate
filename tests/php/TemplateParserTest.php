@@ -156,3 +156,51 @@ it('needs the utilities permission to parse the templates', function () {
 
     expect(DB::table(SourceMessage::TABLE)->count())->toBe(0);
 });
+
+it('only parses the chosen categories with the utility', function () {
+    Translate::getInstance()->getSettings()->templatePaths = [__DIR__.'/fixtures/parse'];
+
+    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION]))
+        ->postJson(actionUrl('utilities/missing'), ['categories' => ['other']])
+        ->assertOk()
+        ->assertJson(['message' => '2 translation(s) imported.']);
+
+    expect(templateParserMessages('site'))->toBe([])
+        ->and(templateParserMessages('other'))->toBe(['Parse named', 'Parse positional']);
+});
+
+it('refuses to parse a category the user can’t access, or an invalid one', function (mixed $categories) {
+    Translate::getInstance()->getSettings()->templatePaths = [__DIR__.'/fixtures/parse'];
+    $user = userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION, PermissionHelper::LIMIT_CATEGORIES_PERMISSION, PermissionHelper::categoryPermission('other')]);
+
+    $this->actingAs($user)->postJson(actionUrl('utilities/missing'), ['categories' => $categories])->assertBadRequest();
+
+    expect(DB::table(SourceMessage::TABLE)->count())->toBe(0);
+})->with([
+    'inaccessible' => [['site']],
+    'unknown' => [['unknown']],
+    'empty' => [[]],
+    'not a list' => ['other'],
+]);
+
+it('parses the templates with the console command, for every category or the chosen ones', function () {
+    Translate::getInstance()->getSettings()->templatePaths = [__DIR__.'/fixtures/parse'];
+
+    $this->artisan('translations-admin:parse --category=other')
+        ->expectsOutputToContain('2 translation(s) imported.')
+        ->assertSuccessful();
+    expect(templateParserMessages('site'))->toBe([]);
+
+    $this->artisan('translations-admin:parse')->assertSuccessful();
+    expect(templateParserMessages('site'))->not->toBe([])
+        ->and(templateParserMessages('other'))->toBe(['Parse named', 'Parse positional']);
+});
+
+it('refuses an unknown category in the console command', function () {
+    Translate::getInstance()->getSettings()->templatePaths = [__DIR__.'/fixtures/parse'];
+
+    $this->artisan('translations-admin:parse --category=other --category=unknown')
+        ->expectsOutputToContain('Unknown categories: unknown.')
+        ->assertFailed();
+    expect(DB::table(SourceMessage::TABLE)->count())->toBe(0);
+});

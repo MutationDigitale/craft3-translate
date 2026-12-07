@@ -100,7 +100,7 @@ return [
 ];
 ```
 
-The "Parse templates" utility parses the site templates (Twig templates and Blade views), and the directories of the **Template paths** setting. It adds the messages of the `t` filters and `t()` functions whose message and category are texts (not variables). In Blade, pass the category (e.g. `\CraftCms\Cms\t('Home', category: 'site')`, or `t(…)` after `use function CraftCms\Cms\t;`): without it, `t()` uses the `app` category. The `templatePaths` of a `config/translations.php` file (Craft 5 versions) still work while the file stays there, but are deprecated.
+The "Parse templates" utility (or `php artisan translations-admin:parse`, e.g. in a deploy script) parses the site templates (Twig templates and Blade views), and the directories of the **Template paths** setting. It adds the missing messages of the chosen categories (all of them by default), from the `t` filters and `t()` functions whose message and category are texts (not variables). In Blade, pass the category (e.g. `\CraftCms\Cms\t('Home', category: 'site')`, or `t(…)` after `use function CraftCms\Cms\t;`): without it, `t()` uses the `app` category. The `templatePaths` of a `config/translations.php` file (Craft 5 versions) still work while the file stays there, but are deprecated.
 
 ## Import and export
 
@@ -138,6 +138,7 @@ E.g. ask the assistant to "translate the empty French translations of the site c
 php artisan translations-admin:import   # Import PHP translations to the database
 php artisan translations-admin:export   # Export database translations to PHP files (not the empty ones)
 php artisan translations-admin:delete   # Delete all database translations
+php artisan translations-admin:parse    # Parse the templates for missing translations (--category=site for some categories)
 ```
 
 The PHP translation files are in the `lang` folder (e.g. `lang/fr-CA/site.php`), the one Craft 6 reads: move the files of a Craft 5 `@translations` alias there. The commands of the Craft 5 versions (`php craft translations-admin/utilities/import`, etc.) still work.

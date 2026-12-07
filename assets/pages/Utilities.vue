@@ -1,14 +1,16 @@
 <template>
   <CpContainer class="py-lg">
-    <template v-for="(utility, index) in utilities" :key="utility.action">
-      <div :class="{'py-4': index > 0}">
-        <h2 class="cp-h2 mb-3">{{ utility.heading }}</h2>
-        <p class="mb-3">{{ utility.instructions }}</p>
-        <craft-button type="button" variant="accent" :loading="running === utility.action || null"
-                      :disabled="running !== null || null" @click="run(utility.action)">{{ utility.label }}</craft-button>
+    <!-- Adds the missing messages of the templates, in the chosen categories -->
+    <div class="parse-utility">
+      <h2 class="cp-h2 mb-3">{{ t('Parse templates') }}</h2>
+      <p class="mb-3">{{ t('Parse all site templates to add missing translations') }}</p>
+      <div v-if="categories.length > 1" class="mb-3">
+        <ChoiceCheckboxes v-model="parseCategories" :legend="t('Categories')" :options="categories" input-class="parse-category-checkbox"></ChoiceCheckboxes>
       </div>
-      <hr class="my-lg">
-    </template>
+      <craft-button type="button" variant="accent" class="parse-btn" :loading="running === parseAction || null"
+                    :disabled="running !== null || parseCategories.length === 0 || null" @click="parse">{{ t('Parse') }}</craft-button>
+    </div>
+    <hr class="my-lg">
 
     <!-- The PHP translation files (e.g. lang/fr/site.php): Craft 6 falls back to the ones of the site category -->
     <craft-callout v-if="ignoredTranslationsFolder" variant="warning" class="mb-3">{{ t('The PHP translation files are in the lang folder. Craft 6 doesn’t read the ones of the @translations folder ({folder}): move them to the lang folder.', { folder: ignoredTranslationsFolder }) }}</craft-callout>
@@ -52,6 +54,7 @@ import { CpContainer, getActionUrl, showError, showNotice, showSuccess, useAppLa
 import { postAction, translate as t } from '../helpers';
 import AiLanguagesFields from '../components/AiLanguagesFields.vue';
 import AiJobsStatus from '../components/AiJobsStatus.vue';
+import ChoiceCheckboxes from '../components/ChoiceCheckboxes.vue';
 import FilesUtility from '../components/FilesUtility.vue';
 import { useAiJobs } from '../aiJobs';
 
@@ -71,14 +74,14 @@ const props = defineProps({
 useAppLayout(() => ({ title: props.title }));
 
 
-const utilities = [
-  {
-    heading: t('Parse templates'),
-    instructions: t('Parse all site templates to add missing translations'),
-    action: 'translations-admin/utilities/missing',
-    label: t('Parse'),
-  },
-];
+const parseAction = 'translations-admin/utilities/missing';
+const parseCategories = ref(props.categories.map(option => option.value));
+
+// In the order of the options
+function parse () {
+  run(parseAction, { categories: props.categories.map(option => option.value).filter(value => parseCategories.value.includes(value)) });
+}
+
 const phpImportAction = 'translations-admin/utilities/import';
 const phpExportAction = 'translations-admin/utilities/export';
 

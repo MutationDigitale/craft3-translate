@@ -67,10 +67,13 @@ class UtilitiesController extends Controller
         ]);
     }
 
-    public function missing(): Response
+    /**
+     * Parses the templates for the missing messages of the chosen categories (all of them by default).
+     */
+    public function missing(Request $request): Response
     {
         // Only in the categories the user can access (see the "Only some categories" permission)
-        $count = $this->template->parseTemplates($this->accessibleCategories());
+        $count = $this->template->parseTemplates($this->getCategoriesParam($request));
 
         return $this->asSuccess(t('{count} translation(s) imported.', ['count' => $count], 'translations-admin'));
     }
