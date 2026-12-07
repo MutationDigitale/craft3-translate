@@ -30,9 +30,9 @@ Route::middleware(['auth', 'can:accessCp', 'can:'.Translate::ACCESS_PLUGIN_PERMI
 
     Route::middleware('can:'.Translate::TRANSLATIONS_UTILITIES_PERMISSION)->group(function () {
         Route::post('utilities/missing', [UtilitiesController::class, 'missing']);
-        // It saves translations
+        // The import saves translations, and the export replaces the files the site falls back to
         Route::post('utilities/import', [UtilitiesController::class, 'import'])->middleware('can:'.Translate::SAVE_TRANSLATIONS_PERMISSION);
-        Route::post('utilities/export', [UtilitiesController::class, 'export']);
+        Route::post('utilities/export', [UtilitiesController::class, 'export'])->middleware('can:'.Translate::SAVE_TRANSLATIONS_PERMISSION);
         Route::post('utilities/translate-empty', [UtilitiesController::class, 'translateEmpty'])
             ->middleware(['can:'.Translate::SAVE_TRANSLATIONS_PERMISSION, 'can:'.Translate::TRANSLATE_WITH_AI_PERMISSION]);
     });
