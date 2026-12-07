@@ -16,9 +16,9 @@ This plugin adds a control panel interface for your clients to edit your static 
 
 - Optionally, missing translations are automatically added to the database when a page is visited.
 
-- Ability to parse your Twig and Blade templates or migrate from your existing PHP translations (and export it back to PHP files).
+- Parse your Twig and Blade templates to add their messages.
 
-- Import and export the PHP translation files (`lang/<language>/<category>.php`) from the utilities, for the chosen categories and languages. The import fills the empty translations of the database, and the export replaces the files.
+- Import and export the PHP translation files (`lang/<language>/<category>.php`) from the utilities, for the chosen categories and languages, e.g. to migrate from them. The import fills the empty translations of the database, and the export replaces the files.
 
 - GraphQL support to query your translations.
 
@@ -68,11 +68,11 @@ Translations can contain HTML, which can change the site and the control panel (
 You can either go to the **settings page** or create a `config/craft/translations-admin.php` file (`php artisan vendor:publish --tag=translations-admin` creates it). The values of the file override the ones of the settings page. The file of the Craft 5 versions, `config/translations-admin.php`, isn't read anymore.
 
 - **Plugin Name**: How the plugin should be named in the CP
-- **Categories**: Choose the source message categories you want to have in your database and control panel. They can only contain letters, numbers, hyphens and underscores. Don't add the categories of Craft and plugins (e.g. `app` or a plugin handle): their translations in the database would replace the ones of Craft and the plugins. The categories with other characters (e.g. `forms/contact`, from Craft 5) aren't used to translate the site (a warning is logged), but their messages can still be seen, exported and copied in the control panel.
+- **Categories**: Choose the source message categories you want to have in your database and control panel. They can only contain letters, numbers, hyphens and underscores, and can't only differ by case (e.g. `site` and `Site`). Don't add the categories of Craft and plugins (e.g. `app` or a plugin handle): their translations in the database would replace the ones of Craft and the plugins. The categories with other characters (e.g. `forms/contact`, from Craft 5) aren't used to translate the site (a warning is logged), but their messages can still be seen, exported and copied in the control panel.
 - **Add missing translations**: Controls whether missing translations are automatically added to the database when a page is visited.
 - **Add missing translations for site request only**: Controls whether missing translations are only added when the request is from the site.
 - **Add missing translations from templates only**: Controls whether missing translations are only added when they are translated in a template, with the `t` filter of Twig or the `t()` function of Blade (disabled by default). When disabled, the messages translated in PHP code are also added, including the names Craft translates itself in the `site` category (e.g. sites, sections and fields).
-- **Excluded Messages**: Messages that should not be added to the database, identified by a part of the string (basic matching, no regex — see example).
+- **Excluded messages**: Messages that should not be added to the database, identified by a part of the string (basic matching, no regex — see example).
 - **GraphQL cache invalidation**: Which cached GraphQL results are cleared when the translations change: `all` (default) or `staticMessages`. Choose `staticMessages` to keep the other cached results (e.g. entries) when editors change translations, if they don't output translations of these categories (e.g. a Twig template rendered by a field).
 - **Template paths** (config file only): The additional directories of templates the "Parse templates" utility parses (aliases are supported).
 
@@ -136,7 +136,7 @@ E.g. ask the assistant to "translate the empty French translations of the site c
 
 ```
 php artisan translations-admin:import   # Import PHP translations to the database
-php artisan translations-admin:export   # Export database translations to PHP files (only the valid translations)
+php artisan translations-admin:export   # Export database translations to PHP files (not the empty ones)
 php artisan translations-admin:delete   # Delete all database translations
 ```
 
