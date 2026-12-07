@@ -10,14 +10,16 @@
       <craft-button type="button" variant="accent" class="parse-btn" :loading="running === parseAction || null"
                     :disabled="running !== null || parseCategories.length === 0 || null" @click="parse">{{ t('Parse') }}</craft-button>
     </div>
-    <hr class="my-lg">
-
-    <!-- The PHP translation files (e.g. lang/fr/site.php): Craft 6 falls back to the ones of the site category -->
-    <craft-callout v-if="ignoredTranslationsFolder" variant="warning" class="mb-3">{{ t('The PHP translation files are in the lang folder. Craft 6 doesn’t read the ones of the @translations folder ({folder}): move them to the lang folder.', { folder: ignoredTranslationsFolder }) }}</craft-callout>
-    <FilesUtility name="php" :heading="t('PHP translation files')"
-                  :instructions="t('Import the translations of the PHP files of the lang folder (e.g. lang/fr/site.php) to the database, or export the translations of the database to them. The import fills the empty translations of the database. The export replaces the files of the chosen categories and languages.')"
-                  :categories="categories" :languages="languages" :import-allowed="canImport" :import-action="phpImportAction" :export-action="phpExportAction"
-                  :running="running" @run="run"></FilesUtility>
+    <!-- Not without "Save translations": the import saves translations, the export replaces the files -->
+    <template v-if="canSave">
+      <hr class="my-lg">
+      <!-- The PHP translation files (e.g. lang/fr/site.php): Craft 6 falls back to the ones of the site category -->
+      <craft-callout v-if="ignoredTranslationsFolder" variant="warning" class="mb-3">{{ t('The PHP translation files are in the lang folder. Craft 6 doesn’t read the ones of the @translations folder ({folder}): move them to the lang folder.', { folder: ignoredTranslationsFolder }) }}</craft-callout>
+      <FilesUtility name="php" :heading="t('PHP translation files')"
+                    :instructions="t('Import the translations of the PHP files of the lang folder (e.g. lang/fr/site.php) to the database, or export the translations of the database to them. The import fills the empty translations of the database. The export replaces the files of the chosen categories and languages.')"
+                    :categories="categories" :languages="languages" :import-action="phpImportAction" :export-action="phpExportAction"
+                    :running="running" @run="run"></FilesUtility>
+    </template>
 
     <template v-if="ai.allowed">
       <hr class="my-lg">
@@ -51,7 +53,7 @@
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { CpContainer, getActionUrl, showError, showNotice, showSuccess, useAppLayout } from '@craftcms/cp';
-import { postAction, translate as t } from '../helpers';
+import { postAction, requestError, translate as t } from '../helpers';
 import AiLanguagesFields from '../components/AiLanguagesFields.vue';
 import AiJobsStatus from '../components/AiJobsStatus.vue';
 import ChoiceCheckboxes from '../components/ChoiceCheckboxes.vue';
@@ -65,8 +67,8 @@ const props = defineProps({
   languages: { type: Array, default: () => [] },
   // The folder of the @translations alias of a Craft 5 project, when it isn't lang/ (Craft 6 doesn't read it)
   ignoredTranslationsFolder: { type: String, default: null },
-  // Whether the user can import the PHP files (it saves translations)
-  canImport: { type: Boolean, default: true },
+  // Whether the user can import and export the PHP files ("Save translations")
+  canSave: { type: Boolean, default: true },
   // The translation of the empty messages with AI (see UtilitiesController)
   ai: { type: Object, default: () => ({ allowed: false, available: false, categories: [], languages: [] }) },
 });
@@ -96,6 +98,8 @@ function run (action, data = {}) {
   // The router sends the CSRF token
   router.post(getActionUrl(action), data, {
     preserveScroll: true,
+    // Keeps the chosen categories and languages for the next action (the response redirects back to the page)
+    preserveState: true,
     onStart: () => {
       running.value = action;
     },
@@ -140,8 +144,8 @@ function translateEmpty () {
         showError(response.data.error || t('The translation with AI couldn’t be queued.'));
       }
     })
-    .catch(() => {
-      showError(t('The translation with AI couldn’t be queued.'));
+    .catch((error) => {
+      showError(requestError(error, t('The translation with AI couldn’t be queued.')));
     })
     .finally(() => {
       running.value = null;

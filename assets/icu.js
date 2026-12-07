@@ -28,6 +28,9 @@ class IcuSyntaxError extends Error {
  */
 export function parseIcu (text) {
   const names = new Set();
+  // The first case of a plural that isn't one (e.g. "One"): told only when the rest is valid, since a syntax error after it
+  // (e.g. no "other" case) makes the whole translation shown as it is
+  let unknownCase = null;
   let i = 0;
 
   const skipSpaces = () => {
@@ -105,8 +108,12 @@ export function parseIcu (text) {
     skipSpaces();
     const typeName = /^\w+/.exec(text.slice(i))?.[0] ?? '';
     i += typeName.length;
-    // In any case, like ICU (e.g. "Plural")
+    // Like ICU: the plural and select types in any case (e.g. "Plural"), the others only in lowercase (e.g. "Number" can't
+    // be formatted, so the translation is shown as it is)
     const type = typeName.toLowerCase();
+    if (SIMPLE_TYPES.includes(type) && typeName !== type) {
+      throw new IcuSyntaxError('invalid', snippet(start));
+    }
     skipSpaces();
     if (SIMPLE_TYPES.includes(type)) {
       if (text[i] === '}') {
@@ -174,7 +181,7 @@ export function parseIcu (text) {
         throw new IcuSyntaxError(i >= text.length ? 'unclosed' : 'invalid', snippet(start));
       }
       if (isPlural && !selector.startsWith('=') && !PLURAL_CASES.includes(selector)) {
-        throw new IcuSyntaxError('case', selector);
+        unknownCase ??= selector;
       }
       i++;
       message(true, isPlural);
@@ -193,6 +200,9 @@ export function parseIcu (text) {
 
   try {
     message(false, false);
+    if (unknownCase !== null) {
+      throw new IcuSyntaxError('case', unknownCase);
+    }
     return { placeholders: [...names].sort(), error: null };
   } catch (error) {
     if (!(error instanceof IcuSyntaxError)) {

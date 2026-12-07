@@ -6,15 +6,16 @@
       <ChoiceCheckboxes v-model="chosenCategories" :legend="t('Categories')" :options="categories" :input-class="`${name}-category-checkbox`"></ChoiceCheckboxes>
       <ChoiceCheckboxes v-model="chosenLanguages" :legend="t('Languages')" :options="languages" :input-class="`${name}-language-checkbox`"></ChoiceCheckboxes>
     </div>
-    <p v-if="importAllowed && readOnlyLanguages.length > 0" :id="`${name}-import-hint`" class="files-utility__hint mb-3">
-      {{ t('To import, uncheck the languages you aren’t allowed to change: {languages}.', { languages: readOnlyLanguages.join(', ') }) }}
+    <p v-if="readOnlyLanguages.length > 0" :id="`${name}-languages-hint`" class="files-utility__hint mb-3">
+      {{ t('Uncheck the languages you aren’t allowed to change: {languages}.', { languages: readOnlyLanguages.join(', ') }) }}
     </p>
     <div class="flex gap-sm">
-      <craft-button v-if="importAllowed" type="button" variant="accent" :class="`${name}-import-btn`" :loading="running === importAction || null"
-                    :disabled="running !== null || !canImport || null" :aria-describedby="readOnlyLanguages.length > 0 ? `${name}-import-hint` : null"
+      <craft-button type="button" variant="accent" :class="`${name}-import-btn`" :loading="running === importAction || null"
+                    :disabled="running !== null || !canRun || null" :aria-describedby="readOnlyLanguages.length > 0 ? `${name}-languages-hint` : null"
                     @click="run(importAction)">{{ t('Import') }}</craft-button>
-      <craft-button type="button" :variant="importAllowed ? null : 'accent'" :class="`${name}-export-btn`" :loading="running === exportAction || null"
-                    :disabled="running !== null || !hasChoice || null" @click="confirmExport">{{ t('Export') }}</craft-button>
+      <craft-button type="button" :class="`${name}-export-btn`" :loading="running === exportAction || null"
+                    :disabled="running !== null || !canRun || null" :aria-describedby="readOnlyLanguages.length > 0 ? `${name}-languages-hint` : null"
+                    @click="confirmExport">{{ t('Export') }}</craft-button>
     </div>
   </div>
 </template>
@@ -24,7 +25,8 @@ import { computed, ref } from 'vue';
 import { translate as t } from '../helpers';
 import ChoiceCheckboxes from './ChoiceCheckboxes.vue';
 
-// The import and export of translation files, for the chosen categories and languages
+// The import and export of translation files, for the chosen categories and languages (both need the "Save translations"
+// permission: the import saves translations, the export replaces the files the site falls back to)
 const props = defineProps({
   // For the classes, e.g. "php"
   name: { type: String, required: true },
@@ -34,8 +36,6 @@ const props = defineProps({
   categories: { type: Array, default: () => [] },
   // {value, label, editable}
   languages: { type: Array, default: () => [] },
-  // Whether the user can import (it saves translations)
-  importAllowed: { type: Boolean, default: true },
   importAction: { type: String, required: true },
   exportAction: { type: String, required: true },
   // The action that is running, or null
@@ -49,12 +49,13 @@ const chosenLanguages = ref(props.languages.map(option => option.value));
 
 const hasChoice = computed(() => chosenCategories.value.length > 0 && chosenLanguages.value.length > 0);
 
-// The chosen languages the user can't save translations in (see the "Only some languages" permission): not imported
+// The chosen languages the user can't save translations in (see the "Only some languages" permission): not imported or
+// exported
 const readOnlyLanguages = computed(() => props.languages
   .filter(option => option.editable === false && chosenLanguages.value.includes(option.value))
   .map(option => option.label));
 
-const canImport = computed(() => hasChoice.value && readOnlyLanguages.value.length === 0);
+const canRun = computed(() => hasChoice.value && readOnlyLanguages.value.length === 0);
 
 // The files are replaced: the translations only in them would be lost
 function confirmExport () {

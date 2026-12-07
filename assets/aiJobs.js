@@ -85,8 +85,13 @@ export function useAiJobs ({ onDone = () => {}, onFailed = () => {} } = {}) {
           }
         }
       })
-      .catch(() => {
-        // Checked again at the next interval (e.g. a network error)
+      .catch((error) => {
+        // Not anymore when the user can't check them (e.g. logged out, or without the permission): checked again at the
+        // next interval otherwise (e.g. a network error)
+        if ([401, 403, 404].includes(error?.response?.status) && !stopped) {
+          jobs.value = [];
+          storeJobs(jobs.value);
+        }
       })
       .finally(schedule);
   }

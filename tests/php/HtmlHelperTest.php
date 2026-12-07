@@ -44,3 +44,15 @@ it('compares comments and ICU tags as written', function () {
     expect(HtmlHelper::hasSameTags('x <!-- a --> <{tag}>', 'y <!-- a --> <{tag}>', exact: false))->toBeTrue()
         ->and(HtmlHelper::hasSameTags('x <!-- a -->', 'y <!-- b -->', exact: false))->toBeFalse();
 });
+
+it('reads a ">" in a quoted attribute as part of the tag', function () {
+    $text = 'See <a title="1>2" href="/x">this</a>';
+
+    // Exact mode (without the HTML permission): a handler added after a slash or a quote isn't the same tag
+    expect(HtmlHelper::hasSameTags($text, 'Voir <a title="1>2"/onclick=alert(1) href="/x">ceci</a>'))->toBeFalse()
+        ->and(HtmlHelper::hasSameTags($text, 'Voir <a title="1>2" href="/x"onclick=alert(1)>ceci</a>'))->toBeFalse()
+        ->and(HtmlHelper::hasSameTags($text, 'Voir <a title="1>2" href="/x">ceci</a>'))->toBeTrue()
+        // The text of the title can be translated with the HTML permission, not the link
+        ->and(HtmlHelper::hasSameTags($text, 'Voir <a title="1 > 2" href="/x">ceci</a>', exact: false))->toBeTrue()
+        ->and(HtmlHelper::hasSameTags($text, 'Voir <a title="1>2" href="/y">ceci</a>', exact: false))->toBeFalse();
+});

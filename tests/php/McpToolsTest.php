@@ -4,9 +4,11 @@ use CraftCms\Cms\Mcp\Attributes\RequiresPermission;
 use CraftCms\Cms\Mcp\McpActor;
 use CraftCms\Cms\User\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Mcp\Exception\ToolCallException;
 use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\mcp\TranslationsCapabilities;
+use mutation\translate\models\Message;
 use mutation\translate\Translate;
 
 /**
@@ -111,6 +113,26 @@ it('only fills the empty translations, unless they’re replaced', function () {
         ->and(translation($filled, 'fr'))->toBe('Contactez-nous');
 });
 
+it('doesn’t replace a translation saved by someone else after the tool read it', function () {
+    $id = addMessage('Home');
+    $tools = mcpToolsAs(mcpToolsSaver());
+    // Saved right before the save of the tool (e.g. in the control panel)
+    $savedMeanwhile = false;
+    DB::connection()->beforeExecuting(function (string $query) use ($id, &$savedMeanwhile) {
+        if (! $savedMeanwhile && str_contains(strtolower($query), 'for update')) {
+            $savedMeanwhile = true;
+            DB::table(Message::TABLE)->where('id', $id)->where('language', 'fr')->update(['translation' => 'Accueil (humain)']);
+        }
+    });
+
+    $result = $tools->save('site', 'fr', [['id' => $id, 'translation' => 'Accueil'], ['message' => 'Home', 'translation' => '']]);
+
+    expect($savedMeanwhile)->toBeTrue()
+        ->and($result['saved'])->toBe(0)
+        ->and(array_column($result['skipped'], 'reason'))->toContain('Already translated (set overwrite to replace it).')
+        ->and(translation($id, 'fr'))->toBe('Accueil (humain)');
+});
+
 it('doesn’t save a message of another category', function () {
     $email = addMessage('Hello', [], 'emails');
 
@@ -168,7 +190,7 @@ it('requires the plugin access for every tool, and “Save translations” to sa
         new ReflectionMethod(TranslationsCapabilities::class, $method)->getAttributes(RequiresPermission::class),
     );
 
-    expect($permissions('overview'))->toBe([Translate::ACCESS_PLUGIN_PERMISSION])
-        ->and($permissions('search'))->toBe([Translate::ACCESS_PLUGIN_PERMISSION])
-        ->and($permissions('save'))->toBe([Translate::ACCESS_PLUGIN_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]);
+    expect($permissions('overview'))->toBe(['accessCp', Translate::ACCESS_PLUGIN_PERMISSION])
+        ->and($permissions('search'))->toBe(['accessCp', Translate::ACCESS_PLUGIN_PERMISSION])
+        ->and($permissions('save'))->toBe(['accessCp', Translate::ACCESS_PLUGIN_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]);
 });

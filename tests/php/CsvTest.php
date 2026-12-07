@@ -585,3 +585,17 @@ it('exports the whole category without a selection', function () {
 
     expect(array_slice(csvParse($response->streamedContent()), 1))->toHaveCount(5);
 });
+
+it('refuses a file with a value cut by the CSV reader, instead of saving it cut', function () {
+    $long = str_repeat('a', 40000);
+    addMessage('Policy', ['fr' => $long], 'emails');
+    $csv = csvExport('emails');
+    $row = array_search('Policy', array_column(csvParse($csv), 0), true) + 1;
+    $count = DB::table(SourceMessage::TABLE)->count();
+
+    // E.g. an export of a translation longer than a spreadsheet cell can be
+    expect(fn () => csvImport($csv, 'emails'))
+        ->toThrow(InvalidArgumentException::class, "A value on row {$row} of the file is too long");
+    expect(csvStored('Policy', 'fr', 'emails'))->toBe($long)
+        ->and(DB::table(SourceMessage::TABLE)->count())->toBe($count);
+});

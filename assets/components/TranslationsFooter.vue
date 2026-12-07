@@ -28,7 +28,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import { BulkActionsBar, PaginationControls, showError, showNotice, showSuccess } from '@craftcms/cp';
-import { clone, postAction, translate as t } from '../helpers';
+import { clone, postAction, requestError, translate as t } from '../helpers';
 import { copiedMessages, copiedMessagesCategory, PER_PAGE_OPTIONS } from '../store/TranslationsStore';
 import AiTranslateModal from './AiTranslateModal.vue';
 import AiJobsStatus from './AiJobsStatus.vue';
@@ -133,13 +133,18 @@ function translateWithAi ({ sourceLanguage, targetLanguages, overwrite }) {
       if (response.data.success) {
         showNotice(response.data.message);
         aiModalOpen.value = false;
-        watchJob(response.data.jobId, category.value);
+        if (response.data.jobId) {
+          watchJob(response.data.jobId, category.value);
+        } else {
+          // Not tracked (e.g. run right away by the sync queue): the translations it saved are loaded
+          store.commit('requestRefresh');
+        }
       } else {
         showError(response.data.error || t('The translation with AI couldn’t be queued.'));
       }
     })
-    .catch(() => {
-      showError(t('The translation with AI couldn’t be queued.'));
+    .catch((error) => {
+      showError(requestError(error, t('The translation with AI couldn’t be queued.')));
     })
     .finally(() => {
       isQueuingAi.value = false;
@@ -187,8 +192,8 @@ function deleteMessages () {
         showError(t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
       }
     })
-    .catch(() => {
-      showError(t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
+    .catch((error) => {
+      showError(requestError(error, t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length })));
     })
     .finally(() => {
       if (isMounted) {
@@ -223,6 +228,12 @@ function pasteMessages () {
         showSuccess(skipped > 0
           ? t('Translations pasted, except {count, plural, =1{one message} other{# messages}} already in the category.', { count: skipped })
           : t('Translations pasted'));
+        // The translations of the languages the user can't save aren't pasted
+        const skippedLanguages = (response.data.skippedLanguages ?? [])
+          .map(id => store.state.languages.find(language => language.id === id)?.displayName ?? id);
+        if (skippedLanguages.length > 0) {
+          showNotice(t('The translations in {languages} weren’t pasted: you aren’t allowed to save them.', { languages: skippedLanguages.join(', ') }));
+        }
         // Not in the list of another category, if it was changed during the request
         if (isMounted && pasteCategory === category.value) {
           store.dispatch('addSourceMessages', response.data.sourceMessages);
@@ -234,9 +245,9 @@ function pasteMessages () {
       copiedMessages.value = [];
       copiedMessagesCategory.value = '';
     })
-    .catch(() => {
+    .catch((error) => {
       // The copied messages are kept, to try again
-      showError(t('Translations not pasted'));
+      showError(requestError(error, t('Translations not pasted')));
     })
     .finally(() => {
       if (isMounted) {

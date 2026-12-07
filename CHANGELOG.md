@@ -7,9 +7,9 @@
 >
 > - Move the config file from `config/translations-admin.php` to `config/craft/translations-admin.php`: the old file isn't read anymore
 > - Give the new "Save HTML in translations" permission to the users (other than admins) who need to save translations with HTML
-> - Check the permissions of the users who paste translations or import the PHP translation files: they now also need "Save translations" (see Changed)
+> - Check the permissions of the users who paste translations or import or export the PHP translation files: they now also need "Save translations" (see Changed)
 > - The "Delete all database translations" utility is removed: use `php artisan translations-admin:delete`
-> - Check **Query for static messages** in the GraphQL schemas that query `staticMessages` (Settings → GraphQL → Schemas): the query isn't available to the other schemas anymore, including the public one
+> - Check **Query for static messages** in the GraphQL schemas that query `staticMessages` (Settings → GraphQL → Schemas): the query isn't available to the other schemas anymore, including the public one. The schemas of users (e.g. with OAuth) also need the "Access the control panel" permission
 > - The "Change translations settings" permission is removed: the plugin's settings are only for admins, like Craft's settings
 > - The categories can only contain letters, numbers, hyphens and underscores on Craft 6 (e.g. not `forms/contact`)
 > - Modules using the plugin's PHP API need to be updated: its events, models and services changed (see Removed)
@@ -27,7 +27,7 @@
   - Their progress is shown on the page that queued them, and the messages page shows the new translations once they're done (the unsaved changes are kept)
   - Add the "Translate with AI" permission (under "Save translations")
   - A translation whose HTML differs from the text's isn't saved: without the "Save HTML in translations" permission it keeps the same tags exactly, with it the same kinds of tags without new scripts
-- **Craft's AI assistant and MCP server** can read and save the translations (`translations_overview`, `translations_search` and `translations_save` tools), with the permissions of the user: e.g. "translate the empty French translations of the site category". Saving only fills the empty translations unless asked to replace them, and needs the user's approval
+- **Craft's AI assistant and MCP server** can read and save the translations (`translations_overview`, `translations_search` and `translations_save` tools), with the permissions of the user (who needs "Access the control panel"): e.g. "translate the empty French translations of the site category". Saving only fills the empty translations unless asked to replace them, and needs the user's approval
 - The "Parse templates" utility and the "Add missing translations from templates only" setting also find the translations of the Blade templates (e.g. `{{ t('Home', category: 'site') }}`)
 - Add the "Save HTML in translations" permission: the translations with HTML can change the site and the control panel (e.g. the instructions of the fields), so the users without it (except the admins) can't save, paste or import new or changed translations with HTML
 - The "Parse templates" utility parses the chosen categories (all of them by default)
@@ -41,13 +41,14 @@
 - A translation whose placeholders wouldn't be replaced shows a warning while it's typed: an ICU syntax error (e.g. an unclosed brace), a placeholder the message doesn't have or is missing, or an apostrophe that makes a placeholder a text (e.g. `l'{site}`)
 - Add a Date Updated column to the messages page (hidden by default, see View): the last change of the message or of one of its translations. The messages can also be sorted by it
 - Add a "Missing translations" dashboard widget: the number of empty translations of each category and language, linked to the messages page showing them
-- Add the "Only some languages" and "Only some categories" permissions: only the checked languages can be saved, pasted, imported or translated with AI, and only the checked categories can be seen and changed. Without them, users keep every language and category
+- Add the "Only some languages" and "Only some categories" permissions: only the checked languages can be saved, pasted, imported or translated with AI, and only the checked categories can be seen and changed. Without them, users keep every language and category. Pasting says which languages weren't pasted
 - Saving translations that someone else changed since the page was loaded shows them in a dialog, to keep theirs or save yours, instead of replacing them
 
 ### Changed
 - The "Add translations" and "Delete translations" permissions are now named "Add messages" and "Delete messages"
-- Pasting translations, and importing the PHP translation files, need the "Save translations" permission
-- The `staticMessages` GraphQL query is only available to the schemas with the new "Query for static messages" option, like Craft's queries (it was available to every schema, including the public one)
+- Pasting translations, and importing or exporting the PHP translation files, need the "Save translations" permission. The export replaces the files the site falls back to, so like the import it's only for the languages the user can save
+- The `staticMessages` GraphQL query is only available to the schemas with the new "Query for static messages" option, like Craft's queries (it was available to every schema, including the public one), and to the schemas of users who can access the control panel and the plugin
+- The errors of the plugin's pages say why the server refused an action, when it says (e.g. a missing permission or an expired session)
 - The config file is now `config/craft/translations-admin.php` (`php artisan vendor:publish --tag=translations-admin` creates it)
 - The pages of the plugin, and their forms, don't reload the control panel, and use the design of the Craft 6 control panel
 - On the messages page, the category is chosen in the breadcrumbs instead of a sidebar, and a message is added with the "New message" button instead of the field of the toolbar
@@ -76,6 +77,11 @@
 - Remove the `DbMessageSource` service, the GraphQL interface, arguments and resolver classes (replaced by `mutation\translate\gql\StaticMessagesQuery`, the GraphQL schema is the same) and the console controller (replaced by the `translations-admin:*` commands)
 
 ### Fixed
+- Fix the import of the PHP translation files replacing a translation saved by someone else while it ran: it only fills the empty translations
+- Fix Shift-click on the messages page replacing the selection with the range: it now adds the range to the selection, or removes it when unchecking
+- Fix the "Empty messages" filter and the unsaved changes treating a translation of only non-breaking spaces as empty, unlike the server
+- Fix the CSV import cutting the values longer than 32,767 characters (the most a spreadsheet cell can have), and adding a long key cut as a new message: a file with such a value is refused
+- Fix a page failing when it translates a missing message that the database can't save (e.g. a request param with an invalid character): it's shown, and not added
 - Fix a translation starting with an apostrophe and a line break losing its apostrophe when exported to CSV and imported back: the values starting with a line break now also start with an apostrophe in the CSV export
 
 ## 4.3.0 - 2026-12-01

@@ -11,6 +11,7 @@ use Mcp\Schema\ToolAnnotations;
 use mutation\translate\helpers\HtmlHelper;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\PermissionHelper;
+use mutation\translate\models\Message;
 use mutation\translate\models\Settings;
 use mutation\translate\services\MessagesService;
 use mutation\translate\services\SourceMessageService;
@@ -53,6 +54,8 @@ readonly class TranslationsCapabilities
         description: 'Lists the static message translation categories (e.g. “site”) and the site languages of the Translations admin plugin, with the number of messages of each category and of empty translations in each language. Start here before searching or saving translations.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
+    // Like the control panel, which the plugin is part of (like Craft's tools)
+    #[RequiresPermission('accessCp')]
     #[RequiresPermission(Translate::ACCESS_PLUGIN_PERMISSION)]
     public function overview(): array
     {
@@ -88,6 +91,8 @@ readonly class TranslationsCapabilities
         description: 'Searches the messages of a translation category with their translations in every site language: by text, or the ones with an empty translation in a language. Empty translations are null.',
         annotations: new ToolAnnotations(readOnlyHint: true),
     )]
+    // Like the control panel, which the plugin is part of (like Craft's tools)
+    #[RequiresPermission('accessCp')]
     #[RequiresPermission(Translate::ACCESS_PLUGIN_PERMISSION)]
     public function search(
         string $category,
@@ -147,6 +152,8 @@ readonly class TranslationsCapabilities
         // Destructive: with overwrite, existing translations are replaced (MCP clients ask to confirm)
         annotations: new ToolAnnotations(destructiveHint: true, idempotentHint: true),
     )]
+    // Like the control panel, which the plugin is part of (like Craft's tools)
+    #[RequiresPermission('accessCp')]
     #[RequiresPermission(Translate::ACCESS_PLUGIN_PERMISSION)]
     #[RequiresPermission(Translate::SAVE_TRANSLATIONS_PERMISSION)]
     public function save(
@@ -209,7 +216,17 @@ readonly class TranslationsCapabilities
             $toSave[(int) $sourceMessage['id']] = $translation;
         }
 
-        if ($toSave !== []) {
+        if ($toSave !== [] && ! $overwrite) {
+            // Not the translations saved meanwhile by someone else
+            $saved = array_flip($this->messages->fillEmptyTranslations($language, $toSave));
+            foreach ($toSave as $id => $translation) {
+                // An empty translation is still empty
+                if (! isset($saved[$id]) && Message::normalizeTranslation($translation) !== null) {
+                    $skipped[] = ['id' => $id, 'message' => $byId[$id]['message'] ?? null, 'reason' => 'Already translated (set overwrite to replace it).'];
+                    unset($toSave[$id]);
+                }
+            }
+        } elseif ($toSave !== []) {
             $this->messages->saveTranslations([$language => $toSave]);
         }
 

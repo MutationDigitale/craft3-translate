@@ -276,6 +276,54 @@ it('keeps the translations another request added meanwhile when the import only 
     });
 });
 
+it('keeps the translations another request saved after the import read them when it only fills the empty ones', function () {
+    msgOutsideTestTransaction(function () {
+        $id = msgInsertRaw('site', 'Saved meanwhile', ['fr-CA' => null, 'en-US' => null]);
+
+        // E.g. saved in the control panel during a long import
+        $result = messagesServiceImportWhileAnotherRequestRuns(function () use ($id) {
+            msgOtherRequest()->table(Message::TABLE)->where('id', $id)->where('language', 'fr-CA')->update(['translation' => 'Enregistré']);
+        }, [
+            ['message' => 'Saved meanwhile', 'languages' => ['fr-CA' => 'Importé', 'en-US' => 'Imported']],
+        ], false);
+
+        expect(msgStoredTranslation('Saved meanwhile', 'fr-CA'))->toBe('Enregistré')
+            ->and(msgStoredTranslation('Saved meanwhile', 'en-US'))->toBe('Imported')
+            ->and($result)->toBe(['created' => 0, 'added' => 1, 'updated' => 0]);
+    });
+});
+
+it('only fills the translations still empty, and returns their IDs', function () {
+    $messages = Translate::getInstance()->messages;
+    $empty = addMessage('Empty', ['fr' => '  ']);
+    $translated = addMessage('Translated', ['fr' => 'Traduit']);
+    // Without a row for the language (e.g. a site added since)
+    $withoutRow = addMessage('Without row');
+    DB::table(Message::TABLE)->where('id', $withoutRow)->where('language', 'fr')->delete();
+    $deleted = addMessage('Deleted');
+    DB::table(SourceMessage::TABLE)->where('id', $deleted)->delete();
+    Event::fake([MessagesSaved::class]);
+
+    $saved = $messages->fillEmptyTranslations('fr', [
+        $empty => 'Vide',
+        $translated => 'Remplacé ?',
+        $withoutRow => 'Sans rangée',
+        $deleted => 'Supprimé',
+    ]);
+
+    expect($saved)->toEqualCanonicalizing([$empty, $withoutRow])
+        ->and(translation($empty, 'fr'))->toBe('Vide')
+        ->and(translation($translated, 'fr'))->toBe('Traduit')
+        ->and(translation($withoutRow, 'fr'))->toBe('Sans rangée')
+        ->and(DB::table(Message::TABLE)->where('id', $deleted)->exists())->toBeFalse();
+    Event::assertDispatched(MessagesSaved::class);
+
+    // Nothing saved: no event
+    Event::fake([MessagesSaved::class]);
+    expect($messages->fillEmptyTranslations('fr', [$translated => 'Encore', $empty => ' ']))->toBe([]);
+    Event::assertNotDispatched(MessagesSaved::class);
+});
+
 it('deletes messages with their translations', function () {
     $messages = Translate::getInstance()->messages;
     $deleted = addMessage('Deleted', ['fr-CA' => 'Supprimé']);
@@ -360,3 +408,16 @@ it('imports a message of the largest size MySQL and MariaDB can save', function 
         ->toBe(['created' => 1, 'added' => 1, 'updated' => 0])
         ->and(msgStoredTranslation($message, 'fr'))->toBe('Long');
 });
+
+it('refuses to import a key or a translation that isn’t valid UTF-8, instead of saving it cut', function (array $item) {
+    // E.g. a Latin-1 PHP translation file: MySQL would save "Caf\xE9" as "Caf"
+    expect(fn () => Translate::getInstance()->messages->importMessages('site', [
+        ['message' => 'Valid', 'languages' => ['fr' => 'Valide']],
+        $item,
+    ]))->toThrow(InvalidArgumentException::class, 'isn’t valid UTF-8 text');
+
+    expect(msgCountSourceMessages())->toBe(0);
+})->with([
+    'key' => [['message' => "Caf\xE9 au lait", 'languages' => ['fr' => 'Café au lait']]],
+    'translation' => [['message' => 'Coffee', 'languages' => ['fr' => "Caf\xE9"]]],
+]);

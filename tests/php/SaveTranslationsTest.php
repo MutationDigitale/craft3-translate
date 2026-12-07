@@ -132,7 +132,7 @@ it('only saves the messages of the categories of the settings', function () {
     $legacy = addMessage('Legacy category', ['fr' => 'Ancienne catégorie'], 'legacy');
     $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
-    saveTranslations(['fr' => [$allowed => 'Permis']])->assertExactJson(['success' => true, 'messages' => [], 'conflicts' => []]);
+    saveTranslations(['fr' => [$allowed => 'Permis']])->assertExactJson(['success' => true, 'messages' => [], 'conflicts' => [], 'deleted' => []]);
     expect(translation($allowed, 'fr'))->toBe('Permis');
 
     saveTranslations(['fr' => [$allowed => 'Encore', $legacy => 'Modifié']])->assertJson(['success' => false]);
@@ -145,7 +145,9 @@ it('ignores the messages deleted in the meantime', function () {
     $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
     // E.g. by another user: it doesn't make every following save fail
-    saveTranslations(['fr' => [$id => 'Accueil', 999999 => 'Supprimé'], 'en-US' => [999999 => 'Deleted']])->assertJson(['success' => true]);
+    saveTranslations(['fr' => [$id => 'Accueil', 999999 => 'Supprimé'], 'en-US' => [999999 => 'Deleted']])
+        // Returned once, so the page tells that their changes weren't saved
+        ->assertJson(['success' => true, 'deleted' => [999999]]);
 
     expect(translation($id, 'fr'))->toBe('Accueil');
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatDate, http } from '@craftcms/cp';
-import { downloadFile, formatDbDate, getAction, postAction } from '../../assets/helpers';
+import { downloadFile, formatDbDate, getAction, postAction, requestError } from '../../assets/helpers';
 import { sendActionRequest } from './helpers';
 
 describe('the helpers of the action requests', () => {
@@ -29,6 +29,25 @@ describe('the helpers of the action requests', () => {
     expect(http.post).toHaveBeenCalledWith('/actions/translations-admin/export/export', { category: 'forms' }, { responseType: 'blob' });
     // The UTF-8 name when there's one
     expect(names).toEqual(['traductions-été.csv']);
+  });
+
+  it('reads the JSON error of a failed download', async () => {
+    const error = { response: { status: 403, data: new Blob([JSON.stringify({ message: 'This action is unauthorized.' })], { type: 'application/json' }) } };
+    sendActionRequest.mockRejectedValue(error);
+
+    await expect(downloadFile('translations-admin/export/export', {})).rejects.toBe(error);
+    expect(requestError(error, 'Translations could not be exported')).toBe('Translations could not be exported. This action is unauthorized.');
+  });
+
+  it('adds the reason the server refused a request to its error, not the error of a server failure', () => {
+    const failed = (status, data) => ({ response: { status, data } });
+
+    expect(requestError(failed(403, { message: 'This action is unauthorized.' }), 'Translations not saved')).toBe('Translations not saved. This action is unauthorized.');
+    expect(requestError(failed(419, { message: 'CSRF token mismatch.' }), 'The translation with AI couldn’t be queued.')).toBe('The translation with AI couldn’t be queued. CSRF token mismatch.');
+    expect(requestError(failed(400, { error: 'Invalid category.' }), 'Translations not saved')).toBe('Translations not saved. Invalid category.');
+    expect(requestError(failed(500, { message: 'Server Error' }), 'Translations not saved')).toBe('Translations not saved');
+    expect(requestError(failed(403, ''), 'Translations not saved')).toBe('Translations not saved');
+    expect(requestError(new Error('Network Error'), 'Translations not saved')).toBe('Translations not saved');
   });
 });
 

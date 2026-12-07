@@ -256,7 +256,7 @@ it('skips the categories that can’t be file names', function () {
 it('exports the chosen categories and languages from the utility', function () {
     addMessage('Home', ['fr' => 'Accueil', 'fr-CA' => 'Page d’accueil', 'en-US' => 'Home']);
     addMessage('Hello', ['fr' => 'Bonjour'], 'emails');
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION]));
+    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
     $this->postJson(actionUrl('utilities/export'), ['categories' => ['site'], 'languages' => ['fr', 'fr-CA']])
         ->assertOk()
@@ -271,7 +271,7 @@ it('exports the chosen categories and languages from the utility', function () {
 it('empties only the files of the chosen categories', function () {
     phpFilesWrite('fr', 'site', ['Old' => 'Ancien']);
     phpFilesWrite('fr', 'emails', ['Old' => 'Ancien']);
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION]));
+    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
     $this->postJson(actionUrl('utilities/export'), ['categories' => ['site']])->assertOk();
 
@@ -282,6 +282,7 @@ it('empties only the files of the chosen categories', function () {
 it('refuses the categories the user can’t access in the utility', function () {
     $this->actingAs(userWith([
         Translate::TRANSLATIONS_UTILITIES_PERMISSION,
+        Translate::SAVE_TRANSLATIONS_PERMISSION,
         PermissionHelper::LIMIT_CATEGORIES_PERMISSION,
         PermissionHelper::categoryPermission('site'),
     ]));
@@ -367,3 +368,34 @@ it('warns about the @translations folder of a Craft 5 project on the utilities p
     // Relative to the project
     'another folder' => ['translations', 'translations'],
 ]);
+
+it('needs the Save translations permission to export the PHP files', function () {
+    phpFilesWrite('fr', 'site', ['Dev only' => 'Traduction du développeur']);
+    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION]));
+
+    // The export replaces the files the site falls back to
+    $this->postJson(actionUrl('utilities/export'), ['categories' => ['site'], 'languages' => ['fr']])->assertForbidden();
+
+    expect(phpFilesRead('fr', 'site'))->toBe(['Dev only' => 'Traduction du développeur']);
+});
+
+it('only exports the PHP files of the languages the user can save', function () {
+    addMessage('Home', ['fr' => 'Accueil', 'en-US' => 'Home page']);
+    phpFilesWrite('en-US', 'site', ['Dev only' => 'Developer translation']);
+    $this->actingAs(userWith([
+        Translate::TRANSLATIONS_UTILITIES_PERMISSION,
+        Translate::SAVE_TRANSLATIONS_PERMISSION,
+        PermissionHelper::LIMIT_LANGUAGES_PERMISSION,
+        PermissionHelper::languagePermission('fr'),
+    ]));
+
+    $this->postJson(actionUrl('utilities/export'), ['categories' => ['site'], 'languages' => ['en-US']])
+        ->assertStatus(400)
+        ->assertJson(['message' => 'You aren’t allowed to save the translations of some of these languages.']);
+    expect(phpFilesRead('en-US', 'site'))->toBe(['Dev only' => 'Developer translation']);
+
+    // By default, the languages the user can save
+    $this->postJson(actionUrl('utilities/export'), ['categories' => ['site']])->assertOk();
+    expect(phpFilesRead('fr', 'site'))->toBe(['Home' => 'Accueil'])
+        ->and(phpFilesRead('en-US', 'site'))->toBe(['Dev only' => 'Developer translation']);
+});

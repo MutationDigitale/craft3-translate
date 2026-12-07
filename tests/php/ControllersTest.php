@@ -435,7 +435,7 @@ it('doesn’t paste the messages already in the category', function () {
 
     $this->postJson(actionUrl('messages/add-multiple'), ['category' => 'emails', 'sourceMessages' => [
         ['message' => 'Existing', 'languages' => ['fr' => 'Remplacé ?']],
-    ]])->assertExactJson(['success' => false, 'sourceMessages' => []]);
+    ]])->assertExactJson(['success' => false, 'sourceMessages' => [], 'skippedLanguages' => []]);
     // The existing translations are kept
     expect(translation($existing, 'fr'))->toBe('Existant');
 
@@ -458,10 +458,14 @@ it('only pastes the translations of the languages the user can save', function (
 
     $data = $this->postJson(actionUrl('messages/add-multiple'), ['category' => 'site', 'sourceMessages' => [
         ['message' => 'Home', 'languages' => ['fr' => 'Accueil', 'fr-CA' => 'Accueil (Canada)', 'en-US' => 'Home page']],
+        // An empty translation isn't reported
+        ['message' => 'Contact', 'languages' => ['fr' => 'Contact', 'fr-CA' => '', 'en-US' => 'Contact']],
     ]])->json();
 
     $id = $data['sourceMessages'][0]['id'];
     expect($data['success'])->toBeTrue()
+        // Reported to the user
+        ->and($data['skippedLanguages'])->toEqualCanonicalizing(['fr-CA', 'en-US'])
         ->and(translation($id, 'fr'))->toBe('Accueil')
         ->and(translation($id, 'fr-CA'))->toBeNull()
         ->and(translation($id, 'en-US'))->toBeNull();
@@ -696,7 +700,7 @@ it('says when the PHP files can’t be exported', function () {
     addMessage('Hello', ['fr' => 'Bonjour']);
     // A file where the language folder should be
     File::put($this->langPath.'/fr', 'not a folder');
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION]));
+    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
     $this->post(actionUrl('utilities/export'));
 
@@ -706,7 +710,7 @@ it('says when the PHP files can’t be exported', function () {
 it('only exports the chosen categories and languages to the PHP files', function () {
     addMessage('Home', ['fr' => 'Accueil', 'en-US' => 'Home page']);
     addMessage('Hello', ['fr' => 'Bonjour'], 'emails');
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION]));
+    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
     $this->postJson(actionUrl('utilities/export'), ['categories' => ['site'], 'languages' => ['fr']])
         ->assertJson(['message' => '1 translation(s) exported to PHP files.']);
@@ -733,6 +737,7 @@ it('only exports the PHP files of the categories the user can access', function 
     addMessage('Hello', ['fr' => 'Bonjour'], 'emails');
     $this->actingAs(userWith([
         Translate::TRANSLATIONS_UTILITIES_PERMISSION,
+        Translate::SAVE_TRANSLATIONS_PERMISSION,
         PermissionHelper::LIMIT_CATEGORIES_PERMISSION,
         PermissionHelper::categoryPermission('site'),
     ]));
@@ -780,7 +785,7 @@ it('only shows the categories the user can access in the utilities', function ()
     $this->get(controllersCpUrl('translations-utilities'))->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('categories', [['value' => 'emails', 'label' => 'emails']])
             // Without "Save translations"
-            ->where('canImport', false)
+            ->where('canSave', false)
             ->where('ai.allowed', false)
             ->where('languages.0.editable', false)
             ->where('languages.1.value', 'fr')

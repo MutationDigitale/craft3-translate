@@ -501,6 +501,39 @@ describe('the translations list', () => {
     expect(selectAll().element.checked).toBe(true);
   });
 
+  it('adds a Shift-click range to the selection, or removes it from the selection', async () => {
+    const { wrapper } = await mountList(items(60));
+    // A message of the second page
+    store.commit('setCheckedSourceMessages', [55]);
+    await flushPromises();
+    const click = async (id, shiftKey = false) => {
+      wrapper.find(`#source-message-${id}`).element.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey }));
+      await new Promise(resolve => setTimeout(resolve));
+      await flushPromises();
+    };
+
+    await click(2);
+    await click(5, true);
+    expect(checkedIds()).toEqual([2, 3, 4, 5, 55]);
+
+    // Unchecked from the last checkbox clicked without Shift
+    await click(8);
+    await click(3);
+    await click(5, true);
+    expect(checkedIds()).toEqual([2, 8, 55]);
+  });
+
+  it('only treats the whitespace of PHP\'s trim() as blank, like the server', async () => {
+    const { wrapper } = await mountList([
+      sourceMessage(1, 'Spaces', { en: 'Spaces', fr: ' \n\t' }),
+      sourceMessage(2, 'Non-breaking space', { en: 'Space', fr: '\u00a0' }),
+    ]);
+
+    store.commit('setEmptyMessages', 'fr');
+    await flushPromises();
+    expect(displayedKeys(wrapper)).toEqual(['Spaces']);
+  });
+
   it('shows the select all checkbox as mixed when only some messages are selected', async () => {
     const { wrapper } = await mountList(items(3));
 

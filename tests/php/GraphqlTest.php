@@ -90,3 +90,19 @@ it('doesn’t give the staticMessages query to the users without access to the p
 
     expect($schema->has(StaticMessagesQuery::SCHEMA_COMPONENT.':read'))->toBeFalse();
 });
+
+it('doesn’t give the staticMessages query to the users who can’t access the control panel', function () {
+    $user = User::find()->id(UserModel::factory()->withPermissions([Translate::ACCESS_PLUGIN_PERMISSION])->create()->id)->one();
+
+    expect(app(Gql::class)->getSchemaForUser($user)->has(StaticMessagesQuery::SCHEMA_COMPONENT.':read'))->toBeFalse();
+});
+
+it('ignores the categories and languages that aren’t translated', function () {
+    $result = gqlQueryWithScope(
+        [StaticMessagesQuery::SCHEMA_COMPONENT.':read'],
+        '{ unknown: staticMessages(language: ["fr", "xx"], category: ["site", "unknown"]) { key } onlyUnknown: staticMessages(language: ["xx"], category: ["site"]) { key } }',
+    );
+
+    expect(array_column($result['data']['unknown'], 'key'))->toBe(['Home'])
+        ->and($result['data']['onlyUnknown'])->toBe([]);
+});

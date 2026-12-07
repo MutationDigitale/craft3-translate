@@ -135,6 +135,42 @@ describe('the footer', () => {
     expect(showSuccess).toHaveBeenCalledWith(expect.stringContaining('Translations pasted, except'));
   });
 
+  it('tells which languages weren\'t pasted, without the permission to save them', async () => {
+    store.commit('setCategory', 'site');
+    store.commit('setLanguages', [{ id: 'en', displayName: 'English' }, { id: 'fr', displayName: 'French' }]);
+    setSourceMessages(items(1));
+    store.commit('setCheckedSourceMessages', [1]);
+    sendActionRequest.mockResolvedValue({ data: { success: true, sourceMessages: [sourceMessage(5, 'Item 001')], skippedLanguages: ['fr', 'de'] } });
+    const { wrapper } = mountComponent(TranslationsFooter, permissions);
+
+    await button(wrapper, 'Copy translations').trigger('click');
+    store.commit('setCheckedSourceMessages', []);
+    store.commit('setCategory', 'other');
+    await flushPromises();
+    await button(wrapper, 'Paste translations').trigger('click');
+    await flushPromises();
+
+    expect(showSuccess).toHaveBeenCalledWith('Translations pasted');
+    expect(showNotice).toHaveBeenCalledWith('The translations in French, de weren’t pasted: you aren’t allowed to save them.');
+  });
+
+  it('shows why the server refused to paste', async () => {
+    store.commit('setCategory', 'site');
+    setSourceMessages(items(1));
+    store.commit('setCheckedSourceMessages', [1]);
+    sendActionRequest.mockRejectedValue({ response: { status: 403, data: { message: 'This action is unauthorized.' } } });
+    const { wrapper } = mountComponent(TranslationsFooter, permissions);
+
+    await button(wrapper, 'Copy translations').trigger('click');
+    store.commit('setCheckedSourceMessages', []);
+    store.commit('setCategory', 'other');
+    await flushPromises();
+    await button(wrapper, 'Paste translations').trigger('click');
+    await flushPromises();
+
+    expect(showError).toHaveBeenCalledWith('Translations not pasted. This action is unauthorized.');
+  });
+
   it('paginates the messages with Craft\'s pagination, with the count and the number per page', async () => {
     setSourceMessages(items(130));
     const { wrapper } = mountComponent(TranslationsFooter, permissions);
@@ -242,6 +278,43 @@ describe('the footer', () => {
 });
 
 describe('the translations with AI being watched', () => {
+  it('loads the translations again when the job isn\'t tracked (e.g. the sync queue)', async () => {
+    store.commit('setCategory', 'site');
+    store.commit('setLanguages', [{ id: 'en', displayName: 'English' }, { id: 'fr', displayName: 'French' }]);
+    setSourceMessages(items(2));
+    store.commit('setCheckedSourceMessages', [1]);
+    sendActionRequest.mockResolvedValue({ data: { success: true, message: 'Queued', jobId: null } });
+    const { wrapper } = mountComponent(TranslationsFooter, { ...permissions, aiPermission: true });
+    const refreshRequest = store.state.refreshRequest;
+
+    await wrapper.findAll('.bulk-action').find(b => b.text() === 'Translate with AI…').trigger('click');
+    await wrapper.find('form.ai-modal').trigger('submit');
+    await flushPromises();
+
+    expect(store.state.refreshRequest).toBe(refreshRequest + 1);
+    expect(wrapper.find('.ai-jobs-status').exists()).toBe(false);
+  });
+
+  it('stops watching the jobs the user can\'t check anymore', async () => {
+    vi.useFakeTimers();
+    try {
+      sessionStorage.setItem('translations-admin:ai-jobs', JSON.stringify([{ uid: 'job-3', category: 'site', queuedAt: Date.now() }]));
+      store.commit('setCategory', 'site');
+      sendActionRequest.mockRejectedValue({ response: { status: 403, data: { message: 'This action is unauthorized.' } } });
+      const { wrapper } = mountComponent(TranslationsFooter, { ...permissions, aiPermission: true });
+
+      await vi.advanceTimersByTimeAsync(3000);
+      const calls = sendActionRequest.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(9000);
+
+      expect(sendActionRequest.mock.calls.length).toBe(calls);
+      expect(wrapper.find('.ai-jobs-status').exists()).toBe(false);
+      expect(sessionStorage.getItem('translations-admin:ai-jobs')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows their progress, then loads the translations again once done', async () => {
     vi.useFakeTimers();
     try {

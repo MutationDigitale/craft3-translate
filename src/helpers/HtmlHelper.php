@@ -53,11 +53,12 @@ class HtmlHelper
     }
 
     /**
-     * Returns the number of event handler attributes (e.g. `onclick=`) and `javascript:` URLs of a text.
+     * Returns the number of event handler attributes (e.g. `onclick=`) and `javascript:` URLs of a text. Like the browsers,
+     * an attribute can follow a space, a slash or a quote (e.g. `title="x"/onclick=…`).
      */
     private static function scriptCount(string $text): int
     {
-        return preg_match_all('/\son[a-z]+\s*=|javascript\s*:/i', $text);
+        return preg_match_all('/[\s\/"\']on[a-z]+\s*=|javascript\s*:/i', $text);
     }
 
     /**
@@ -67,9 +68,19 @@ class HtmlHelper
      */
     private static function tags(string $text, bool $exact): array
     {
-        // Like containsHtml(), also a "<" followed by an ICU argument, the end of a branch or a quote (e.g. `<{tag}>`)
-        preg_match_all('/<\s*(\/?)\s*([a-zA-Z][\w:-]*|!--|!|\?|[{}\'])([^>]*)>?/', $text, $matches, PREG_SET_ORDER);
-        $tags = array_map(fn ($match) => $exact ? preg_replace('/\s+/', ' ', $match[0]) : self::comparableTag($match), $matches);
+        // An element, until the ">" that isn't in a quoted attribute (e.g. `<a title="1>2" href="/">`), or like containsHtml(),
+        // a comment or a "<" followed by an ICU argument, the end of a branch or a quote (e.g. `<{tag}>`), until the next ">"
+        preg_match_all(
+            '/<\s*(\/?)\s*(?:([a-zA-Z][\w:-]*)((?:"[^"]*"|\'[^\']*\'|[^>"\'])*)|(!--|!|\?|[{}\'])([^>]*))>?/',
+            $text,
+            $matches,
+            PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL,
+        );
+        $tags = array_map(function (array $match) use ($exact) {
+            $match = [$match[0], $match[1], $match[2] ?? $match[4], $match[2] !== null ? $match[3] : $match[5]];
+
+            return $exact ? preg_replace('/\s+/', ' ', $match[0]) : self::comparableTag($match);
+        }, $matches);
         sort($tags);
 
         return $tags;

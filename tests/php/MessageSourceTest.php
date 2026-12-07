@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use mutation\translate\helpers\DbHelper;
 use mutation\translate\models\Message;
 use mutation\translate\models\SourceMessage;
 use mutation\translate\services\DbMessageReader;
@@ -331,4 +332,23 @@ it('translates with a translation saved in the same request', function () {
     Translate::getInstance()->messages->saveTranslations(['fr' => [$id => 'Page d’accueil']]);
 
     expect(t('Home', category: 'site', locale: 'fr'))->toBe('Page d’accueil');
+});
+
+it('shows the page when a missing message can’t be saved, without adding it', function (string $message) {
+    messageSourceAddMissing();
+
+    // E.g. a template translating a request param with an invalid character
+    expect(t($message, category: 'site', locale: 'fr'))->toBe($message)
+        ->and(DB::table(SourceMessage::TABLE)->count())->toBe(0);
+})->with([
+    'invalid UTF-8' => ["Tri : \xE9"],
+    // Too long for MySQL and MariaDB: added on PostgreSQL
+])->skip(fn () => false);
+
+it('adds a missing message too long for MySQL and MariaDB only on PostgreSQL', function () {
+    messageSourceAddMissing();
+    $message = str_repeat('a', 70000);
+
+    expect(t($message, category: 'site', locale: 'fr'))->toBe($message)
+        ->and(DB::table(SourceMessage::TABLE)->count())->toBe(DbHelper::isMysql() ? 0 : 1);
 });

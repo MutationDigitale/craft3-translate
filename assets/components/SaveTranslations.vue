@@ -31,7 +31,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { useStore } from 'vuex';
 import { commandShortcut, Modal, showError, showSuccess, useShortcut } from '@craftcms/cp';
-import { clone, postAction, translate as t } from '../helpers';
+import { clone, postAction, requestError, translate as t } from '../helpers';
 
 // The class of the toolbar goes on the button (the dialog is the other root node)
 defineOptions({ inheritAttrs: false });
@@ -67,13 +67,22 @@ function originalsOf (messages) {
   return result;
 }
 
-// Without the conflicts: they stay changed
-function withoutConflicts (messages, responseConflicts) {
+// Without the conflicts (they stay changed) and the messages deleted by someone else
+function withoutUnsaved (messages, responseConflicts, deletedIds) {
   const saved = clone(messages);
   for (const { id, language } of responseConflicts) {
     delete saved[language]?.[id];
   }
+  for (const items of Object.values(saved)) {
+    for (const id of deletedIds) {
+      delete items[id];
+    }
+  }
   return saved;
+}
+
+function countTranslations (messages) {
+  return Object.values(messages).reduce((count, items) => count + Object.keys(items).length, 0);
 }
 
 function save (messages = null, overwriteConflicts = false) {
@@ -94,19 +103,28 @@ function save (messages = null, overwriteConflicts = false) {
     .then((response) => {
       if (response.data.success) {
         const responseConflicts = response.data.conflicts ?? [];
-        if (responseConflicts.length < Object.values(savedMessages).reduce((count, items) => count + Object.keys(items).length, 0)) {
+        const deletedIds = response.data.deleted ?? [];
+        const saved = withoutUnsaved(savedMessages, responseConflicts, deletedIds);
+        if (countTranslations(saved) > 0) {
           showSuccess(t('Translations saved'));
         }
+        if (deletedIds.length > 0) {
+          showError(t('{count, plural, =1{A message was} other{# messages were}} deleted by someone else since you loaded the page, so your changes to {count, plural, =1{it} other{them}} weren’t saved.', { count: deletedIds.length }));
+        }
         if (isMounted) {
-          store.commit('setLastSave', { messages: withoutConflicts(savedMessages, responseConflicts), loadCount });
+          store.commit('setLastSave', { messages: saved, loadCount });
+          if (deletedIds.length > 0) {
+            store.dispatch('forgetModifiedMessages', { sourceMessageIds: deletedIds });
+            store.dispatch('removeSourceMessages', deletedIds);
+          }
           showConflicts(responseConflicts, savedMessages);
         }
       } else {
         showError(response.data.error || t('Translations not saved'));
       }
     })
-    .catch(() => {
-      showError(t('Translations not saved'));
+    .catch((error) => {
+      showError(requestError(error, t('Translations not saved')));
     })
     .finally(() => {
       isSaving.value = false;

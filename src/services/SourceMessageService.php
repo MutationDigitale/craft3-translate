@@ -348,6 +348,13 @@ class SourceMessageService
             return null;
         }
 
+        // E.g. a template translating a request param with an invalid character: the page is still shown
+        if (! DbHelper::canStoreMessage($message)) {
+            Log::warning('The "'.mb_strimwidth(mb_scrub($message), 0, 80, '…')."\" message of the \"{$category}\" category wasn't added: it isn't valid UTF-8 text, or is too long for the database.");
+
+            return null;
+        }
+
         if ($this->getSourceMessageId($category, $message) !== null) {
             return null;
         }

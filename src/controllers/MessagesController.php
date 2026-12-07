@@ -179,15 +179,26 @@ class MessagesController extends Controller
         }
 
         $addedSourceMessages = [];
+        // The languages with pasted translations the user can't save, to tell them
+        $skippedLanguages = [];
 
         foreach ($sourceMessages as $sourceMessage) {
             if (! is_array($sourceMessage) || ! isset($sourceMessage['message']) || ! is_string($sourceMessage['message'])) {
                 continue;
             }
             // Only the languages the user can save translations in
-            $languages = isset($sourceMessage['languages']) && is_array($sourceMessage['languages'])
-                ? array_filter($sourceMessage['languages'], fn ($translation, $language) => is_string($translation) && PermissionHelper::canSaveLanguage((string) $language), ARRAY_FILTER_USE_BOTH)
-                : null;
+            $languages = null;
+            if (isset($sourceMessage['languages']) && is_array($sourceMessage['languages'])) {
+                $languages = array_filter($sourceMessage['languages'], 'is_string');
+                foreach ($languages as $language => $translation) {
+                    if (! PermissionHelper::canSaveLanguage((string) $language)) {
+                        unset($languages[$language]);
+                        if (trim($translation) !== '') {
+                            $skippedLanguages[(string) $language] = true;
+                        }
+                    }
+                }
+            }
             if ($addedSourceMessage = $this->messages->addMessage($sourceMessage['message'], $category, $languages)) {
                 $addedSourceMessages[] = $addedSourceMessage;
             }
@@ -196,6 +207,7 @@ class MessagesController extends Controller
         return new JsonResponse([
             'success' => count($addedSourceMessages) > 0,
             'sourceMessages' => array_map(fn ($sourceMessage) => $this->serializeSourceMessage($sourceMessage), $addedSourceMessages),
+            'skippedLanguages' => $addedSourceMessages === [] ? [] : array_keys($skippedLanguages),
         ]);
     }
 
@@ -234,8 +246,10 @@ class MessagesController extends Controller
         $allowedIds = array_flip($this->getAllowedIds($categories));
         $allowedTranslations = array_map(fn ($items) => array_intersect_key((array) $items, $allowedIds), $translations);
 
-        // The messages deleted in the meantime are ignored, only the ones of other categories are a failure
+        // The messages deleted in the meantime are ignored, only the ones of other categories are a failure. They're returned,
+        // so the page tells their changes weren't saved
         $hasForbiddenIds = count($allowedIds) < count($categories);
+        $deletedIds = array_values(array_diff(array_unique($ids), array_keys($categories)));
 
         // Nothing is saved in a language the user can't save translations in (see the "Only some languages" permission)
         foreach ($allowedTranslations as $language => $items) {
@@ -289,7 +303,7 @@ class MessagesController extends Controller
         $success = $this->messages->saveTranslations($allowedTranslations);
 
         // The messages key is always empty, like the previous versions
-        return new JsonResponse(['success' => $success && ! $hasForbiddenIds, 'messages' => [], 'conflicts' => $conflicts]);
+        return new JsonResponse(['success' => $success && ! $hasForbiddenIds, 'messages' => [], 'conflicts' => $conflicts, 'deleted' => $deletedIds]);
     }
 
     /**

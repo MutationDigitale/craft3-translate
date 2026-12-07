@@ -95,26 +95,34 @@ describe('the translation files', () => {
     expect(wrapper.find('.php-export-btn').attributes('disabled')).toBeDefined();
   });
 
-  it('only exports the languages the user can\'t save, and hides the choice of a single category', async () => {
+  it('only imports and exports the languages the user can save, and hides the choice of a single category', async () => {
     const limited = [languages[0], { ...languages[1], editable: false }];
     const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai, categories: categories.slice(0, 1), languages: limited } });
 
     expect(wrapper.find('.php-category-checkbox').exists()).toBe(false);
+    // The export replaces the files the site falls back to: like the import
     expect(wrapper.find('.php-import-btn').attributes('disabled')).toBeDefined();
-    expect(wrapper.find('#php-import-hint').text()).toContain('French');
-    expect(wrapper.find('.php-export-btn').attributes('disabled')).toBeUndefined();
+    expect(wrapper.find('.php-export-btn').attributes('disabled')).toBeDefined();
+    expect(wrapper.find('#php-languages-hint').text()).toContain('French');
 
     await wrapper.find('.php-language-checkbox[value=fr]').setValue(false);
     expect(wrapper.find('.php-import-btn').attributes('disabled')).toBeUndefined();
-    expect(wrapper.find('#php-import-hint').exists()).toBe(false);
+    expect(wrapper.find('.php-export-btn').attributes('disabled')).toBeUndefined();
+    expect(wrapper.find('#php-languages-hint').exists()).toBe(false);
   });
 
-  it('only offers the export without the permission to save translations', () => {
-    const limited = [languages[0], { ...languages[1], editable: false }];
-    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai, categories, languages: limited, canImport: false } });
+  it('hides the PHP files without the permission to save translations', () => {
+    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai, categories, languages, canSave: false } });
 
-    expect(wrapper.find('.php-import-btn').exists()).toBe(false);
-    expect(wrapper.find('#php-import-hint').exists()).toBe(false);
-    expect(wrapper.find('.php-export-btn').attributes('variant')).toBe('accent');
+    expect(wrapper.find('.php-utility').exists()).toBe(false);
+    expect(wrapper.find('.parse-btn').exists()).toBe(true);
+  });
+
+  it('keeps the choices after an action', async () => {
+    const { router } = await import('@inertiajs/vue3');
+    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai, categories, languages } });
+
+    await wrapper.find('.parse-btn').trigger('click');
+    expect(router.post.mock.lastCall[2].preserveState).toBe(true);
   });
 });

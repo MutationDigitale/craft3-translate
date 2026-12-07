@@ -53,7 +53,7 @@ Users need the **Access Translations** permission (named after the **Plugin Name
 | Delete messages | Deleting messages and their translations | |
 | Export translations | Downloading CSV files | |
 | Import translations | Importing CSV files (adds their messages and replaces the translations) | |
-| Use translations utilities | Parsing the templates, and importing or exporting the PHP translation files | Save translations, to import the PHP files |
+| Use translations utilities | Parsing the templates, and importing or exporting the PHP translation files | Save translations, to import or export the PHP files (the export replaces the files the site falls back to, in the languages the user can save) |
 
 Two optional permissions limit what the others apply to:
 - **Only some languages**: only the checked languages can be saved, pasted, imported (CSV or PHP files) or translated with AI. The other languages are read-only on the messages page.
@@ -125,7 +125,7 @@ The translations run in the queue, in batches of 20 messages, and are saved as t
 
 ## AI assistant and MCP
 
-Craft's AI assistant and MCP server get the translations tools of the plugin, with the permissions of the user:
+Craft's AI assistant and MCP server get the translations tools of the plugin, with the permissions of the user (who needs **Access the control panel** and **Access Translations**):
 - `translations_overview`: the categories and languages, with the number of empty translations
 - `translations_search`: the messages of a category and their translations (by text, or empty in a language)
 - `translations_save`: saves translations of a category in one language. Only the empty translations are filled, unless the existing ones are replaced. The user approves it before it runs
@@ -147,7 +147,7 @@ The PHP translation files are in the `lang` folder (e.g. `lang/fr-CA/site.php`),
 
 ## GraphQL
 
-The `staticMessages` query is available to the GraphQL schemas with **Query for static messages** checked (under the plugin's name, in **Settings → GraphQL → Schemas**), including the public schema. It returns the translations of every category and language, except for the schemas of users (e.g. with OAuth): only the categories they can access (see the **Only some categories** permission).
+The `staticMessages` query is available to the GraphQL schemas with **Query for static messages** checked (under the plugin's name, in **Settings → GraphQL → Schemas**), including the public schema. It returns the translations of every category and language, except for the schemas of users (e.g. with OAuth): only the categories they can access (see the **Only some categories** permission), and only when they can access the control panel.
 
 Query static messages this way:
 ```GRAPHQL

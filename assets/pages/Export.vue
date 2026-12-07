@@ -15,7 +15,7 @@
 import { ref } from 'vue';
 import { CpContainer, showError, useAppLayout } from '@craftcms/cp';
 import CategoryField from './CategoryField.vue';
-import { downloadFile, translate as t } from '../helpers';
+import { downloadFile, requestError, translate as t } from '../helpers';
 
 const props = defineProps({
   title: String,
@@ -35,7 +35,7 @@ function submit () {
   }
   isExporting.value = true;
   downloadFile('translations-admin/export/export', { category: category.value })
-    .catch(() => showError(t('Translations could not be exported')))
+    .catch(error => showError(requestError(error, t('Translations could not be exported'))))
     .finally(() => {
       isExporting.value = false;
     });

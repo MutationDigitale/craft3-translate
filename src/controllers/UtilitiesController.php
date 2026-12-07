@@ -44,8 +44,8 @@ class UtilitiesController extends Controller
             'categories' => $this->getCategoryOptions(),
             // The `@translations` folder of a Craft 5 project, which Craft 6 doesn't read
             'ignoredTranslationsFolder' => TranslationFileHelper::ignoredTranslationsFolder(),
-            // The import of the PHP files saves translations
-            'canImport' => (bool) $user?->can(Translate::SAVE_TRANSLATIONS_PERMISSION),
+            // The import and the export of the PHP files (the import saves translations, the export replaces the files)
+            'canSave' => (bool) $user?->can(Translate::SAVE_TRANSLATIONS_PERMISSION),
             // The languages of the PHP files: imported only in the ones the user can save
             'languages' => array_map(fn (Locale $locale) => [
                 'value' => $locale->id,
@@ -84,7 +84,7 @@ class UtilitiesController extends Controller
     public function import(Request $request): Response
     {
         $categories = $this->getCategoriesParam($request);
-        $languages = $this->getImportLanguages($request);
+        $languages = $this->getSavableLanguagesParam($request);
         if ($languages === null) {
             return $this->asFailure(t('You aren’t allowed to save the translations of some of these languages.', category: 'translations-admin'));
         }
@@ -102,7 +102,12 @@ class UtilitiesController extends Controller
      */
     public function export(Request $request): Response
     {
-        $count = $this->export->exportDatabaseTranslationsToPhp($this->getCategoriesParam($request), $this->getLanguagesParam($request));
+        $categories = $this->getCategoriesParam($request);
+        $languages = $this->getSavableLanguagesParam($request);
+        if ($languages === null) {
+            return $this->asFailure(t('You aren’t allowed to save the translations of some of these languages.', category: 'translations-admin'));
+        }
+        $count = $this->export->exportDatabaseTranslationsToPhp($categories, $languages);
 
         if (! is_int($count)) {
             return $this->asFailure(t('Translations couldn’t be exported to PHP files.', category: 'translations-admin'));
@@ -152,12 +157,12 @@ class UtilitiesController extends Controller
     }
 
     /**
-     * Returns the languages of an import, or null when the user can't save the translations of one of them (see the "Only
-     * some languages" permission).
+     * Returns the languages of an import or export of the PHP files, or null when the user can't save the translations of
+     * one of them (see the "Only some languages" permission): the export replaces the files the site falls back to.
      *
      * @return string[]|null
      */
-    private function getImportLanguages(Request $request): ?array
+    private function getSavableLanguagesParam(Request $request): ?array
     {
         $languages = $this->getLanguagesParam($request);
         $savable = PermissionHelper::savableLanguages($languages);

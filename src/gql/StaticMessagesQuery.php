@@ -11,6 +11,7 @@ use CraftCms\Cms\Gql\Queries\Query;
 use CraftCms\Cms\User\Elements\User;
 use GraphQL\Type\Definition\ObjectType;
 use GraphQL\Type\Definition\Type;
+use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\services\SourceMessageService;
 use mutation\translate\Translate;
@@ -40,7 +41,8 @@ class StaticMessagesQuery extends Query
         $event->queries[Translate::getInstance()->name][self::SCHEMA_COMPONENT.':read'] = [
             'label' => t('Query for static messages', category: 'translations-admin'),
             'info' => t('Adds the “staticMessages” query: the translations of every category and language.', category: 'translations-admin'),
-            'authenticated' => fn (User $user): bool => $user->can(Translate::ACCESS_PLUGIN_PERMISSION),
+            // Like the control panel, which the plugin is part of
+            'authenticated' => fn (User $user): bool => $user->can('accessCp') && $user->can(Translate::ACCESS_PLUGIN_PERMISSION),
         ];
     }
 
@@ -76,13 +78,24 @@ class StaticMessagesQuery extends Query
         // Saved with the cached GraphQL result. Always added, so changing the setting doesn't leave stale results.
         app(ElementCaches::class)->collectCacheTags([self::CACHE_TAG]);
 
-        $categories = (array) ($args['category'] ?? 'site');
-        $languages = $args['language'] ?? str_replace('_', '-', app()->getLocale());
+        // Only the categories of the settings and the site languages, before they're queried: the lists can be of any length
+        $categories = array_values(array_intersect(
+            Translate::getInstance()->getSettings()->getCategories(),
+            array_map('strval', (array) ($args['category'] ?? 'site')),
+        ));
+        $languages = array_values(array_intersect(
+            LocaleHelper::getSiteLocaleIds(),
+            array_map('strval', (array) ($args['language'] ?? str_replace('_', '-', app()->getLocale()))),
+        ));
 
-        // A schema of a user (e.g. OAuth): only the categories they can access (see the "Only some categories" permission)
+        // A schema of a user (e.g. OAuth): only the categories they can access (see the "Only some categories" permission),
+        // when they can still access the control panel
         $user = app(Gql::class)->getActiveSchema()->user;
         if ($user !== null) {
-            $categories = PermissionHelper::accessibleCategories($categories, $user);
+            $categories = $user->can('accessCp') ? PermissionHelper::accessibleCategories($categories, $user) : [];
+        }
+        if ($categories === [] || $languages === []) {
+            return [];
         }
 
         return app(SourceMessageService::class)->getSourceMessagesByLanguagesAndCategories($languages, $categories);

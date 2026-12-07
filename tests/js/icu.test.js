@@ -29,11 +29,20 @@ describe('parseIcu', () => {
     ['{\u00A0n}', ['\u00A0n'], null],
     ['{n,\u00A0plural, one{x} other{y}}', [], 'invalid'],
     ['{n, plural,\u00A0one{x} other{y}}', ['n'], 'case'],
-    ['{n, plural, one{x}\u00A0other{y}}', ['n'], 'case'],
-    ['{n, plural, one{x} \u3000other{y}}', ['n'], 'case'],
+    // "\u00A0other" isn't the other case: none
+    ['{n, plural, one{x}\u00A0other{y}}', ['n'], 'other'],
+    ['{n, plural, one{x} \u3000other{y}}', ['n'], 'other'],
     ['{n, select, one{x}\u00A0other{y}}', ['n'], 'other'],
     // The cases
     ['{n, plural, One{x} other{y}}', ['n'], 'case'],
+    // Told only when the rest is valid: a syntax error after it shows the whole translation as it is
+    ['{n, plural, One{x} Other{y}}', ['n'], 'other'],
+    ['{n, plural, uno{x} other{y}', ['n'], 'unclosed'],
+    ['{n, plural, uno{x} other{y}} {', ['n'], 'unclosed'],
+    // The types other than plural and select only in lowercase: ICU can't format them otherwise
+    ['{n, Number}', [], 'invalid'],
+    ['{d, Date, short}', [], 'invalid'],
+    ['{n, Plural, one{x} other{y}}', ['n'], null],
     ['{n, plural, =-1{x} =1.5{y} other{z}}', ['n'], null],
     ['{g, select, a_b{x} féminin{y} other{z}}', ['g'], null],
     ['{g, select, =1{x} other{y}}', ['g'], 'invalid'],
@@ -140,7 +149,8 @@ describe('the ICU syntax, like PHP intl', () => {
     ['Hi {user.name}', false],
     ['{a-b}', false],
     ['{n, Plural, one{x} other{y}}', true],
-    ['{n, Number}', true],
+    // Built, but not formatted ("unsupported argument type"): shown as it is
+    ['{n, Number}', false],
     ["{n, plural, one{'{a''b}' x} other{y}}", true],
     ["a '| b {n}", true],
     ["l''{site}", true],

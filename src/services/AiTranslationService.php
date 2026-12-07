@@ -118,22 +118,14 @@ class AiTranslationService
                     return ['translated' => $translated, 'failed' => $failed, 'remaining' => $remaining];
                 }
                 $translations = $this->translateBatch($agent, $batch, $allowHtml);
-                $filled = [];
                 if (! $overwrite && $translations !== []) {
-                    // Not the translations someone filled while the AI was translating them
-                    $current = $this->sourceMessages->getTranslationsByIds(array_keys($translations));
-                    $filled = array_filter(
-                        $translations,
-                        fn ($id) => trim((string) ($current[$id][$targetLanguage] ?? '')) !== '',
-                        ARRAY_FILTER_USE_KEY,
-                    );
-                    $translations = array_diff_key($translations, $filled);
-                }
-                if ($translations !== []) {
+                    // Not the translations someone filled while the AI was translating them (neither translated nor failed)
+                    $translated += count($this->messages->fillEmptyTranslations($targetLanguage, $translations));
+                } elseif ($translations !== []) {
                     $this->messages->saveTranslations([$targetLanguage => $translations]);
+                    $translated += count($translations);
                 }
-                $translated += count($translations);
-                $failed += count($batch) - count($translations) - count($filled);
+                $failed += count($batch) - count($translations);
                 $done += count($batch);
                 $remaining[$targetLanguage] = array_slice($remaining[$targetLanguage], count($batch));
                 if ($remaining[$targetLanguage] === []) {

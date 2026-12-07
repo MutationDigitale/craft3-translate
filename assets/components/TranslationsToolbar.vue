@@ -90,7 +90,7 @@ import { computed, onBeforeUnmount, reactive, ref } from 'vue';
 import { useRemember } from '@inertiajs/vue3';
 import { useStore } from 'vuex';
 import { showError, showSuccess, t as craftT } from '@craftcms/cp';
-import { downloadFile, postAction, translate as t } from '../helpers';
+import { downloadFile, postAction, requestError, translate as t } from '../helpers';
 import { DEFAULT_LANGUAGE_COUNT, DEFAULT_SORT, defaultColumns } from '../store/TranslationsStore';
 import SaveTranslations from './SaveTranslations.vue';
 import NewMessageModal from './NewMessageModal.vue';
@@ -195,8 +195,8 @@ function exportMessages () {
   }
 
   downloadFile('translations-admin/export/export', data)
-    .catch(() => {
-      showError(t('Translations could not be exported'));
+    .catch((error) => {
+      showError(requestError(error, t('Translations could not be exported')));
     })
     .finally(() => {
       isExporting.value = false;
@@ -235,8 +235,8 @@ function addMessage () {
         showError(response.data.error || t('Translation not added'));
       }
     })
-    .catch(() => {
-      showError(t('Translation not added'));
+    .catch((error) => {
+      showError(requestError(error, t('Translation not added')));
     })
     .finally(() => {
       if (isMounted) {

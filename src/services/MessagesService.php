@@ -28,11 +28,6 @@ class MessagesService
      */
     private const BATCH_SIZE = 500;
 
-    /**
-     * The size of a TEXT column of MySQL and MariaDB, the type of the messages.
-     */
-    private const MAX_MESSAGE_BYTES = 65535;
-
     public function __construct(
         private readonly SourceMessageService $sourceMessageService,
         private readonly DbMessageReader $reader,
@@ -106,6 +101,87 @@ class MessagesService
     }
 
     /**
+     * Saves translations of a language only where they're still empty: not the ones saved meanwhile by someone else (e.g.
+     * while an AI was translating them). The source messages that don't exist anymore are skipped.
+     *
+     * @param  array<int, string>  $translations  Indexed by source message ID
+     * @return int[] The IDs of the saved translations
+     */
+    public function fillEmptyTranslations(string $language, array $translations): array
+    {
+        $rows = [];
+        foreach ($translations as $id => $translation) {
+            $translation = Message::normalizeTranslation($translation);
+            if ($translation !== null) {
+                $rows[] = ['id' => (int) $id, 'language' => $language, 'translation' => $translation];
+            }
+        }
+        if ($rows === []) {
+            return [];
+        }
+
+        $saved = DB::transaction(fn () => $this->fillEmptyRows($rows));
+        if ($saved !== []) {
+            $this->invalidateCaches();
+            event(new MessagesSaved);
+        }
+
+        return array_values(array_unique(array_column($saved, 'id')));
+    }
+
+    /**
+     * Saves translation rows (`id`, `language`, `translation`) only where they're still empty, in a transaction: the rows are
+     * locked until it ends, so a translation saved meanwhile is either read here or waits. Returns the saved rows.
+     */
+    private function fillEmptyRows(array $rows): array
+    {
+        $saved = [];
+        foreach (array_chunk($rows, self::BATCH_SIZE) as $batch) {
+            $current = [];
+            $found = DB::table(Message::TABLE)
+                ->whereIn('id', array_unique(array_column($batch, 'id')))
+                ->whereIn('language', array_unique(array_column($batch, 'language')))
+                ->lockForUpdate()
+                ->get(['id', 'language', 'translation']);
+            foreach ($found as $row) {
+                $current[(int) $row->id][$row->language] = $row->translation;
+            }
+
+            $updates = [];
+            $inserts = [];
+            foreach ($batch as $row) {
+                if (! array_key_exists($row['language'], $current[$row['id']] ?? [])) {
+                    $inserts[] = $row;
+                } elseif (Message::normalizeTranslation($current[$row['id']][$row['language']]) === null) {
+                    $updates[] = $row;
+                }
+            }
+            $this->upsertTranslations($updates);
+            $saved = [...$saved, ...$updates];
+
+            // Without a row yet (e.g. a site added since): only for the messages that still exist, and not over a row added
+            // meanwhile
+            if ($inserts !== []) {
+                $existingIds = $this->sourceMessageService->getCategoriesByIds(array_column($inserts, 'id'));
+                $inserts = array_values(array_filter($inserts, fn ($row) => array_key_exists($row['id'], $existingIds)));
+                $now = now('UTC')->format('Y-m-d H:i:s');
+                foreach ($inserts as $row) {
+                    $inserted = DB::table(Message::TABLE)->insertOrIgnore($row + [
+                        'dateCreated' => $now,
+                        'dateUpdated' => $now,
+                        'uid' => (string) Str::uuid(),
+                    ]);
+                    if ($inserted > 0) {
+                        $saved[] = $row;
+                    }
+                }
+            }
+        }
+
+        return $saved;
+    }
+
+    /**
      * Adds or updates messages and their translations in a category.
      *
      * @param  array  $messages  A list of `['message' => string, 'languages' => [language => translation]]`
@@ -124,12 +200,18 @@ class MessagesService
                 continue;
             }
 
-            // MySQL and MariaDB would cut it: the new messages are inserted with INSERT IGNORE, to skip the ones other
-            // requests add meanwhile
-            if (strlen($message) > self::MAX_MESSAGE_BYTES && DbHelper::isMysql()) {
+            // MySQL and MariaDB would cut them: the new messages are inserted with INSERT IGNORE, to skip the ones other
+            // requests add meanwhile (e.g. "Caf\xE9" of a Latin-1 PHP file would be saved as "Caf")
+            $invalidTranslations = array_filter($item['languages'], fn ($translation) => is_string($translation) && ! mb_check_encoding($translation, 'UTF-8'));
+            if (! mb_check_encoding($message, 'UTF-8') || $invalidTranslations !== []) {
+                throw new InvalidArgumentException(t('The key “{key}” or one of its translations isn’t valid UTF-8 text: save the file as UTF-8.', [
+                    'key' => mb_strimwidth(mb_scrub($message), 0, 80, '…'),
+                ], 'translations-admin'));
+            }
+            if (! DbHelper::canStoreMessage($message)) {
                 throw new InvalidArgumentException(t('The key “{key}” is too long: the database can save at most {max, number} bytes.', [
                     'key' => mb_strimwidth($message, 0, 80, '…'),
-                    'max' => self::MAX_MESSAGE_BYTES,
+                    'max' => DbHelper::MYSQL_TEXT_MAX_BYTES,
                 ], 'translations-admin'));
             }
 
@@ -196,8 +278,13 @@ class MessagesService
             }
         }
 
-        foreach (array_chunk($rows, self::BATCH_SIZE) as $batch) {
-            $this->upsertTranslations($batch);
+        if ($overwrite) {
+            foreach (array_chunk($rows, self::BATCH_SIZE) as $batch) {
+                $this->upsertTranslations($batch);
+            }
+        } else {
+            // Only the translations still empty: not the ones saved meanwhile (all of them were counted as added, see above)
+            $counts['added'] -= count($rows) - count($this->fillEmptyRows($rows));
         }
 
         return $counts;

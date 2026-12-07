@@ -62,7 +62,7 @@
         </thead>
         <tbody>
         <tr v-for="sourceMessage in displayedSourceMessages" v-bind:key="sourceMessage.id"
-            class="cp-table-row" :class="{'sel': checkedSourceMessages.includes(sourceMessage.id)}">
+            class="cp-table-row" :class="{'sel': checkedIds.has(sourceMessage.id)}">
           <td class="cp-table-cell cp-table-cell--select checkbox-cell thin" @click="onCheckboxCellClick">
             <!-- Without a label: the input is named by its own (a label of the component would be added to its name) -->
             <craft-checkbox>
@@ -72,7 +72,8 @@
                      class="form-control source-message-checkbox"
                      :value="sourceMessage.id"
                      :aria-labelledby="'source-message-label-' + sourceMessage.id + ' source-message-key-' + sourceMessage.id"
-                     v-model="checkedSourceMessages"
+                     :checked="checkedIds.has(sourceMessage.id)"
+                     @change="setChecked(sourceMessage.id, $event.target.checked)"
                      @click="onSourceMessageCheckboxClick">
               <span :id="'source-message-label-' + sourceMessage.id" class="sr-only">{{ t('Select') }}</span>
             </craft-checkbox>
@@ -137,7 +138,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import { showError, t as craftT } from '@craftcms/cp';
 import { DEFAULT_LANGUAGE_COUNT, PER_PAGE_OPTIONS } from '../store/TranslationsStore';
-import { formatDbDate, getAction, readLocalStorage, searchable, translate as t } from '../helpers';
+import { formatDbDate, getAction, isBlank, readLocalStorage, requestError, searchable, translate as t } from '../helpers';
 import { icuProblems, icuProblemText, keyIcuProblemText } from '../icu';
 
 const props = defineProps({
@@ -182,6 +183,20 @@ const checkedSourceMessages = computed({
   get: () => store.state.checkedSourceMessages,
   set: value => store.commit('setCheckedSourceMessages', value),
 });
+// For the rows: looked up in a set, since every row is checked again when the list renders (e.g. on each key typed), and
+// the selection can have every result of the category (a v-model on an array searches it for each row)
+const checkedIds = computed(() => new Set(checkedSourceMessages.value));
+
+function setChecked (id, checked) {
+  const current = checkedSourceMessages.value;
+  if (checked) {
+    if (!checkedIds.value.has(id)) {
+      checkedSourceMessages.value = [...current, id];
+    }
+  } else if (checkedIds.value.has(id)) {
+    checkedSourceMessages.value = current.filter(checkedId => checkedId !== id);
+  }
+}
 const checkedLanguages = computed(() => languages.value.filter(lang => lang.checked === true));
 // The numbers of columns the widths of the columns depend on (see the styles). Enough room for each column (the key and
 // languages at least 12rem, the dates 7rem): on narrower screens, the list scrolls horizontally
@@ -196,8 +211,7 @@ const originalSourceMessagesById = computed(() => new Map(store.state.originalSo
 
 // The state of the "Select all" checkbox, for the displayed messages (the selection can also have messages of other pages)
 const ariaChecked = computed(() => {
-  const checked = new Set(checkedSourceMessages.value);
-  const displayedChecked = displayedSourceMessages.value.filter(sourceMessage => checked.has(sourceMessage.id)).length;
+  const displayedChecked = displayedSourceMessages.value.filter(sourceMessage => checkedIds.value.has(sourceMessage.id)).length;
   if (displayedChecked === 0) {
     return 'false';
   }
@@ -292,10 +306,10 @@ function loadSourceMessages () {
       store.dispatch('loadSourceMessages', response.data.sourceMessages);
       setFallbacks(response.data.fallbacks);
     })
-    .catch(() => {
+    .catch((error) => {
       if (request === loadRequest) {
         loadFailed.value = true;
-        showError(t('Translations could not be loaded'));
+        showError(requestError(error, t('Translations could not be loaded')));
       }
     })
     .finally(() => {
@@ -345,8 +359,8 @@ function refreshSourceMessages () {
       store.dispatch('refreshSourceMessages', response.data.sourceMessages);
       setFallbacks(response.data.fallbacks);
     })
-    .catch(() => {
-      showError(t('Translations could not be loaded'));
+    .catch((error) => {
+      showError(requestError(error, t('Translations could not be loaded')));
     });
 }
 
@@ -400,7 +414,7 @@ function filterSourceMessages ({ keepShown = false } = {}) {
   if (emptyMessages.value) {
     // Empty in one of the displayed languages, or in one language (even when its column is hidden)
     const languageIds = emptyMessages.value === true ? checkedLanguages.value.map(language => language.id) : [emptyMessages.value];
-    filtered = filtered.filter(sourceMessage => shownIds?.has(sourceMessage.id) || languageIds.some(id => (sourceMessage.languages[id] ?? '').trim() === ''));
+    filtered = filtered.filter(sourceMessage => shownIds?.has(sourceMessage.id) || languageIds.some(id => isBlank(sourceMessage.languages[id])));
   }
   store.commit('setFilteredSourceMessages', filtered);
 }
@@ -408,7 +422,7 @@ function filterSourceMessages ({ keepShown = false } = {}) {
 // Like the server, a blank translation is empty, but the other ones are saved as is (e.g. with a trailing space). The line
 // breaks are compared as \n: the textareas always give them as \n, even when they were saved as \r\n.
 function normalizeStringValue (value) {
-  return (value ?? '').trim() === '' ? '' : value.replace(/\r\n?/g, '\n');
+  return isBlank(value) ? '' : value.replace(/\r\n?/g, '\n');
 }
 
 // Whether a translation is different from the saved one
@@ -504,33 +518,32 @@ function getNumberOfLines (str) {
 function onSourceMessageCheckboxClick (event) {
   const checkboxes = Array.from(translateTable.value.querySelectorAll('.source-message-checkbox'));
   const checkbox = event.target;
-  // The click already changed the checkbox: the other checked ones are the ones checked before
-  const checkedCheckboxes = checkboxes.filter(c => c.checked && c !== checkbox);
-  const checkboxIndex = checkboxes.indexOf(checkbox);
-  const firstCheckbox = checkedCheckboxes[0];
+  // The click already changed the checkbox: the state the range gets
+  const checked = checkbox.checked;
+  // From the last checkbox clicked without Shift, or else from the first checked one
   let rangeStart = null;
-  if (lastCheckbox !== null && lastCheckbox !== checkbox && checkedCheckboxes.includes(lastCheckbox)) {
+  if (lastCheckbox !== null && lastCheckbox !== checkbox && checkboxes.includes(lastCheckbox)) {
     rangeStart = lastCheckbox;
-  } else if (firstCheckbox !== undefined) {
-    rangeStart = firstCheckbox;
+  } else if (checked) {
+    rangeStart = checkboxes.find(c => c.checked && c !== checkbox) ?? null;
   }
 
   if (event.shiftKey && rangeStart !== null) {
+    const checkboxIndex = checkboxes.indexOf(checkbox);
     const rangeStartIndex = checkboxes.indexOf(rangeStart);
-    const min = Math.min(checkboxIndex, rangeStartIndex);
-    const max = Math.max(checkboxIndex, rangeStartIndex);
-    const checked = [];
-    for (let i = min; i <= max; i++) {
-      checked.push(displayedSourceMessages.value[i].id);
-    }
-    // After v-model, which handles the same click
+    const range = displayedSourceMessages.value
+      .slice(Math.min(checkboxIndex, rangeStartIndex), Math.max(checkboxIndex, rangeStartIndex) + 1)
+      .map(sourceMessage => sourceMessage.id);
+    // After setChecked(), which handles the same click. The other selected messages are kept (e.g. of another page).
     setTimeout(() => {
-      checkedSourceMessages.value = checked;
+      const rangeIds = new Set(range);
+      const others = checkedSourceMessages.value.filter(id => !rangeIds.has(id));
+      checkedSourceMessages.value = checked ? [...others, ...range] : others;
     });
   }
 
   if (!event.shiftKey) {
-    lastCheckbox = checkbox.checked ? checkbox : null;
+    lastCheckbox = checkbox;
   }
 }
 

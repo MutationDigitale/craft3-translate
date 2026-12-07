@@ -67,9 +67,47 @@ function dispositionFilename (header) {
   return plain ? plain[1] : null;
 }
 
+// Whether a translation is blank like for the server (PHP's trim()): not with other spaces (e.g. a non-breaking space,
+// which is a translation)
+const TRIMMED_CHARACTERS = new Set([' ', '\t', '\n', '\r', '\0', '\x0B']);
+export function isBlank (value) {
+  for (const character of value ?? '') {
+    if (!TRIMMED_CHARACTERS.has(character)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Returns the error to show for a failed request: the fallback, with the reason the server gave for refusing it (e.g. a
+// missing permission, or an expired session). Not the error of a server failure, which is only for the logs.
+export function requestError (error, fallback) {
+  const status = error?.response?.status;
+  const data = error?.response?.data;
+  const reason = status >= 400 && status < 500 && data && typeof data === 'object' ? (data.error || data.message) : null;
+  if (typeof reason !== 'string' || reason.trim() === '') {
+    return fallback;
+  }
+  return `${fallback}${/[.!?…]$/.test(fallback) ? '' : '.'} ${reason}`;
+}
+
 // Posts an action and saves its response as a file, without leaving the page
 export async function downloadFile (action, data) {
-  const response = await http.post(getActionUrl(action), data, { responseType: 'blob' });
+  let response;
+  try {
+    response = await http.post(getActionUrl(action), data, { responseType: 'blob' });
+  } catch (error) {
+    // The JSON of an error, for requestError()
+    const body = error?.response?.data;
+    if (body instanceof Blob && body.type.includes('json')) {
+      try {
+        error.response.data = JSON.parse(await body.text());
+      } catch {
+        // Kept as is
+      }
+    }
+    throw error;
+  }
   const headers = response.headers ?? {};
   const disposition = typeof headers.get === 'function' ? headers.get('content-disposition') : headers['content-disposition'];
   const link = document.createElement('a');
