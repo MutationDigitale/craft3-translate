@@ -14,6 +14,7 @@ use mutation\translate\helpers\HtmlHelper;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\jobs\TranslateWithAiJob;
+use mutation\translate\models\Message;
 use mutation\translate\models\Settings;
 use mutation\translate\models\SourceMessage;
 use mutation\translate\services\AiTranslationService;
@@ -292,12 +293,12 @@ class MessagesController extends Controller
     }
 
     /**
-     * Returns a translation as it's compared: empty (null) as an empty string, and the line breaks as \n (the fields always
-     * give them as \n).
+     * Returns a translation as it's compared: as it's saved (a blank one is empty, see {@see Message::normalizeTranslation()}),
+     * with the line breaks as \n (the fields always give them as \n).
      */
     private static function comparable(mixed $translation): string
     {
-        return str_replace(["\r\n", "\r"], "\n", is_scalar($translation) ? (string) $translation : '');
+        return str_replace(["\r\n", "\r"], "\n", (string) Message::normalizeTranslation(is_scalar($translation) ? $translation : null));
     }
 
     /**

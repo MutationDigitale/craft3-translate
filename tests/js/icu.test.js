@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasIcuError, icuProblems, keyIcuProblemText, parseIcu, quotedPlaceholders } from '../../assets/icu';
+import { hasIcuError, icuProblems, icuProblemText, keyIcuProblemText, parseIcu, quotedPlaceholders } from '../../assets/icu';
 
 describe('parseIcu', () => {
   // The results of PHP's MessageFormatter (intl), which formats the translations
@@ -22,6 +22,30 @@ describe('parseIcu', () => {
     ['{n, foo}', [], 'invalid'],
     ['{n, plural, one{x} other}', ['n'], 'invalid'],
     ['{n, plural, one{# x}}', ['n'], 'other'],
+    // The pattern spaces only: not a no-break space or an ideographic space, which are part of a name or a case
+    ['{n,\tplural,\none{x}\r\nother{y}}', ['n'], null],
+    ['{n, plural,\u2028one{x} other{y}}', ['n'], null],
+    ['{n\u00A0}', ['n\u00A0'], null],
+    ['{\u00A0n}', ['\u00A0n'], null],
+    ['{n,\u00A0plural, one{x} other{y}}', [], 'invalid'],
+    ['{n, plural,\u00A0one{x} other{y}}', ['n'], 'case'],
+    ['{n, plural, one{x}\u00A0other{y}}', ['n'], 'case'],
+    ['{n, plural, one{x} \u3000other{y}}', ['n'], 'case'],
+    ['{n, select, one{x}\u00A0other{y}}', ['n'], 'other'],
+    // The cases
+    ['{n, plural, One{x} other{y}}', ['n'], 'case'],
+    ['{n, plural, =-1{x} =1.5{y} other{z}}', ['n'], null],
+    ['{g, select, a_b{x} féminin{y} other{z}}', ['g'], null],
+    ['{g, select, =1{x} other{y}}', ['g'], 'invalid'],
+    ['{g, select, a-b{x} other{y}}', ['g'], 'invalid'],
+    // The offset: once, before the cases
+    ['{n, plural, offset: 1 other{y}}', ['n'], null],
+    ['{n, plural, offset:1 offset:2 other{y}}', ['n'], 'invalid'],
+    ['{n, plural, one{x} offset:1 other{y}}', ['n'], 'invalid'],
+    ['{n, plural, offset :1 other{y}}', ['n'], 'invalid'],
+    // The numbered arguments
+    ['{0} {1}', ['0', '1'], null],
+    ['{01}', [], 'invalid'],
   ])('%s', (text, placeholders, problem) => {
     const result = parseIcu(text);
     expect(result.placeholders).toEqual(placeholders);
@@ -35,6 +59,17 @@ describe('icuProblems', () => {
     expect(icuProblems('Hello {name}', 'Bonjour {name}')).toEqual([]);
     expect(icuProblems('Hello {name}', '')).toEqual([]);
     expect(icuProblems('Hello {name}', null)).toEqual([]);
+  });
+
+  it('explains a case a plural never uses (e.g. after a no-break space)', () => {
+    const [problem] = icuProblems('{n, plural, one{# item} other{# items}}', '{n, plural,\u00A0one{# élément} other{# éléments}}');
+    expect(problem).toEqual({ type: 'case', detail: '\u00A0one' });
+    expect(icuProblemText(problem)).toContain('isn’t a case of a plural');
+  });
+
+  it('accepts a null message (from a previous version)', () => {
+    expect(icuProblems(null, 'Bonjour')).toEqual([]);
+    expect(icuProblems(null, 'Bonjour {name}')).toEqual([{ type: 'unknown', detail: 'name' }]);
   });
 
   it('reports a syntax error only when the message has placeholders (otherwise it is not formatted)', () => {

@@ -40,11 +40,11 @@ class ImportController extends Controller
         $csvFile = $request->file('file');
 
         if (! $csvFile || ! $csvFile->isValid()) {
-            return $this->asFailure(t('No csv file uploaded.', category: 'translations-admin'));
+            return $this->importFailure(t('No csv file uploaded.', category: 'translations-admin'));
         }
 
         if (strtolower($csvFile->getClientOriginalExtension()) !== 'csv') {
-            return $this->asFailure(t('The file isn’t a CSV file. Save it as CSV in your spreadsheet app (e.g. “CSV UTF-8” in Excel).', category: 'translations-admin'));
+            return $this->importFailure(t('The file isn’t a CSV file. Save it as CSV in your spreadsheet app (e.g. “CSV UTF-8” in Excel).', category: 'translations-admin'));
         }
 
         // The temp file keeps the .csv extension: the reader trusts it, otherwise it checks the MIME type, which can reject
@@ -56,12 +56,12 @@ class ImportController extends Controller
             // See the "Only some languages" permission
             $result = $this->import->importCsv($tempPath, $category, PermissionHelper::savableLanguages(LocaleHelper::getSiteLocaleIds()));
         } catch (InvalidArgumentException $e) {
-            return $this->asFailure($e->getMessage());
+            return $this->importFailure($e->getMessage());
         } catch (Throwable $e) {
             // E.g. a database error: an error message instead of an error page
             Log::error('The translations couldn’t be imported: '.$e->getMessage(), ['exception' => $e]);
 
-            return $this->asFailure(t('The file couldn’t be imported.', category: 'translations-admin'));
+            return $this->importFailure(t('The file couldn’t be imported.', category: 'translations-admin'));
         } finally {
             @unlink($tempPath);
             @rmdir($tempDir);
@@ -83,5 +83,14 @@ class ImportController extends Controller
 
         // The category stays selected, to import other files in it
         return $this->asSuccess($notice, redirect: Url::cpUrl('translations-admin/import-messages', ['category' => $category]));
+    }
+
+    /**
+     * The error of an import, also as an error of the file: the page keeps the chosen file to try again (without an error,
+     * the redirect back would be a success for the page)
+     */
+    private function importFailure(string $message): Response
+    {
+        return $this->asFailure($message, ['errors' => ['file' => $message]]);
     }
 }

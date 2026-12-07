@@ -20,7 +20,7 @@ class ExportService
 
     /**
      * Exports the translations of the database to the PHP translation files (e.g. `lang/fr/site.php`), replacing them. The
-     * empty translations aren't written.
+     * empty translations aren't written, and the files of a category without translations in a language are emptied.
      *
      * @param  string[]|null  $categories  The categories exported, or null for all the categories of the settings
      * @param  string[]|null  $languages  The languages exported, or null for all the site languages
@@ -32,31 +32,25 @@ class ExportService
             $sourceMessages = $this->sourceMessages->getAllSourceMessages();
             $settingsCategories = $categories === null ? $this->settings->getCategories() : array_intersect($this->settings->getCategories(), $categories);
             $siteLocaleIds = $languages === null ? LocaleHelper::getSiteLocaleIds() : array_intersect(LocaleHelper::getSiteLocaleIds(), $languages);
-            $skippedCategories = [];
             $count = 0;
-            foreach ($sourceMessages as $language => $categories) {
-                // Not the languages that don't have a site anymore
-                if (! in_array($language, $siteLocaleIds, true)) {
-                    continue;
-                }
-                foreach ($categories as $category => $messages) {
-                    if (! in_array($category, $settingsCategories, true)) {
-                        continue;
-                    }
+            // Each chosen category and language, also the ones without translations anymore (e.g. after deleting the
+            // messages): their files would still be used as fallbacks
+            foreach ($settingsCategories as $category) {
+                foreach ($siteLocaleIds as $language) {
                     // E.g. set in the config file: the file would be outside the translations folder
                     $file = TranslationFileHelper::getCategoryFile($language, $category);
                     if ($file === null) {
-                        // Logged once, not for each language
-                        if (! isset($skippedCategories[$category])) {
-                            Log::warning("Skipped the \"{$category}\" category, its file would be outside the translations folder.");
-                            $skippedCategories[$category] = true;
-                        }
+                        Log::warning("Skipped the \"{$category}\" category, its file would be outside the translations folder.");
 
-                        continue;
+                        continue 2;
                     }
                     // Not the messages without a translation: Craft 6 would use an empty string in the file as the
                     // translation (e.g. a blank text instead of the message, or instead of the fallback language)
-                    $translated = array_filter($messages, fn ($translation) => trim((string) $translation) !== '');
+                    $translated = array_filter($sourceMessages[$language][$category] ?? [], fn ($translation) => trim((string) $translation) !== '');
+                    // Not a new file without translations
+                    if ($translated === [] && ! is_file($file)) {
+                        continue;
+                    }
                     $this->saveMessagesToFile($file, $translated);
                     $count += count($translated);
                 }

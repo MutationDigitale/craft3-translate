@@ -10,9 +10,7 @@ use CraftCms\Cms\Queue\JobProgress;
 use CraftCms\Cms\Support\Url;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Event;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\jobs\TranslateWithAiJob;
@@ -217,16 +215,8 @@ abstract class Controller
      */
     protected function dispatchAiJob(TranslateWithAiJob $job): ?string
     {
-        $uid = null;
-        // The ID Craft gives to the progress of the job (the UUID of its payload, see Craft's StoreJob listener)
-        Event::listen(JobQueued::class, function (JobQueued $event) use ($job, &$uid) {
-            if ($event->job === $job) {
-                $uid = $event->payload()['uuid'] ?? null;
-            }
-        });
-        dispatch($job);
-
-        if (! is_string($uid)) {
+        $uid = TranslateWithAiJob::dispatchTracked($job);
+        if ($uid === null) {
             return null;
         }
         // Its progress is only shown to the user who queued it (see aiJobs())
@@ -254,7 +244,8 @@ abstract class Controller
 
         $jobs = [];
         foreach ($uids as $uid) {
-            $job = $userId !== null && Cache::get(self::aiJobOwnerKey($uid)) === $userId ? $progress->getProgress($uid) : null;
+            // The job translating the messages now: a job queues another one for the remaining messages
+            $job = $userId !== null && Cache::get(self::aiJobOwnerKey($uid)) === $userId ? $progress->getProgress(TranslateWithAiJob::currentUid($uid)) : null;
             // Not found: done and removed (or cancelled), there's nothing more to wait for
             $status = match ($job?->status) {
                 JobStatus::Pending, JobStatus::Delayed => 'pending',

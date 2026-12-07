@@ -5,6 +5,12 @@ import { translate as t } from './helpers';
 
 const SIMPLE_TYPES = ['number', 'date', 'time', 'spellout', 'ordinal', 'duration'];
 const BRANCH_TYPES = ['plural', 'select', 'selectordinal'];
+// The cases of a plural or selectordinal, besides the exact numbers (e.g. "=1"): ICU accepts the others, but never uses them
+const PLURAL_CASES = ['zero', 'one', 'two', 'few', 'many', 'other'];
+// Like ICU: the spaces are only the pattern spaces (e.g. not a no-break space), and a name or a case is anything until a
+// pattern space or a pattern syntax character (e.g. "-" or "."), so a no-break space can be in it
+const SPACE = /\p{Pattern_White_Space}/u;
+const IDENTIFIER = /^[^\p{Pattern_Syntax}\p{Pattern_White_Space}]+/u;
 
 class IcuSyntaxError extends Error {
   constructor (problem, detail = '') {
@@ -25,7 +31,7 @@ export function parseIcu (text) {
   let i = 0;
 
   const skipSpaces = () => {
-    while (i < text.length && /\s/.test(text[i])) {
+    while (i < text.length && SPACE.test(text[i])) {
       i++;
     }
   };
@@ -77,9 +83,10 @@ export function parseIcu (text) {
     const start = i;
     i++;
     skipSpaces();
-    // Like ICU: not a pattern syntax character (e.g. "{user.name}" or "{first-name}" are errors)
-    const name = /^[\p{L}\p{N}_]+/u.exec(text.slice(i))?.[0];
-    if (!name) {
+    // Like ICU: not a pattern syntax character (e.g. "{user.name}" or "{first-name}" are errors), and a number without a
+    // leading zero (e.g. "{01}")
+    const name = IDENTIFIER.exec(text.slice(i))?.[0];
+    if (!name || /^0\d/.test(name)) {
       throw new IcuSyntaxError(i >= text.length ? 'unclosed' : 'invalid', snippet(start));
     }
     i += name.length;
@@ -131,6 +138,7 @@ export function parseIcu (text) {
   function branches (name, isPlural, start) {
     let hasOther = false;
     let hasBranch = false;
+    let hasOffset = false;
     for (;;) {
       skipSpaces();
       if (i >= text.length) {
@@ -143,17 +151,30 @@ export function parseIcu (text) {
         i++;
         return;
       }
-      const selector = /^(?:offset:\s*\d+|=-?\d+(?:\.\d+)?|[\p{L}\p{N}_-]+)/u.exec(text.slice(i))?.[0];
-      if (!selector) {
+      const selector = text[i] === '=' ? /^=-?\d+(?:\.\d+)?/.exec(text.slice(i))?.[0] : IDENTIFIER.exec(text.slice(i))?.[0];
+      // An exact number is only for a plural
+      if (!selector || (!isPlural && selector.startsWith('='))) {
         throw new IcuSyntaxError('invalid', snippet(start));
       }
       i += selector.length;
-      if (selector.startsWith('offset:')) {
+      // The offset of a plural, before its cases (e.g. "offset:1")
+      if (isPlural && selector === 'offset' && text[i] === ':') {
+        i++;
+        skipSpaces();
+        const offset = /^\d+/.exec(text.slice(i))?.[0];
+        if (hasBranch || hasOffset || !offset) {
+          throw new IcuSyntaxError('invalid', snippet(start));
+        }
+        i += offset.length;
+        hasOffset = true;
         continue;
       }
       skipSpaces();
       if (text[i] !== '{') {
         throw new IcuSyntaxError(i >= text.length ? 'unclosed' : 'invalid', snippet(start));
+      }
+      if (isPlural && !selector.startsWith('=') && !PLURAL_CASES.includes(selector)) {
+        throw new IcuSyntaxError('case', selector);
       }
       i++;
       message(true, isPlural);
@@ -186,11 +207,12 @@ export function parseIcu (text) {
  * none: a syntax error (only when the message has placeholders: otherwise it's not formatted), a placeholder the message
  * doesn't have, or one it's missing.
  *
- * @param {string} key The message
+ * @param {string|null} key The message (null for some messages of previous versions)
  * @param {string|null} translation
  * @returns {{type: string, detail?: string}[]}
  */
 export function icuProblems (key, translation) {
+  key ??= '';
   if (!translation || (!key.includes('{') && !translation.includes('{'))) {
     return [];
   }
@@ -279,6 +301,9 @@ export function icuProblemText ({ type, detail }, { withConsequence = true } = {
       return `${t('“{placeholder}” isn’t a valid placeholder.', { placeholder: detail })}${shownAsItIs}`;
     case 'other':
       return `${t('The “{placeholder}” placeholder needs an “other” case.', { placeholder: detail })}${shownAsItIs}`;
+    case 'case':
+      // Not a syntax error: the site would show the "other" case instead
+      return t('“{case}” isn’t a case of a plural: the site would never show it. The cases are zero, one, two, few, many, other and the exact numbers (e.g. =1).', { case: detail });
     case 'unknown':
       return t('“{placeholder}” isn’t a placeholder of the message: the site would show it as it is.', { placeholder: `{${detail}}` });
     case 'missing':

@@ -11,6 +11,7 @@ use mutation\translate\ai\TranslateMessagesTask;
 use mutation\translate\ai\TranslationAgent;
 use mutation\translate\helpers\HtmlHelper;
 use mutation\translate\helpers\LocaleHelper;
+use mutation\translate\jobs\TranslateWithAiJob;
 use Throwable;
 
 /**
@@ -27,9 +28,10 @@ class AiTranslationService
     public const BATCH_SIZE = 20;
 
     /**
-     * The seconds a request can take: local models can be slow, especially while they're loaded
+     * The seconds a request can take: local models can be slow, especially while they're loaded. Shorter than the queue
+     * jobs (see {@see TranslateWithAiJob}).
      */
-    public const TIMEOUT = 300;
+    public const TIMEOUT = 240;
 
     public function __construct(
         private readonly SourceMessageService $sourceMessages,
@@ -69,7 +71,10 @@ class AiTranslationService
      * @param  bool  $overwrite  Whether the existing translations are replaced (otherwise only the empty ones are filled)
      * @param  bool  $allowHtml  Whether translations with HTML can be saved (see the "Save HTML in translations" permission)
      * @param  (Closure(int $done, int $total): void)|null  $onProgress
-     * @return array{translated: int, failed: int}
+     * @param  (Closure(): bool)|null  $canContinue  Whether to translate the next batch (e.g. not when the queue job would time out)
+     * @param  array<string, int[]>|null  $only  Only these messages, by target language (e.g. the ones a previous job didn't translate)
+     * @return array{translated: int, failed: int, remaining: array<string, int[]>} The messages not translated yet (when
+     *                                                                              `$canContinue` stopped), by target language
      *
      * @throws AiUnavailableException when no AI provider can be used
      */
@@ -81,9 +86,17 @@ class AiTranslationService
         bool $overwrite = false,
         bool $allowHtml = false,
         ?Closure $onProgress = null,
+        ?Closure $canContinue = null,
+        ?array $only = null,
     ): array {
         $locales = $this->siteLocales();
         $work = $this->collectTexts($category, $sourceMessageIds, $sourceLanguage, $targetLanguages, $overwrite);
+        if ($only !== null) {
+            foreach ($work as $language => $texts) {
+                $work[$language] = array_intersect_key($texts, array_flip($only[$language] ?? []));
+            }
+            $work = array_filter($work);
+        }
 
         $total = array_sum(array_map('count', $work));
         $done = 0;
@@ -91,6 +104,7 @@ class AiTranslationService
         $failed = 0;
         $onProgress?->__invoke(0, $total);
 
+        $remaining = array_map(array_keys(...), $work);
         foreach ($work as $targetLanguage => $texts) {
             $agent = new TranslationAgent(
                 $sourceLanguage === '' ? 'the language they are written in' : $this->languageName($locales[$sourceLanguage]),
@@ -99,6 +113,10 @@ class AiTranslationService
             );
 
             foreach (array_chunk($texts, self::BATCH_SIZE, true) as $batch) {
+                // At least one batch, so the work always moves on
+                if ($canContinue !== null && $done > 0 && ! $canContinue()) {
+                    return ['translated' => $translated, 'failed' => $failed, 'remaining' => $remaining];
+                }
                 $translations = $this->translateBatch($agent, $batch, $allowHtml);
                 $filled = [];
                 if (! $overwrite && $translations !== []) {
@@ -117,11 +135,15 @@ class AiTranslationService
                 $translated += count($translations);
                 $failed += count($batch) - count($translations) - count($filled);
                 $done += count($batch);
+                $remaining[$targetLanguage] = array_slice($remaining[$targetLanguage], count($batch));
+                if ($remaining[$targetLanguage] === []) {
+                    unset($remaining[$targetLanguage]);
+                }
                 $onProgress?->__invoke($done, $total);
             }
         }
 
-        return ['translated' => $translated, 'failed' => $failed];
+        return ['translated' => $translated, 'failed' => $failed, 'remaining' => []];
     }
 
     /**
@@ -215,8 +237,8 @@ class AiTranslationService
                 continue;
             }
             // Not HTML the text doesn't have: the other texts of the batch could ask the AI to add some (e.g. an <img> with
-            // an onerror). Without the HTML permission, exactly the tags of the text; with it, only the kinds of tags it has
-            // (their attributes can be translated, e.g. an alt).
+            // an onerror). Without the HTML permission, exactly the tags of the text; with it, the same tags and attributes,
+            // where only the texts of some attributes can be translated (e.g. an alt).
             if (HtmlHelper::containsHtml($translation) && (! HtmlHelper::containsHtml($texts[$id]) || ! HtmlHelper::hasSameTags($texts[$id], $translation, exact: ! $allowHtml))) {
                 Log::info("The AI translation of the \"{$texts[$id]}\" message wasn't saved, its HTML differs: {$translation}");
 

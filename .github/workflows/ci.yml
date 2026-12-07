@@ -23,6 +23,57 @@ jobs:
       - name: Coding standards
         run: composer check-cs
 
+  tests:
+    name: Tests (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [mysql, mariadb, pgsql]
+        include:
+          - database: mysql
+            image: mysql:8.0
+            port: 3306
+            options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=5s --health-retries=10
+          - database: mariadb
+            image: mariadb:10.11
+            port: 3306
+            options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=10
+          - database: pgsql
+            image: postgres:16
+            port: 5432
+            options: --health-cmd="pg_isready" --health-interval=5s --health-timeout=5s --health-retries=10
+    services:
+      database:
+        image: ${{ matrix.image }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: translations_tests
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: translations_tests
+          POSTGRES_USER: root
+          POSTGRES_PASSWORD: root
+          POSTGRES_DB: translations_tests
+        ports:
+          - ${{ matrix.port }}:${{ matrix.port }}
+        options: ${{ matrix.options }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: bcmath, intl, mbstring, zip, pdo_mysql, pdo_pgsql
+          tools: composer:v2
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: composer test
+        env:
+          DB_CONNECTION: ${{ matrix.database }}
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ matrix.port }}
+          DB_USERNAME: root
+          DB_PASSWORD: root
+
   assets:
     name: Assets
     runs-on: ubuntu-latest

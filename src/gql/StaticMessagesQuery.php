@@ -4,12 +4,14 @@ namespace mutation\translate\gql;
 
 use CraftCms\Cms\Element\ElementCaches;
 use CraftCms\Cms\Gql\Events\GqlSchemaComponentsResolving;
+use CraftCms\Cms\Gql\Gql;
 use CraftCms\Cms\Gql\GqlEntityRegistry;
 use CraftCms\Cms\Gql\GqlHelper;
 use CraftCms\Cms\Gql\Queries\Query;
 use CraftCms\Cms\User\Elements\User;
 use GraphQL\Type\Definition\ObjectType;
 use GraphQL\Type\Definition\Type;
+use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\services\SourceMessageService;
 use mutation\translate\Translate;
 
@@ -74,8 +76,14 @@ class StaticMessagesQuery extends Query
         // Saved with the cached GraphQL result. Always added, so changing the setting doesn't leave stale results.
         app(ElementCaches::class)->collectCacheTags([self::CACHE_TAG]);
 
-        $categories = $args['category'] ?? 'site';
+        $categories = (array) ($args['category'] ?? 'site');
         $languages = $args['language'] ?? str_replace('_', '-', app()->getLocale());
+
+        // A schema of a user (e.g. OAuth): only the categories they can access (see the "Only some categories" permission)
+        $user = app(Gql::class)->getActiveSchema()->user;
+        if ($user !== null) {
+            $categories = PermissionHelper::accessibleCategories($categories, $user);
+        }
 
         return app(SourceMessageService::class)->getSourceMessagesByLanguagesAndCategories($languages, $categories);
     }

@@ -119,6 +119,7 @@ function submit () {
     onStart: () => {
       isImporting.value = true;
     },
+    // Not after an error (the server gives it as an error of the file): the file is kept to try again
     onSuccess: () => {
       file.value = null;
       if (fileInput.value) {

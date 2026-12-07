@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use mutation\translate\helpers\HtmlHelper;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\PermissionHelper;
+use mutation\translate\helpers\TranslationFileHelper;
 use mutation\translate\jobs\TranslateWithAiJob;
 use mutation\translate\models\Settings;
 use mutation\translate\services\AiTranslationService;
@@ -41,6 +42,8 @@ class UtilitiesController extends Controller
 
         return $this->cpPage('Utilities', t('Utilities', category: 'translations-admin'), 'utilities', [
             'categories' => $this->getCategoryOptions(),
+            // The `@translations` folder of a Craft 5 project, which Craft 6 doesn't read
+            'ignoredTranslationsFolder' => TranslationFileHelper::ignoredTranslationsFolder(),
             // The import of the PHP files saves translations
             'canImport' => (bool) $user?->can(Translate::SAVE_TRANSLATIONS_PERMISSION),
             // The languages of the PHP files: imported only in the ones the user can save

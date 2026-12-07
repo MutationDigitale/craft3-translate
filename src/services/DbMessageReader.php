@@ -2,6 +2,7 @@
 
 namespace mutation\translate\services;
 
+use CraftCms\Cms\Translation\I18N;
 use CraftCms\Cms\Twig\Extensions\CoreTwigExtension;
 use Illuminate\Support\Facades\DB;
 use mutation\translate\models\Message;
@@ -124,7 +125,7 @@ class DbMessageReader implements MessageReaderInterface
     }
 
     /**
-     * Forgets the loaded translations, e.g. after they're saved.
+     * Forgets the loaded translations, e.g. after they're saved, also the ones Craft's I18N remembers.
      *
      * @internal
      */
@@ -132,6 +133,11 @@ class DbMessageReader implements MessageReaderInterface
     {
         $this->translations = [];
         $this->messages = [];
+
+        // I18N remembers the translations without parameters for the process, and only forgets them when sources are added
+        if (app()->resolved(I18N::class)) {
+            app(I18N::class)->addCategorySources();
+        }
     }
 
     /**

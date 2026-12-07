@@ -1,0 +1,7 @@
+{{ 'Parse variable category'|t(someCategory) }}
+{{ 'Parse named variable category'|t(category=someCategory) }}
+{{ 'Parse null category'|t(null) }}
+{{ 'Parse params only'|t({count: 2}) }}
+{% set setCategory = 'other' %}{{ 'Parse set category'|t(setCategory) }}
+{% set setParams = {count: 2} %}{{ 'Parse set params'|t(setParams) }}
+{% set unknownParams = someParams %}{{ 'Parse unknown variable'|t(unknownParams) }}

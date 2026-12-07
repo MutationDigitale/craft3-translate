@@ -22,6 +22,7 @@ use CraftCms\Cms\Ui\UiContext;
 use CraftCms\Cms\User\Data\Permission;
 use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -377,6 +378,17 @@ class Translate extends Plugin
                 $i18n->addCategorySources(new CategorySource($category, $reader, $formatter));
             }
         });
+
+        // The reader and Craft's I18N keep the translations they loaded for the process: with Octane or a queue worker, the
+        // process handles more than one operation, and must read the translations saved by the other processes again, like
+        // a new PHP-FPM process. The Octane events are the ones Craft resets its state on, listened to by their names, so
+        // Octane doesn't need to be installed.
+        Event::listen([
+            'Laravel\\Octane\\Events\\RequestReceived',
+            'Laravel\\Octane\\Events\\TaskReceived',
+            'Laravel\\Octane\\Events\\TickReceived',
+            JobProcessing::class,
+        ], fn () => $this->app->make(DbMessageReader::class)->reset());
     }
 
     private function initAddMissingTranslations(): void

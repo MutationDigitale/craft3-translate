@@ -11,6 +11,7 @@
     </template>
 
     <!-- The PHP translation files (e.g. lang/fr/site.php): Craft 6 falls back to the ones of the site category -->
+    <craft-callout v-if="ignoredTranslationsFolder" variant="warning" class="mb-3">{{ t('The PHP translation files are in the lang folder. Craft 6 doesn’t read the ones of the @translations folder ({folder}): move them to the lang folder.', { folder: ignoredTranslationsFolder }) }}</craft-callout>
     <FilesUtility name="php" :heading="t('PHP translation files')"
                   :instructions="t('Import the translations of the PHP files of the lang folder (e.g. lang/fr/site.php) to the database, or export the translations of the database to them. The import fills the empty translations of the database. The export replaces the files of the chosen categories and languages.')"
                   :categories="categories" :languages="languages" :import-allowed="canImport" :import-action="phpImportAction" :export-action="phpExportAction"
@@ -59,6 +60,8 @@ const props = defineProps({
   categories: { type: Array, default: () => [] },
   // The site languages, of the PHP files: {value, label, editable}
   languages: { type: Array, default: () => [] },
+  // The folder of the @translations alias of a Craft 5 project, when it isn't lang/ (Craft 6 doesn't read it)
+  ignoredTranslationsFolder: { type: String, default: null },
   // Whether the user can import the PHP files (it saves translations)
   canImport: { type: Boolean, default: true },
   // The translation of the empty messages with AI (see UtilitiesController)

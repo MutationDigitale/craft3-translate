@@ -31,7 +31,6 @@ return [
     'Excluded messages' => 'Messages exclus',
     'Export' => 'Exporter',
     'Export translations' => 'Exporter des traductions',
-    'Filter: {filter}' => 'Filtre : {filter}',
     'GraphQL cache invalidation' => 'Invalidation du cache GraphQL',
     'How the plugin should be named in the CP' => 'Le nom du plugin dans le panneau de contrôle',
     'Ignored columns: {columns}.' => 'Colonnes ignorées : {columns}.',
@@ -97,6 +96,8 @@ return [
     'HTML in translations can change the site and the control panel (e.g. the instructions of the fields): only give it to trusted users.' => 'Le HTML dans les traductions peut modifier le site et le panneau de contrôle (p. ex. les instructions des champs) : n’accordez cette permission qu’aux utilisateurs de confiance.',
     'Translations not saved: you aren’t allowed to save HTML in the translations (“{translation}”).' => 'Traductions non enregistrées : vous n’avez pas la permission d’enregistrer du HTML dans les traductions (« {translation} »).',
     'Translations not pasted: you aren’t allowed to save HTML in the translations (“{translation}”).' => 'Traductions non collées : vous n’avez pas la permission d’enregistrer du HTML dans les traductions (« {translation} »).',
+    'The PHP translation files are in the lang folder. Craft 6 doesn’t read the ones of the @translations folder ({folder}): move them to the lang folder.' => 'Les fichiers de traduction PHP sont dans le dossier lang. Craft 6 ne lit pas ceux du dossier @translations ({folder}) : déplacez-les dans le dossier lang.',
+    'The key “{key}” is too long: the database can save at most {max, number} bytes.' => 'La clé « {key} » est trop longue : la base de données peut enregistrer au plus {max, number} octets.',
     'You aren’t allowed to save HTML in the translations (“{translation}” of “{key}”).' => 'Vous n’avez pas la permission d’enregistrer du HTML dans les traductions (« {translation} » de « {key} »).',
     'The file couldn’t be imported.' => 'Le fichier n’a pas pu être importé.',
     'Loading translations' => 'Chargement des traductions',
@@ -201,4 +202,5 @@ return [
     'You aren’t allowed to save the translations of the languages of this file ({languages}).' => 'Vous n’êtes pas autorisé à enregistrer les traductions des langues de ce fichier ({languages}).',
     'Try again' => 'Réessayer',
     'Translating with AI…' => 'Traduction avec l’IA en cours…',
+    '“{case}” isn’t a case of a plural: the site would never show it. The cases are zero, one, two, few, many, other and the exact numbers (e.g. =1).' => '« {case} » n’est pas un cas d’un pluriel : le site ne l’afficherait jamais. Les cas sont zero, one, two, few, many, other et les nombres exacts (p. ex. =1).',
 ];

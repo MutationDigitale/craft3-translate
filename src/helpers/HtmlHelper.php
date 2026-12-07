@@ -15,6 +15,16 @@ use mutation\translate\Translate;
 class HtmlHelper
 {
     /**
+     * The attributes whose text can be translated when the tags don't have to be exactly the same (see {@see hasSameTags()}).
+     */
+    private const TRANSLATABLE_ATTRIBUTES = ['alt', 'title', 'aria-label', 'placeholder'];
+
+    /**
+     * An attribute of a tag, with its value (quoted or not)
+     */
+    private const ATTRIBUTE_PATTERN = '/([^\s\/>"\'=]+)(?:\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>"\'=`<]+))?/';
+
+    /**
      * Returns whether a translation contains HTML markup (a tag, a comment or a processing instruction).
      *
      * With the ICU syntax, a `<` followed by an argument, the end of a branch or a quote can also become a tag once
@@ -32,8 +42,8 @@ class HtmlHelper
     }
 
     /**
-     * Returns whether a translation has the same HTML tags as its text: the same tags exactly (with their attributes), or
-     * only the same kinds of tags (e.g. `a` and `strong`, as many times) without more scripts.
+     * Returns whether a translation has the same HTML tags as its text: the same tags exactly, as they're written, or the
+     * same tags with the same attributes, where only the texts of the translatable attributes can differ (e.g. `alt`).
      */
     public static function hasSameTags(string $text, string $translation, bool $exact = true): bool
     {
@@ -51,18 +61,47 @@ class HtmlHelper
     }
 
     /**
-     * Returns the HTML tags of a text, sorted: as they're written, or only their names (e.g. `a` and `/a`)
+     * Returns the HTML tags of a text, sorted: as they're written, or with only the names of the translatable attributes
      *
      * @return string[]
      */
     private static function tags(string $text, bool $exact): array
     {
         // Like containsHtml(), also a "<" followed by an ICU argument, the end of a branch or a quote (e.g. `<{tag}>`)
-        preg_match_all('/<\s*(\/?)\s*([a-zA-Z][\w:-]*|!--|!|\?|[{}\'])[^>]*>?/', $text, $matches, PREG_SET_ORDER);
-        $tags = array_map(fn ($match) => $exact ? preg_replace('/\s+/', ' ', $match[0]) : $match[1].strtolower($match[2]), $matches);
+        preg_match_all('/<\s*(\/?)\s*([a-zA-Z][\w:-]*|!--|!|\?|[{}\'])([^>]*)>?/', $text, $matches, PREG_SET_ORDER);
+        $tags = array_map(fn ($match) => $exact ? preg_replace('/\s+/', ' ', $match[0]) : self::comparableTag($match), $matches);
         sort($tags);
 
         return $tags;
+    }
+
+    /**
+     * Returns a tag with its attributes in order, without the texts of the translatable ones. As it's written when its
+     * attributes can't be read (e.g. a comment or an ICU argument), so it must be the same.
+     *
+     * @param  string[]  $match  The closing slash, the name and the attributes of the tag
+     */
+    private static function comparableTag(array $match): string
+    {
+        [$whole, $slash, $name, $attributes] = $match;
+        if (! preg_match('/^[a-zA-Z]/', $name)) {
+            return preg_replace('/\s+/', ' ', $whole);
+        }
+
+        // Like the browsers: the attributes are separated by spaces or slashes (e.g. `href="/"/onclick=…`)
+        preg_match_all(self::ATTRIBUTE_PATTERN, $attributes, $parts, PREG_SET_ORDER);
+        // Something else than attributes (e.g. a quote that isn't closed): as it's written
+        if (trim(preg_replace(self::ATTRIBUTE_PATTERN, '', $attributes), " \t\n\r\f/") !== '') {
+            return preg_replace('/\s+/', ' ', $whole);
+        }
+
+        $comparable = [$slash.strtolower($name)];
+        foreach ($parts as $part) {
+            $attribute = strtolower($part[1]);
+            $comparable[] = in_array($attribute, self::TRANSLATABLE_ATTRIBUTES, true) ? $attribute : $attribute.'='.($part[2] ?? '');
+        }
+
+        return implode(' ', $comparable);
     }
 
     /**

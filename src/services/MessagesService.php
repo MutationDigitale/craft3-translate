@@ -7,6 +7,7 @@ use CraftCms\DependencyAwareCache\Dependency\TagDependency;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use mutation\translate\events\MessageAdded;
 use mutation\translate\events\MessagesDeleted;
 use mutation\translate\events\MessagesSaved;
@@ -18,12 +19,19 @@ use mutation\translate\models\Settings;
 use mutation\translate\models\SourceMessage;
 use RuntimeException;
 
+use function CraftCms\Cms\t;
+
 class MessagesService
 {
     /**
      * Small enough for PostgreSQL's limit of parameters per query.
      */
     private const BATCH_SIZE = 500;
+
+    /**
+     * The size of a TEXT column of MySQL and MariaDB, the type of the messages.
+     */
+    private const MAX_MESSAGE_BYTES = 65535;
 
     public function __construct(
         private readonly SourceMessageService $sourceMessageService,
@@ -103,6 +111,8 @@ class MessagesService
      * @param  array  $messages  A list of `['message' => string, 'languages' => [language => translation]]`
      * @param  bool  $overwrite  Whether existing translations should be replaced, or only the empty ones filled
      * @return array{created: int, added: int, updated: int} The number of source messages created, and translations added and updated
+     *
+     * @throws InvalidArgumentException if a message is too long for the database
      */
     public function importMessages(string $category, array $messages, bool $overwrite = true): array
     {
@@ -112,6 +122,15 @@ class MessagesService
             $message = (string) $item['message'];
             if (trim($message) === '') {
                 continue;
+            }
+
+            // MySQL and MariaDB would cut it: the new messages are inserted with INSERT IGNORE, to skip the ones other
+            // requests add meanwhile
+            if (strlen($message) > self::MAX_MESSAGE_BYTES && DbHelper::isMysql()) {
+                throw new InvalidArgumentException(t('The key “{key}” is too long: the database can save at most {max, number} bytes.', [
+                    'key' => mb_strimwidth($message, 0, 80, '…'),
+                    'max' => self::MAX_MESSAGE_BYTES,
+                ], 'translations-admin'));
             }
 
             $hash = SourceMessage::hash($message);

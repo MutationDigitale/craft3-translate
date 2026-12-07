@@ -1,0 +1,2 @@
+{% embed '_card' %}{% block body %}{{ 'Parse embed block'|t }}{% endblock %}{% endembed %}
+{% embed '_card' %}{% block body %}{% embed '_card' %}{% block body %}{{ 'Parse nested embed'|t('other') }}{% endblock %}{% endembed %}{% endblock %}{% endembed %}

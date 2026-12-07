@@ -1,7 +1,9 @@
 {
     "preset": "laravel",
     "exclude": [
-        "tests",
+        "tests/_craft",
+        "tests/_support",
+        "tests/js",
         "public",
         "node_modules"
     ]

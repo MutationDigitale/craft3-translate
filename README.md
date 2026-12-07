@@ -18,7 +18,7 @@ This plugin adds a control panel interface for your clients to edit your static 
 
 - Parse your Twig and Blade templates to add their messages.
 
-- Import and export the PHP translation files (`lang/<language>/<category>.php`) from the utilities, for the chosen categories and languages, e.g. to migrate from them. The import fills the empty translations of the database, and the export replaces the files.
+- Import and export the PHP translation files (`lang/<language>/<category>.php`) from the utilities, for the chosen categories and languages, e.g. to migrate from them. The import fills the empty translations of the database, and the export replaces the files (a file is emptied when its category has no translations left in the language).
 
 - GraphQL support to query your translations.
 
@@ -100,7 +100,7 @@ return [
 ];
 ```
 
-The "Parse templates" utility parses the site templates (Twig templates and Blade views), and the directories of the **Template paths** setting. It adds the messages of the `t` filters and `t()` functions whose message and category are texts (not variables). In Blade, pass the category (e.g. `t('Home', category: 'site')`): without it, `t()` uses the `app` category. The `templatePaths` of a `config/translations.php` file (Craft 5 versions) still work while the file stays there, but are deprecated.
+The "Parse templates" utility parses the site templates (Twig templates and Blade views), and the directories of the **Template paths** setting. It adds the messages of the `t` filters and `t()` functions whose message and category are texts (not variables). In Blade, pass the category (e.g. `\CraftCms\Cms\t('Home', category: 'site')`, or `t(…)` after `use function CraftCms\Cms\t;`): without it, `t()` uses the `app` category. The `templatePaths` of a `config/translations.php` file (Craft 5 versions) still work while the file stays there, but are deprecated.
 
 ## Import and export
 
@@ -121,7 +121,7 @@ The plugin adds a **Translate static messages** task to the AI settings of Craft
 - In the messages page, select messages (or all the results of the category), then **Actions → Translate with AI…**. Choose the language to translate from (or the messages themselves, their keys), and the languages to translate to. Only the empty translations are filled, unless **Replace the existing translations** is checked.
 - In the utilities, **Translate empty messages with AI** translates the messages without a translation in the chosen languages, of one category or of all of them.
 
-The translations run in the queue, in batches of 20 messages, and are saved as they're translated (the queue needs to run, e.g. with `php artisan queue:work`). The placeholders (e.g. `{name}`) and the ICU syntax are kept: a translation whose placeholders differ from the text's isn't saved. Neither is a translation whose HTML differs from the text's: without the **Save HTML in translations** permission, it must keep the same tags exactly; with it, the same kinds of tags (e.g. a translated `alt`), without new scripts. Users need the **Save translations** and **Translate with AI** permissions; the AI provider can cost money.
+The translations run in the queue, in batches of 20 messages, and are saved as they're translated (the queue needs to run, e.g. with `php artisan queue:work`). Like Craft's batched jobs, a job queues another one for the remaining messages after a few minutes. The placeholders (e.g. `{name}`) and the ICU syntax are kept: a translation whose placeholders differ from the text's isn't saved. Neither is a translation whose HTML differs from the text's: without the **Save HTML in translations** permission, it must keep the same tags exactly; with it, the same tags and attributes, where only the texts of the `alt`, `title`, `aria-label` and `placeholder` attributes can be translated. Users need the **Save translations** and **Translate with AI** permissions; the AI provider can cost money.
 
 ## AI assistant and MCP
 
@@ -140,11 +140,11 @@ php artisan translations-admin:export   # Export database translations to PHP fi
 php artisan translations-admin:delete   # Delete all database translations
 ```
 
-The PHP translation files are in the `lang` folder (e.g. `lang/fr-CA/site.php`). The commands of the Craft 5 versions (`php craft translations-admin/utilities/import`, etc.) still work.
+The PHP translation files are in the `lang` folder (e.g. `lang/fr-CA/site.php`), the one Craft 6 reads: move the files of a Craft 5 `@translations` alias there. The commands of the Craft 5 versions (`php craft translations-admin/utilities/import`, etc.) still work.
 
 ## GraphQL
 
-The `staticMessages` query is available to the GraphQL schemas with **Query for static messages** checked (under the plugin's name, in **Settings → GraphQL → Schemas**), including the public schema. It returns the translations of every category and language.
+The `staticMessages` query is available to the GraphQL schemas with **Query for static messages** checked (under the plugin's name, in **Settings → GraphQL → Schemas**), including the public schema. It returns the translations of every category and language, except for the schemas of users (e.g. with OAuth): only the categories they can access (see the **Only some categories** permission).
 
 Query static messages this way:
 ```GRAPHQL
@@ -195,6 +195,12 @@ The control panel interface (`assets`) has tests, with [Vitest](https://vitest.d
 ```
 npm install
 npm test
+```
+
+The PHP code has tests, with [Pest](https://pestphp.com/): they install Craft and the plugin in a MySQL, MariaDB or PostgreSQL database only for the tests (its name must contain `test` or `tests` between underscores, e.g. `translations_tests`), emptied when they run. The connection is in `phpunit.xml.dist` (`translations_tests` on `127.0.0.1`, as `root`), and can be changed with the `DB_*` environment variables:
+```
+composer install
+DB_CONNECTION=pgsql DB_PORT=5432 DB_PASSWORD=secret composer test
 ```
 
 The interface is built with Vite (`npm run build`, in `public/build`).

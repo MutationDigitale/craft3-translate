@@ -14,6 +14,7 @@
 > - The categories can only contain letters, numbers, hyphens and underscores on Craft 6 (e.g. not `forms/contact`)
 > - Modules using the plugin's PHP API need to be updated: its events, models and services changed (see Removed)
 > - Check the messages without a translation: they now fall back to the parent language (e.g. `fr-CA` to `fr`), then to the base language of `APP_FALLBACK_LOCALE` (e.g. `en`), and the "Source Language" setting is removed. E.g. with `en` and `fr` sites, an empty French translation shows the English one; with `en-CA` and `fr-CA` sites, it still shows the message. The `site` category also falls back to its PHP translation files, including the ones exported by the "PHP translation files" utility (see Changed)
+> - Move the PHP translation files of a `@translations` alias (Craft 5) to the `lang` folder: Craft 6 and the "PHP translation files" utility only use `lang` (the utility shows a warning while the alias is set to another folder)
 > - Check the translations with parameters: they're always formatted with the ICU syntax, so an apostrophe before a placeholder must be doubled (e.g. `l''{site}`), and the placeholder names can only contain letters, numbers and underscores (see Changed)
 
 ### Added
@@ -51,8 +52,9 @@
 - The PHP translation files of the `site` category are used by Craft 6 when the database has no translation, including the files exported by the "PHP translation files" utility: a translation emptied or deleted in the control panel keeps showing the one of the files until they're exported again or deleted
 - The Date Created column shows the date and time in the user's time zone, formatted like the other dates of the control panel
 - The "Import PHP translations to DB" and "Export DB translations to PHP" utilities are now one "PHP translation files" utility, with Import and Export buttons for the chosen categories and languages (all of them by default)
-- The PHP translation files are now in the `lang` folder of Craft 6 (e.g. `lang/fr/site.php`)
-- The PHP export doesn't write the messages without a translation in the files anymore
+- The database translations are read again for each request, task and tick of Octane, and each job of a queue worker, so the translations saved by other processes show without restarting them
+- The PHP translation files are now in the `lang` folder of Craft 6 (e.g. `lang/fr/site.php`), also when a `@translations` alias is set: Craft 6 only reads that folder
+- The PHP export doesn't write the messages without a translation in the files anymore, and empties the files of the chosen categories that have no translations left in a language
 - The translations with parameters are always formatted with the ICU syntax, like the other translations of Craft 6: an apostrophe before a placeholder must be doubled (e.g. `l''{site}`), and the placeholder names can only contain letters, numbers and underscores (e.g. `{firstName}`, not `{first-name}`)
 - The console commands are now `php artisan translations-admin:import`, `translations-admin:export` and `translations-admin:delete` (`php craft translations-admin/utilities/*` still works)
 - The categories can only contain letters, numbers, hyphens and underscores (a limit of Craft 6): the other categories (e.g. `forms/contact`) don't translate the site anymore (a warning is logged), and can't be saved in the settings. Their messages can still be seen, exported and copied in the control panel
@@ -69,6 +71,9 @@
 - Remove the `translations-admin/utilities/missing` site URL: use `actions/translations-admin/utilities/missing`
 - The `SourceMessage` and `Message` models aren't Active Record classes anymore (e.g. no `SourceMessage::find()`), and the services aren't Yii components anymore (`Translate::getInstance()->messages` still works). Their methods have typed parameters
 - Remove the `DbMessageSource` service, the GraphQL interface, arguments and resolver classes (replaced by `mutation\translate\gql\StaticMessagesQuery`, the GraphQL schema is the same) and the console controller (replaced by the `translations-admin:*` commands)
+
+### Fixed
+- Fix a translation starting with an apostrophe and a line break losing its apostrophe when exported to CSV and imported back: the values starting with a line break now also start with an apostrophe in the CSV export
 
 ## 4.3.0 - 2026-12-01
 
