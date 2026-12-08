@@ -16,7 +16,7 @@
 - Add support for Craft 6
 - **Translate with AI**, with the AI provider and model of the "Translate static messages" task in Settings → AI:
   - The selected messages, from the messages page (Actions → Translate with AI…)
-  - The empty messages of a category, or of all of them, from the utilities
+  - The empty messages of the chosen categories (all of them by default), from the utilities
   - Choose the language to translate from (or the messages themselves) and the languages to translate to
   - The translations run in the queue, and only fill the empty translations unless the existing ones are replaced
   - Their progress is shown on the page that queued them, and the messages page shows the new translations once they're done (the unsaved changes are kept)

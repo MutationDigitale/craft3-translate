@@ -16,7 +16,9 @@ describe('the utilities page', () => {
     sendActionRequest.mockResolvedValue({ data: { success: true, message: 'Queued' } });
     const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai } });
 
-    await wrapper.find('select.ai-category-select').setValue('emails');
+    // Every category by default
+    expect(wrapper.findAll('input.ai-category-checkbox').map(input => [input.element.value, input.element.checked])).toEqual([['site', true], ['emails', true]]);
+    await wrapper.find('input.ai-category-checkbox[value=site]').setValue(false);
     // From the messages themselves by default, to the languages other than the first one
     expect(wrapper.find('select.ai-source-select').element.value).toBe('');
     expect(wrapper.findAll('input.ai-target-checkbox').map(input => [input.element.value, input.element.checked])).toEqual([['en', false], ['fr', true], ['de', true]]);
@@ -29,26 +31,29 @@ describe('the utilities page', () => {
     await flushPromises();
 
     expect(sendActionRequest).toHaveBeenCalledWith('POST', 'translations-admin/utilities/translate-empty', {
-      data: { category: 'emails', sourceLanguage: 'fr', targetLanguages: ['de', 'en'] },
+      data: { categories: ['emails'], sourceLanguage: 'fr', targetLanguages: ['de', 'en'] },
     });
     expect(showNotice).toHaveBeenCalledWith('Queued');
   });
 
-  it('watches the queued jobs for the category of the request, even if another one is chosen meanwhile', async () => {
+  it('watches the job of each category, and can\'t translate without a category', async () => {
     sessionStorage.clear();
-    let answer;
-    sendActionRequest.mockReturnValueOnce(new Promise((resolve) => {
-      answer = resolve;
-    }));
+    sendActionRequest.mockResolvedValue({ data: { success: true, message: 'Queued', jobs: [{ id: 'job-1', category: 'site' }, { id: 'job-2', category: 'emails' }] } });
     const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai } });
 
-    await wrapper.find('select.ai-category-select').setValue('site');
     await wrapper.find('form.ai-utility__form').trigger('submit');
-    await wrapper.find('select.ai-category-select').setValue('emails');
-    answer({ data: { success: true, message: 'Queued', jobIds: ['job-1'] } });
     await flushPromises();
+    expect(sendActionRequest).toHaveBeenCalledWith('POST', 'translations-admin/utilities/translate-empty', expect.objectContaining({
+      data: expect.objectContaining({ categories: ['site', 'emails'] }),
+    }));
+    expect(JSON.parse(sessionStorage.getItem('translations-admin:ai-jobs'))).toEqual([
+      expect.objectContaining({ uid: 'job-1', category: 'site' }),
+      expect.objectContaining({ uid: 'job-2', category: 'emails' }),
+    ]);
 
-    expect(JSON.parse(sessionStorage.getItem('translations-admin:ai-jobs'))).toEqual([expect.objectContaining({ uid: 'job-1', category: 'site' })]);
+    await wrapper.find('input.ai-category-checkbox[value=site]').setValue(false);
+    await wrapper.find('input.ai-category-checkbox[value=emails]').setValue(false);
+    expect(wrapper.find('.ai-translate-btn').attributes('disabled')).toBeDefined();
     wrapper.unmount();
     sessionStorage.clear();
   });

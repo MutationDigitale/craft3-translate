@@ -1049,7 +1049,7 @@ it('only translates with AI the categories the user can access', function () {
 
     $this->postJson(actionUrl('messages/translate-with-ai'), ['category' => 'emails', 'sourceMessageId' => [$hello], 'targetLanguages' => ['fr']])
         ->assertStatus(400);
-    $this->postJson(actionUrl('utilities/translate-empty'), ['category' => 'emails', 'targetLanguages' => ['fr']])->assertStatus(400);
+    $this->postJson(actionUrl('utilities/translate-empty'), ['categories' => ['emails'], 'targetLanguages' => ['fr']])->assertStatus(400);
 
     // All the categories: only the ones the user can access
     $this->postJson(actionUrl('utilities/translate-empty'), ['targetLanguages' => ['fr']])
@@ -1066,8 +1066,8 @@ it('queues the translation of the empty messages of every category with AI', fun
     addMessage('Hello', [], 'emails');
     $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::TRANSLATE_WITH_AI_PERMISSION, Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION]));
 
-    // An empty category is every category
-    $this->postJson(actionUrl('utilities/translate-empty'), ['category' => '', 'targetLanguages' => ['fr', 'fr-CA']])
+    // Every category by default
+    $this->postJson(actionUrl('utilities/translate-empty'), ['targetLanguages' => ['fr', 'fr-CA']])
         ->assertJson(['success' => true, 'message' => '5 translations are queued for AI.']);
 
     // A job per category
@@ -1077,14 +1077,14 @@ it('queues the translation of the empty messages of every category with AI', fun
         && $job->overwrite === false);
 });
 
-it('queues the translation of the empty messages of a category with AI', function () {
+it('queues the translation of the empty messages of the chosen categories with AI', function () {
     Queue::fake();
     controllersFakeAi();
     addMessage('Home');
     addMessage('Hello', [], 'emails');
     $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::TRANSLATE_WITH_AI_PERMISSION, Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION]));
 
-    $this->postJson(actionUrl('utilities/translate-empty'), ['category' => 'emails', 'targetLanguages' => ['fr']])
+    $this->postJson(actionUrl('utilities/translate-empty'), ['categories' => ['emails'], 'targetLanguages' => ['fr']])
         ->assertJson(['success' => true, 'message' => '1 translation is queued for AI.']);
 
     Queue::assertPushed(TranslateWithAiJob::class, 1);

@@ -30,16 +30,11 @@
           <craft-callout variant="warning">{{ t('No AI provider is available for translating: choose one in Settings → AI.') }}</craft-callout>
         </div>
         <form v-else class="ai-utility__form" @submit.prevent="translateEmpty">
-          <craft-select :label="t('Category')">
-            <select slot="input" class="form-control ai-category-select" v-model="aiCategory">
-              <option value="">{{ t('All categories') }}</option>
-              <option v-for="option in ai.categories" :key="option.value" :value="option.value">{{ option.label }}</option>
-            </select>
-          </craft-select>
+          <ChoiceCheckboxes v-if="ai.categories.length > 1" v-model="aiCategories" :legend="t('Categories')" :options="ai.categories" input-class="ai-category-checkbox"></ChoiceCheckboxes>
           <AiLanguagesFields v-model:source="aiSource" v-model:targets="aiTargets" :languages="aiLanguages"></AiLanguagesFields>
           <div class="ai-utility__submit">
             <craft-button type="submit" variant="accent" class="ai-translate-btn" :loading="running === aiAction || null"
-                          :disabled="running !== null || aiTargets.length === 0 || null">{{ t('Translate') }}</craft-button>
+                          :disabled="running !== null || aiCategories.length === 0 || aiTargets.length === 0 || null">{{ t('Translate') }}</craft-button>
             <AiJobsStatus :jobs="aiJobs" :is-waiting-for-queue="isWaitingForQueue"></AiJobsStatus>
           </div>
         </form>
@@ -79,9 +74,13 @@ useAppLayout(() => ({ title: props.title }));
 const parseAction = 'translations-admin/utilities/missing';
 const parseCategories = ref(props.categories.map(option => option.value));
 
-// In the order of the options
+// The chosen categories, in the order of the options
+function chosenCategories (options, chosen) {
+  return options.map(option => option.value).filter(value => chosen.includes(value));
+}
+
 function parse () {
-  run(parseAction, { categories: props.categories.map(option => option.value).filter(value => parseCategories.value.includes(value)) });
+  run(parseAction, { categories: chosenCategories(props.categories, parseCategories.value) });
 }
 
 const phpImportAction = 'translations-admin/utilities/import';
@@ -120,7 +119,7 @@ const { jobs: aiJobs, watchJob, isWaitingForQueue } = useAiJobs({
   },
 });
 const aiLanguages = computed(() => props.ai.languages.map(language => ({ id: language.value, label: language.label, editable: language.editable !== false })));
-const aiCategory = ref('');
+const aiCategories = ref(props.ai.categories.map(option => option.value));
 // The messages themselves as the source, and the languages other than the first one (usually the language of the
 // messages) as the targets
 const aiSource = ref('');
@@ -128,18 +127,17 @@ const aiTargets = ref(aiLanguages.value.slice(1).filter(language => language.edi
 
 // Queued: the server answers right away, the translations are saved by the jobs
 function translateEmpty () {
-  if (running.value !== null || aiTargets.value.length === 0) {
+  if (running.value !== null || aiCategories.value.length === 0 || aiTargets.value.length === 0) {
     return;
   }
   running.value = aiAction;
-  // The category of the request: the select can change meanwhile
-  const category = aiCategory.value;
-  postAction(aiAction, { category, sourceLanguage: aiSource.value, targetLanguages: aiTargets.value })
+  postAction(aiAction, { categories: chosenCategories(props.ai.categories, aiCategories.value), sourceLanguage: aiSource.value, targetLanguages: aiTargets.value })
     .then((response) => {
       if (response.data.success) {
         showNotice(response.data.message);
-        for (const jobId of response.data.jobIds ?? []) {
-          watchJob(jobId, category);
+        // A job per category
+        for (const job of response.data.jobs ?? []) {
+          watchJob(job.id, job.category);
         }
       } else {
         showError(response.data.error || t('The translation with AI couldn’t be queued.'));

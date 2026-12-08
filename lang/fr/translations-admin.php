@@ -126,7 +126,6 @@ return [
     'translation' => 'traduction',
     'translations' => 'traductions',
     'Filter' => 'Filtre',
-    'All categories' => 'Toutes les catégories',
     'Cancel' => 'Annuler',
     'Choose at least one language to translate to.' => 'Choisissez au moins une langue vers laquelle traduire.',
     'No AI provider is available for translating: choose one in Settings → AI.' => 'Aucun fournisseur d’IA n’est disponible pour traduire : choisissez-en un dans Paramètres → IA.',

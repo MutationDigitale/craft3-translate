@@ -119,13 +119,11 @@ class UtilitiesController extends Controller
     }
 
     /**
-     * Translates the empty messages of a category, or of all the categories, with AI, in the queue.
+     * Translates the empty messages of the chosen categories (all of them by default) with AI, in the queue: a job per category.
      */
     public function translateEmpty(Request $request): JsonResponse
     {
-        // An empty string is null here (ConvertEmptyStringsToNull)
-        $category = $request->input('category') ?? '';
-        $categories = $category === '' ? $this->accessibleCategories() : [$this->getRequiredCategoryParam($request)];
+        $categories = $this->getCategoriesParam($request);
         [$sourceLanguage, $targetLanguages] = $this->getAiLanguagesParams($request);
 
         if (! AiTranslationService::isAvailable()) {
@@ -134,11 +132,14 @@ class UtilitiesController extends Controller
 
         // A job per category with something to translate, or nothing queued, saying why
         $total = 0;
-        $jobIds = [];
+        $jobs = [];
         foreach ($categories as $category) {
             $count = $this->aiTranslations->countTranslations($category, null, $sourceLanguage, $targetLanguages);
             if ($count > 0) {
-                $jobIds[] = $this->dispatchAiJob(new TranslateWithAiJob($category, null, $sourceLanguage, $targetLanguages, false, HtmlHelper::canSaveHtml()));
+                $jobId = $this->dispatchAiJob(new TranslateWithAiJob($category, null, $sourceLanguage, $targetLanguages, false, HtmlHelper::canSaveHtml()));
+                if ($jobId !== null) {
+                    $jobs[] = ['id' => $jobId, 'category' => $category];
+                }
                 $total += $count;
             }
         }
@@ -153,8 +154,8 @@ class UtilitiesController extends Controller
         return new JsonResponse([
             'success' => true,
             'message' => t('{count, plural, =1{# translation is} other{# translations are}} queued for AI.', ['count' => $total], 'translations-admin'),
-            // To show their progress
-            'jobIds' => array_values(array_filter($jobIds)),
+            // To show their progress, and refresh the messages page of their category once they're done
+            'jobs' => $jobs,
         ]);
     }
 
