@@ -20,7 +20,8 @@ export default defineConfig({
     outDir: 'public/build',
     emptyOutDir: true,
     manifest: 'manifest.json',
-    sourcemap: true,
+    // Like Craft's builds: no source maps in the committed build
+    sourcemap: false,
     target: 'es2022',
     rollupOptions: {
       input: ['assets/cp.js'],

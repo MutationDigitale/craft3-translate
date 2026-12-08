@@ -11,3 +11,6 @@
 /TODO.md export-ignore
 /vite.config.mjs export-ignore
 /vitest.config.mjs export-ignore
+
+# Identify generated files (collapsed in the diffs of GitHub)
+/public/build/** linguist-generated=true
