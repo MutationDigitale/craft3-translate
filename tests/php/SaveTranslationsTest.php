@@ -65,7 +65,7 @@ it('only saves the languages the user can save', function () {
     $id = addMessage('Home', ['fr' => 'Accueil', 'en-US' => 'Home']);
     $this->actingAs(userWith([
         Translate::SAVE_TRANSLATIONS_PERMISSION,
-        PermissionHelper::LIMIT_LANGUAGES_PERMISSION,
+        ONLY_SOME_LANGUAGES,
         PermissionHelper::languagePermission('fr'),
     ]));
 
@@ -81,7 +81,7 @@ it('only saves the categories the user can access', function () {
     $emailId = addMessage('Hello', ['fr' => 'Bonjour'], 'emails');
     $this->actingAs(userWith([
         Translate::SAVE_TRANSLATIONS_PERMISSION,
-        PermissionHelper::LIMIT_CATEGORIES_PERMISSION,
+        ONLY_SOME_CATEGORIES,
         PermissionHelper::categoryPermission('site'),
     ]));
 

@@ -36,7 +36,7 @@ it('returns the categories of a user schema', function () {
 });
 
 it('only returns the categories the user can access', function () {
-    expect(queriedCategories([PermissionHelper::LIMIT_CATEGORIES_PERMISSION, PermissionHelper::categoryPermission('site')]))->toBe(['site']);
+    expect(queriedCategories([ONLY_SOME_CATEGORIES, PermissionHelper::categoryPermission('site')]))->toBe(['site']);
 });
 
 /**

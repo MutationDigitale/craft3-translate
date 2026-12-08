@@ -13,7 +13,7 @@
                           :item-label="t('translation')" :items-label="t('translations')"
                           enable-adjust-page-size :page-size-options="PER_PAGE_OPTIONS" :page-size-label="t('Translations per page')"
                           @page-change="setPage($event + 1)" @page-size-change="store.dispatch('updatePerPage', $event)"></PaginationControls>
-      <craft-button v-if="addPermission && savePermission && copiedMessages.length > 0 && copiedMessagesCategory !== category"
+      <craft-button v-if="addPermission && copiedMessages.length > 0 && copiedMessagesCategory !== category"
                     type="button" size="small" icon="paste" class="paste-btn"
                     :disabled="isAdding || null" @click="!isAdding && pasteMessages()">
         {{ t('Paste translations') }}
@@ -35,9 +35,8 @@ import AiJobsStatus from './AiJobsStatus.vue';
 import { useAiJobs } from '../aiJobs';
 
 const props = defineProps({
+  // Also pastes copied messages with their translations
   addPermission: Boolean,
-  // Pasting also saves translations
-  savePermission: Boolean,
   deletePermission: Boolean,
   // Translate with AI: the permissions, and an AI provider for the plugin's task
   aiPermission: Boolean,
@@ -179,17 +178,20 @@ function deleteMessages () {
 
   postAction('translations-admin/messages/delete', { sourceMessageId: sourceMessageIds })
     .then((response) => {
+      // The ones deleted, also when some weren't (e.g. with translations in languages the user can't change)
+      const deletedIds = response.data.deleted ?? (response.data.success ? sourceMessageIds : []);
       if (response.data.success) {
-        showSuccess(t('{count, plural, =1{Translation deleted} other{# translations deleted}}', { count: sourceMessageIds.length }));
-        // Not the list and selection of another category, if it was changed during the request
-        if (isMounted && deleteCategory === category.value) {
-          store.dispatch('removeSourceMessages', sourceMessageIds);
-          // The changes of the deleted messages can't be saved anymore
-          store.dispatch('forgetModifiedMessages', { sourceMessageIds });
-          store.commit('setCheckedSourceMessages', []);
-        }
+        showSuccess(t('{count, plural, =1{Translation deleted} other{# translations deleted}}', { count: deletedIds.length }));
       } else {
-        showError(t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
+        showError(response.data.error || t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
+      }
+      // Not the list and selection of another category, if it was changed during the request
+      if (deletedIds.length > 0 && isMounted && deleteCategory === category.value) {
+        store.dispatch('removeSourceMessages', deletedIds);
+        // The changes of the deleted messages can't be saved anymore
+        store.dispatch('forgetModifiedMessages', { sourceMessageIds: deletedIds });
+        const deleted = new Set(deletedIds);
+        store.commit('setCheckedSourceMessages', store.state.checkedSourceMessages.filter(id => !deleted.has(id)));
       }
     })
     .catch((error) => {

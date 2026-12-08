@@ -59,7 +59,7 @@ abstract class Controller
     }
 
     /**
-     * Returns the categories of the settings the current user can access (see the "Only some categories" permission).
+     * Returns the categories of the settings the current user can access (see the category permissions).
      *
      * @return string[]
      */

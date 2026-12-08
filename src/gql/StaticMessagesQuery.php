@@ -88,7 +88,7 @@ class StaticMessagesQuery extends Query
             array_map('strval', (array) ($args['language'] ?? str_replace('_', '-', app()->getLocale()))),
         ));
 
-        // A schema of a user (e.g. OAuth): only the categories they can access (see the "Only some categories" permission),
+        // A schema of a user (e.g. OAuth): only the categories they can access (see the category permissions),
         // when they can still access the control panel
         $user = app(Gql::class)->getActiveSchema()->user;
         if ($user !== null) {

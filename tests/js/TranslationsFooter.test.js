@@ -5,22 +5,22 @@ import TranslationsFooter from '../../assets/components/TranslationsFooter.vue';
 import { store } from '../../assets/store/TranslationsStore';
 import { items, mountComponent, sendActionRequest, setSourceMessages, sourceMessage } from './helpers';
 
-const permissions = { addPermission: true, savePermission: true, deletePermission: true };
+const permissions = { addPermission: true, deletePermission: true };
 // The buttons of the footer and of Craft's selection bar
 const button = (wrapper, label) => wrapper.findAll('craft-button, button').find(b => b.text().includes(label));
 
 describe('the footer', () => {
-  it('only offers to paste with the permission to save translations', async () => {
+  it('offers to paste with the permission to add messages only', async () => {
     store.commit('setCategory', 'site');
     setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' })]);
     store.commit('setCheckedSourceMessages', [1]);
-    const { wrapper } = mountComponent(TranslationsFooter, { ...permissions, savePermission: false });
+    const { wrapper } = mountComponent(TranslationsFooter, { addPermission: true });
 
     await button(wrapper, 'Copy translations').trigger('click');
     store.commit('setCheckedSourceMessages', []);
     store.commit('setCategory', 'other');
     await flushPromises();
-    expect(wrapper.find('.paste-btn').exists()).toBe(false);
+    expect(wrapper.find('.paste-btn').exists()).toBe(true);
   });
 
   it('doesn\'t translate with AI the selected messages with unsaved changes', async () => {
@@ -57,6 +57,21 @@ describe('the footer', () => {
     expect(store.state.checkedSourceMessages).toEqual([]);
     expect(t).toHaveBeenCalledWith('{count, plural, =1{Translation deleted} other{# translations deleted}}', { count: 2 }, 'translations-admin');
     expect(showSuccess).toHaveBeenCalled();
+  });
+
+  it('removes the messages that were deleted, and says why the others weren\'t', async () => {
+    setSourceMessages(items(3));
+    store.commit('setCheckedSourceMessages', [1, 3]);
+    sendActionRequest.mockResolvedValue({ data: { success: false, deleted: [1], error: 'A message wasn’t deleted' } });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { wrapper } = mountComponent(TranslationsFooter, permissions);
+
+    await button(wrapper, 'Delete').trigger('click');
+    await flushPromises();
+
+    expect(showError).toHaveBeenCalledWith('A message wasn’t deleted');
+    expect(store.state.sourceMessages.map(s => s.id)).toEqual([2, 3]);
+    expect(store.state.checkedSourceMessages).toEqual([3]);
   });
 
   it('copies the saved translations, not the unsaved changes', async () => {

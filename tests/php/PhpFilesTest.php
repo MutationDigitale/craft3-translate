@@ -256,7 +256,7 @@ it('skips the categories that can’t be file names', function () {
 it('exports the chosen categories and languages from the utility', function () {
     addMessage('Home', ['fr' => 'Accueil', 'fr-CA' => 'Page d’accueil', 'en-US' => 'Home']);
     addMessage('Hello', ['fr' => 'Bonjour'], 'emails');
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
+    $this->actingAs(userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
     $this->postJson(actionUrl('utilities/export'), ['categories' => ['site'], 'languages' => ['fr', 'fr-CA']])
         ->assertOk()
@@ -271,7 +271,7 @@ it('exports the chosen categories and languages from the utility', function () {
 it('empties only the files of the chosen categories', function () {
     phpFilesWrite('fr', 'site', ['Old' => 'Ancien']);
     phpFilesWrite('fr', 'emails', ['Old' => 'Ancien']);
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
+    $this->actingAs(userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
     $this->postJson(actionUrl('utilities/export'), ['categories' => ['site']])->assertOk();
 
@@ -281,9 +281,9 @@ it('empties only the files of the chosen categories', function () {
 
 it('refuses the categories the user can’t access in the utility', function () {
     $this->actingAs(userWith([
-        Translate::TRANSLATIONS_UTILITIES_PERMISSION,
+        Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION,
         Translate::SAVE_TRANSLATIONS_PERMISSION,
-        PermissionHelper::LIMIT_CATEGORIES_PERMISSION,
+        ONLY_SOME_CATEGORIES,
         PermissionHelper::categoryPermission('site'),
     ]));
 
@@ -297,7 +297,7 @@ it('imports the chosen categories and languages from the utility', function () {
     phpFilesWrite('fr', 'site', ['Home' => 'Accueil']);
     phpFilesWrite('fr-CA', 'site', ['Home' => 'Page d’accueil']);
     phpFilesWrite('fr', 'emails', ['Hello' => 'Bonjour']);
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
+    $this->actingAs(userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
     $this->postJson(actionUrl('utilities/import'), ['categories' => ['site'], 'languages' => ['fr']])
         ->assertOk()
@@ -308,9 +308,9 @@ it('imports the chosen categories and languages from the utility', function () {
         ->and(phpFilesMessageId('Hello', 'emails'))->toBeNull();
 });
 
-it('imports the PHP files with the Save translations permission only', function () {
+it('needs the PHP files permission to import them', function () {
     phpFilesWrite('fr', 'site', ['Home' => 'Accueil']);
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION]));
+    $this->actingAs(userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
     $this->postJson(actionUrl('utilities/import'))->assertForbidden();
 
@@ -322,9 +322,9 @@ it('only imports the PHP files of the languages the user can save', function () 
     phpFilesWrite('fr-CA', 'site', ['Home' => 'Page d’accueil']);
     phpFilesWrite('en-US', 'site', ['Home' => 'Home page']);
     $this->actingAs(userWith([
-        Translate::TRANSLATIONS_UTILITIES_PERMISSION,
+        Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION,
         Translate::SAVE_TRANSLATIONS_PERMISSION,
-        PermissionHelper::LIMIT_LANGUAGES_PERMISSION,
+        ONLY_SOME_LANGUAGES,
         PermissionHelper::languagePermission('fr'),
     ]));
 
@@ -358,7 +358,7 @@ it('warns about the @translations folder of a Craft 5 project on the utilities p
     if ($alias !== null) {
         Aliases::set('@translations', $alias === 'lang' ? lang_path() : base_path($alias));
     }
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION]));
+    $this->actingAs(userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION]));
 
     $this->get(Url::cpUrl('translations-admin/translations-utilities'))->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('ignoredTranslationsFolder', $warning));
@@ -369,9 +369,9 @@ it('warns about the @translations folder of a Craft 5 project on the utilities p
     'another folder' => ['translations', 'translations'],
 ]);
 
-it('needs the Save translations permission to export the PHP files', function () {
+it('needs the PHP files permission to export them', function () {
     phpFilesWrite('fr', 'site', ['Dev only' => 'Traduction du développeur']);
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION]));
+    $this->actingAs(userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
     // The export replaces the files the site falls back to
     $this->postJson(actionUrl('utilities/export'), ['categories' => ['site'], 'languages' => ['fr']])->assertForbidden();
@@ -383,9 +383,9 @@ it('only exports the PHP files of the languages the user can save', function () 
     addMessage('Home', ['fr' => 'Accueil', 'en-US' => 'Home page']);
     phpFilesWrite('en-US', 'site', ['Dev only' => 'Developer translation']);
     $this->actingAs(userWith([
-        Translate::TRANSLATIONS_UTILITIES_PERMISSION,
+        Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION,
         Translate::SAVE_TRANSLATIONS_PERMISSION,
-        PermissionHelper::LIMIT_LANGUAGES_PERMISSION,
+        ONLY_SOME_LANGUAGES,
         PermissionHelper::languagePermission('fr'),
     ]));
 

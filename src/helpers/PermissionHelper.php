@@ -7,53 +7,46 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * The optional limits of the users: the languages they can save translations in, and the categories they can access.
- * Without the "Only some languages" or "Only some categories" permission, a user has every language or category, like the
- * previous versions.
+ * The languages and categories of the users, granted like Craft's permissions (each one adds what the user can do):
+ * - The languages they can translate (e.g. "Translate “French”"), whatever the sites of these languages
+ * - The categories they're given access to (e.g. "Access the “site” category")
  *
  * @internal
  */
 class PermissionHelper
 {
     /**
-     * Nested under "Save translations": only the languages of the nested permissions
-     */
-    public const LIMIT_LANGUAGES_PERMISSION = 'saveTranslationsOnlySomeLanguages';
-
-    /**
-     * Followed by the locale ID (e.g. `saveTranslationsIn:fr-ca`), nested under {@see LIMIT_LANGUAGES_PERMISSION}
-     */
-    public const LANGUAGE_PERMISSION_PREFIX = 'saveTranslationsIn:';
-
-    /**
-     * Only the categories of the nested permissions
-     */
-    public const LIMIT_CATEGORIES_PERMISSION = 'translationsOnlySomeCategories';
-
-    /**
-     * Followed by the category (e.g. `translationsCategory:site`), nested under {@see LIMIT_CATEGORIES_PERMISSION}
+     * Followed by the category (e.g. `translationsCategory:site`)
      */
     public const CATEGORY_PERMISSION_PREFIX = 'translationsCategory:';
 
-    public static function languagePermission(string $language): string
-    {
-        return self::LANGUAGE_PERMISSION_PREFIX.strtolower($language);
-    }
+    /**
+     * Followed by the lowercase locale ID (e.g. `translateLanguage:fr-ca`)
+     */
+    public const LANGUAGE_PERMISSION_PREFIX = 'translateLanguage:';
 
     public static function categoryPermission(string $category): string
     {
         return self::CATEGORY_PERMISSION_PREFIX.$category;
     }
 
+    public static function languagePermission(string $language): string
+    {
+        return self::LANGUAGE_PERMISSION_PREFIX.self::normalizeLanguage($language);
+    }
+
     /**
-     * Returns whether the user (the current one by default) can save the translations of a language (the "Save
-     * translations" permission is checked separately).
+     * Returns whether the user (the current one by default) can save the translations of a language: with its permission.
+     * A language without a site (e.g. of the PHP translation files) is only for the users who can translate every site
+     * language. The permission of the action (e.g. "Save translations") is checked separately.
      */
     public static function canSaveLanguage(string $language, ?Authenticatable $user = null): bool
     {
         $gate = self::gate($user);
+        $siteLanguages = array_map(self::normalizeLanguage(...), LocaleHelper::getSiteLocaleIds());
+        $languages = in_array(self::normalizeLanguage($language), $siteLanguages, true) ? [$language] : $siteLanguages;
 
-        return ! $gate->check(self::LIMIT_LANGUAGES_PERMISSION) || $gate->check(self::languagePermission($language));
+        return array_all($languages, fn (string $language) => $gate->check(self::languagePermission($language)));
     }
 
     /**
@@ -69,9 +62,7 @@ class PermissionHelper
 
     public static function canAccessCategory(string $category, ?Authenticatable $user = null): bool
     {
-        $gate = self::gate($user);
-
-        return ! $gate->check(self::LIMIT_CATEGORIES_PERMISSION) || $gate->check(self::categoryPermission($category));
+        return self::gate($user)->check(self::categoryPermission($category));
     }
 
     /**
@@ -83,6 +74,11 @@ class PermissionHelper
     public static function accessibleCategories(array $categories, ?Authenticatable $user = null): array
     {
         return array_values(array_filter($categories, fn (string $category) => self::canAccessCategory($category, $user)));
+    }
+
+    private static function normalizeLanguage(string $language): string
+    {
+        return strtolower(str_replace('_', '-', $language));
     }
 
     /**

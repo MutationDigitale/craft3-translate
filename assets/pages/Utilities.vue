@@ -1,7 +1,7 @@
 <template>
   <CpContainer class="py-lg">
     <!-- Adds the missing messages of the templates, in the chosen categories -->
-    <div class="parse-utility">
+    <div v-if="canParse" class="parse-utility">
       <h2 class="cp-h2 mb-3">{{ t('Parse templates') }}</h2>
       <p class="mb-3">{{ t('Parse all site templates to add missing translations') }}</p>
       <div v-if="categories.length > 1" class="mb-3">
@@ -10,9 +10,8 @@
       <craft-button type="button" variant="accent" class="parse-btn" :loading="running === parseAction || null"
                     :disabled="running !== null || parseCategories.length === 0 || null" @click="parse">{{ t('Parse') }}</craft-button>
     </div>
-    <!-- Not without "Save translations": the import saves translations, the export replaces the files -->
-    <template v-if="canSave">
-      <hr class="my-lg">
+    <template v-if="canUsePhpFiles">
+      <hr v-if="canParse" class="my-lg">
       <!-- The PHP translation files (e.g. lang/fr/site.php): Craft 6 falls back to the ones of the site category -->
       <craft-callout v-if="ignoredTranslationsFolder" variant="warning" class="mb-3">{{ t('The PHP translation files are in the lang folder. Craft 6 doesn’t read the ones of the @translations folder ({folder}): move them to the lang folder.', { folder: ignoredTranslationsFolder }) }}</craft-callout>
       <FilesUtility name="php" :heading="t('PHP translation files')"
@@ -22,7 +21,7 @@
     </template>
 
     <template v-if="ai.allowed">
-      <hr class="my-lg">
+      <hr v-if="canParse || canUsePhpFiles" class="my-lg">
       <!-- Translates the empty messages with AI, in the queue -->
       <div class="py-4 ai-utility">
         <h2 class="cp-h2 mb-3">{{ t('Translate empty messages with AI') }}</h2>
@@ -67,8 +66,9 @@ const props = defineProps({
   languages: { type: Array, default: () => [] },
   // The folder of the @translations alias of a Craft 5 project, when it isn't lang/ (Craft 6 doesn't read it)
   ignoredTranslationsFolder: { type: String, default: null },
-  // Whether the user can import and export the PHP files ("Save translations")
-  canSave: { type: Boolean, default: true },
+  // The utilities the user can use, with their permissions (and ai.allowed)
+  canParse: { type: Boolean, default: true },
+  canUsePhpFiles: { type: Boolean, default: true },
   // The translation of the empty messages with AI (see UtilitiesController)
   ai: { type: Object, default: () => ({ allowed: false, available: false, categories: [], languages: [] }) },
 });

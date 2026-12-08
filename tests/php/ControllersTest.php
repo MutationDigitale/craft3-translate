@@ -52,9 +52,9 @@ function controllersCountSourceMessages(): int
     return DB::table(SourceMessage::TABLE)->count();
 }
 
-function controllersCpUrl(string $path = ''): string
+function controllersCpUrl(string $path = '', array $params = []): string
 {
-    return Url::cpUrl(rtrim("translations-admin/{$path}", '/'));
+    return Url::cpUrl(rtrim("translations-admin/{$path}", '/'), $params);
 }
 
 /**
@@ -132,7 +132,7 @@ it('refuses every action to the users without the plugin access', function () {
         Translate::DELETE_TRANSLATIONS_PERMISSION,
         Translate::EXPORT_TRANSLATIONS_PERMISSION,
         Translate::IMPORT_TRANSLATIONS_PERMISSION,
-        Translate::TRANSLATIONS_UTILITIES_PERMISSION,
+        Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION,
     ])->create());
 
     foreach ([
@@ -181,13 +181,13 @@ it('needs the Add messages permission to add a message', function () {
     expect(controllersCountSourceMessages())->toBe(0);
 });
 
-it('needs the Save translations permission to paste', function () {
+it('pastes the messages with their translations with the Add messages permission only, like Craft’s permissions', function () {
     $this->actingAs(userWith([Translate::ADD_TRANSLATIONS_PERMISSION]));
 
-    $this->postJson(actionUrl('messages/add-multiple'), ['category' => 'site', 'sourceMessages' => [['message' => 'Pasted', 'languages' => ['fr' => 'Collé']]]])
-        ->assertForbidden();
+    $data = $this->postJson(actionUrl('messages/add-multiple'), ['category' => 'site', 'sourceMessages' => [['message' => 'Pasted', 'languages' => ['fr' => 'Collé']]]])
+        ->assertOk()->json();
 
-    expect(controllersCountSourceMessages())->toBe(0);
+    expect(translation($data['sourceMessages'][0]['id'], 'fr'))->toBe('Collé');
 });
 
 it('needs the Add messages permission to paste', function () {
@@ -210,7 +210,7 @@ it('needs the Delete messages permission to delete', function () {
 
 it('needs the Export translations permission to export', function () {
     addMessage('Hello', ['fr' => 'Bonjour']);
-    $this->actingAs(userWith([Translate::IMPORT_TRANSLATIONS_PERMISSION]));
+    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::IMPORT_TRANSLATIONS_PERMISSION]));
 
     $this->post(actionUrl('export/export'), ['category' => 'site'])->assertForbidden();
 });
@@ -226,8 +226,8 @@ it('needs the Import translations permission to import', function () {
     expect(controllersCountSourceMessages())->toBe(0);
 });
 
-it('needs the utilities permission for the utilities', function () {
-    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::TRANSLATE_WITH_AI_PERMISSION, Translate::DELETE_TRANSLATIONS_PERMISSION]));
+it('needs the permission of each utility', function () {
+    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::DELETE_TRANSLATIONS_PERMISSION]));
 
     foreach (['utilities/missing', 'utilities/import', 'utilities/export', 'utilities/translate-empty'] as $action) {
         expect($this->postJson(actionUrl($action), ['targetLanguages' => ['fr']])->status())->toBe(403, $action);
@@ -235,33 +235,57 @@ it('needs the utilities permission for the utilities', function () {
     $this->get(controllersCpUrl('translations-utilities'))->assertForbidden();
 });
 
-it('needs the Save translations permission to import the PHP files', function () {
+it('only gives its own utility with each utility permission', function (string $permission, string $allowed, string $forbidden) {
+    $this->actingAs(userWith([$permission]));
+
+    expect($this->postJson(actionUrl($forbidden))->status())->toBe(403)
+        ->and($this->postJson(actionUrl($allowed))->status())->toBe(200);
+    $this->get(controllersCpUrl('translations-utilities'))->assertOk();
+})->with([
+    'Parse templates' => [Translate::PARSE_TEMPLATES_PERMISSION, 'utilities/missing', 'utilities/import'],
+    'PHP translation files' => [Translate::PHP_TRANSLATION_FILES_PERMISSION, 'utilities/import', 'utilities/missing'],
+]);
+
+it('imports the PHP files with their permission only, like Craft’s permissions', function () {
     $id = addMessage('Hello');
     File::ensureDirectoryExists($this->langPath.'/fr');
     File::put($this->langPath.'/fr/site.php', "<?php\n\nreturn ['Hello' => 'Bonjour'];\n");
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION]));
+    $this->actingAs(userWith([Translate::PHP_TRANSLATION_FILES_PERMISSION]));
 
-    $this->postJson(actionUrl('utilities/import'))->assertForbidden();
+    $this->postJson(actionUrl('utilities/import'))->assertOk();
 
-    expect(translation($id, 'fr'))->toBeNull();
+    expect(translation($id, 'fr'))->toBe('Bonjour');
 });
 
-it('needs the Save translations and Translate with AI permissions to translate with AI', function (array $permissions) {
+it('needs the Translate with AI permission to translate with AI', function () {
     Queue::fake();
     controllersFakeAi();
     $id = addMessage('Hello');
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION, ...$permissions]));
+    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION]));
 
     $this->postJson(actionUrl('messages/translate-with-ai'), ['category' => 'site', 'sourceMessageId' => [$id], 'targetLanguages' => ['fr']])
         ->assertForbidden();
     $this->postJson(actionUrl('utilities/translate-empty'), ['targetLanguages' => ['fr']])->assertForbidden();
 
     Queue::assertNothingPushed();
-})->with([
-    'only Save translations' => [[Translate::SAVE_TRANSLATIONS_PERMISSION]],
-    // Nested under Save translations: Craft doesn't grant it alone
-    'only Translate with AI' => [[Translate::TRANSLATE_WITH_AI_PERMISSION]],
-]);
+});
+
+it('translates with AI with its permission only, like Craft’s permissions', function () {
+    Queue::fake();
+    controllersFakeAi();
+    $id = addMessage('Hello');
+    $this->actingAs(userWith([Translate::TRANSLATE_WITH_AI_PERMISSION]));
+
+    $this->postJson(actionUrl('messages/translate-with-ai'), ['category' => 'site', 'sourceMessageId' => [$id], 'targetLanguages' => ['fr']])
+        ->assertOk()->assertJson(['success' => true]);
+});
+
+it('shows the utilities page with the Translate with AI permission only', function () {
+    $this->actingAs(userWith([Translate::TRANSLATE_WITH_AI_PERMISSION]));
+
+    $this->get(controllersCpUrl('translations-utilities'))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('canParse', false)->where('canUsePhpFiles', false)->where('ai.allowed', true));
+});
 
 it('needs the Translate with AI permission for the progress of the translations', function () {
     $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION]));
@@ -280,7 +304,7 @@ it('shows the subnav items of the permissions', function (array $permissions, bo
     'only the access' => [[], false, ['translations-admin']],
     'export' => [[Translate::EXPORT_TRANSLATIONS_PERMISSION], false, ['translations-admin', 'translations-admin/export-messages']],
     'import and utilities' => [
-        [Translate::IMPORT_TRANSLATIONS_PERMISSION, Translate::TRANSLATIONS_UTILITIES_PERMISSION],
+        [Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::IMPORT_TRANSLATIONS_PERMISSION, Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION],
         false,
         ['translations-admin', 'translations-admin/import-messages', 'translations-admin/translations-utilities'],
     ],
@@ -367,7 +391,8 @@ it('allows translating with AI on the messages page when an AI provider is avail
 it('filters the messages page by the empty translations of a site language', function (string $query, ?string $empty) {
     $this->actingAs(userWith());
 
-    $this->get(controllersCpUrl('site').'?empty='.$query)->assertInertia(fn (AssertableInertia $page) => $page->where('empty', $empty));
+    parse_str("empty=$query", $params);
+    $this->get(controllersCpUrl('site', $params))->assertInertia(fn (AssertableInertia $page) => $page->where('empty', $empty));
 })->with([
     'a language' => ['fr-CA', 'fr-CA'],
     'not a site language' => ['de', null],
@@ -452,7 +477,7 @@ it('only pastes the translations of the languages the user can save', function (
     $this->actingAs(userWith([
         Translate::ADD_TRANSLATIONS_PERMISSION,
         Translate::SAVE_TRANSLATIONS_PERMISSION,
-        PermissionHelper::LIMIT_LANGUAGES_PERMISSION,
+        ONLY_SOME_LANGUAGES,
         PermissionHelper::languagePermission('fr'),
     ]));
 
@@ -475,7 +500,7 @@ it('only adds and pastes in the categories the user can access', function () {
     $this->actingAs(userWith([
         Translate::ADD_TRANSLATIONS_PERMISSION,
         Translate::SAVE_TRANSLATIONS_PERMISSION,
-        PermissionHelper::LIMIT_CATEGORIES_PERMISSION,
+        ONLY_SOME_CATEGORIES,
         PermissionHelper::categoryPermission('site'),
     ]));
 
@@ -493,13 +518,13 @@ it('only deletes the messages of the categories of the settings', function () {
     $legacy = addMessage('Legacy category', ['fr' => 'Ancienne catégorie'], 'legacy');
     $this->actingAs(userWith([Translate::DELETE_TRANSLATIONS_PERMISSION]));
 
-    $this->postJson(actionUrl('messages/delete'), ['sourceMessageId' => [$allowed, $legacy]])->assertExactJson(['success' => false]);
+    $this->postJson(actionUrl('messages/delete'), ['sourceMessageId' => [$allowed, $legacy]])->assertExactJson(['success' => false, 'deleted' => [$allowed], 'error' => null]);
 
     expect(Translate::getInstance()->sourceMessage->getSourceMessageId('site', 'Allowed'))->toBeNull()
         ->and(Translate::getInstance()->sourceMessage->getSourceMessageId('legacy', 'Legacy category'))->toBe($legacy);
 
     // Like the save action, a message deleted in the meantime (e.g. by another user) isn't a failure
-    $this->postJson(actionUrl('messages/delete'), ['sourceMessageId' => [$allowed, 999999, 'abc']])->assertExactJson(['success' => true]);
+    $this->postJson(actionUrl('messages/delete'), ['sourceMessageId' => [$allowed, 999999, 'abc']])->assertExactJson(['success' => true, 'deleted' => [], 'error' => null]);
 });
 
 it('only deletes the messages of the categories the user can access', function () {
@@ -507,14 +532,29 @@ it('only deletes the messages of the categories the user can access', function (
     $email = addMessage('Hello', [], 'emails');
     $this->actingAs(userWith([
         Translate::DELETE_TRANSLATIONS_PERMISSION,
-        PermissionHelper::LIMIT_CATEGORIES_PERMISSION,
+        ONLY_SOME_CATEGORIES,
         PermissionHelper::categoryPermission('site'),
     ]));
 
-    $this->postJson(actionUrl('messages/delete'), ['sourceMessageId' => [$site, $email]])->assertExactJson(['success' => false]);
+    $this->postJson(actionUrl('messages/delete'), ['sourceMessageId' => [$site, $email]])->assertExactJson(['success' => false, 'deleted' => [$site], 'error' => null]);
 
     expect(Translate::getInstance()->sourceMessage->getSourceMessageId('site', 'Home'))->toBeNull()
         ->and(Translate::getInstance()->sourceMessage->getSourceMessageId('emails', 'Hello'))->toBe($email);
+});
+
+it('doesn’t delete the messages translated in languages the user can’t change', function () {
+    $french = addMessage('French', ['fr' => 'Français']);
+    $canadian = addMessage('Canadian', ['fr' => 'Français', 'fr-CA' => 'Canadien']);
+    $blank = addMessage('Blank', ['fr-CA' => '  ']);
+    $this->actingAs(userWith([Translate::DELETE_TRANSLATIONS_PERMISSION, ONLY_SOME_LANGUAGES, PermissionHelper::languagePermission('fr')]));
+
+    $data = $this->postJson(actionUrl('messages/delete'), ['sourceMessageId' => [$french, $canadian, $blank]])->json();
+
+    expect($data['success'])->toBeFalse()
+        ->and($data['deleted'])->toEqualCanonicalizing([$french, $blank])
+        ->and($data['error'])->toContain('translations in languages you aren’t allowed to change')
+        ->and(Translate::getInstance()->sourceMessage->getSourceMessageId('site', 'Canadian'))->toBe($canadian)
+        ->and(Translate::getInstance()->sourceMessage->getSourceMessageId('site', 'French'))->toBeNull();
 });
 
 it('refuses a deletion without messages', function () {
@@ -563,7 +603,7 @@ it('only exports the categories the user can access', function () {
     addMessage('Hello', ['fr' => 'Bonjour'], 'emails');
     $this->actingAs(userWith([
         Translate::EXPORT_TRANSLATIONS_PERMISSION,
-        PermissionHelper::LIMIT_CATEGORIES_PERMISSION,
+        ONLY_SOME_CATEGORIES,
         PermissionHelper::categoryPermission('site'),
     ]));
 
@@ -574,7 +614,7 @@ it('only exports the categories the user can access', function () {
 });
 
 it('says when no file is imported', function () {
-    $this->actingAs(userWith([Translate::IMPORT_TRANSLATIONS_PERMISSION]));
+    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::IMPORT_TRANSLATIONS_PERMISSION]));
 
     $this->post(actionUrl('import/import'), ['category' => 'site'])->assertRedirect()->assertSessionHasErrors('file');
 
@@ -583,7 +623,7 @@ it('says when no file is imported', function () {
 });
 
 it('imports a CSV file, and keeps the category selected', function () {
-    $this->actingAs(userWith([Translate::IMPORT_TRANSLATIONS_PERMISSION]));
+    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::IMPORT_TRANSLATIONS_PERMISSION]));
     // The copies of the uploaded files are deleted
     $tempDirs = fn () => preg_grep('/translations-admin-[0-9a-f]{16}$/', glob(sys_get_temp_dir().'/translations-admin-*') ?: []);
     $tempDirsBefore = $tempDirs();
@@ -602,7 +642,7 @@ it('imports a CSV file, and keeps the category selected', function () {
 });
 
 it('only imports CSV files', function () {
-    $this->actingAs(userWith([Translate::IMPORT_TRANSLATIONS_PERMISSION]));
+    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::IMPORT_TRANSLATIONS_PERMISSION]));
 
     $this->post(actionUrl('import/import'), [
         'category' => 'emails',
@@ -620,7 +660,7 @@ it('only imports CSV files', function () {
 });
 
 it('doesn’t import a file without a header row', function () {
-    $this->actingAs(userWith([Translate::IMPORT_TRANSLATIONS_PERMISSION]));
+    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::IMPORT_TRANSLATIONS_PERMISSION]));
 
     $this->post(actionUrl('import/import'), [
         'category' => 'emails',
@@ -633,8 +673,9 @@ it('doesn’t import a file without a header row', function () {
 
 it('only imports the languages the user can save', function () {
     $this->actingAs(userWith([
+        Translate::SAVE_TRANSLATIONS_PERMISSION,
         Translate::IMPORT_TRANSLATIONS_PERMISSION,
-        PermissionHelper::LIMIT_LANGUAGES_PERMISSION,
+        ONLY_SOME_LANGUAGES,
         PermissionHelper::languagePermission('fr'),
     ]));
 
@@ -654,7 +695,7 @@ it('adds the messages of the templates', function () {
     File::ensureDirectoryExists($this->langPath.'/templates');
     File::put($this->langPath.'/templates/index.twig', "{{ 'Parse default'|t('site') }} {{ 'Parse email'|t('emails') }} {{ 'Other'|t('other') }}");
     Translate::getInstance()->getSettings()->templatePaths = [$this->langPath.'/templates'];
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION]));
+    $this->actingAs(userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION]));
 
     $this->post(actionUrl('utilities/missing'))->assertRedirect();
     expect(controllersFlash('success'))->toBe('2 translation(s) imported.')
@@ -669,8 +710,8 @@ it('only adds the messages of the templates in the categories the user can acces
     File::put($this->langPath.'/templates/index.twig', "{{ 'Parse default'|t('site') }} {{ 'Parse email'|t('emails') }}");
     Translate::getInstance()->getSettings()->templatePaths = [$this->langPath.'/templates'];
     $this->actingAs(userWith([
-        Translate::TRANSLATIONS_UTILITIES_PERMISSION,
-        PermissionHelper::LIMIT_CATEGORIES_PERMISSION,
+        Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION,
+        ONLY_SOME_CATEGORIES,
         PermissionHelper::categoryPermission('emails'),
     ]));
 
@@ -682,7 +723,7 @@ it('only adds the messages of the templates in the categories the user can acces
 
 it('exports the translations to the PHP files, and imports them', function () {
     $id = addMessage('Parse default', ['fr' => 'Par défaut', 'en-US' => 'By default']);
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
+    $this->actingAs(userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
     $this->post(actionUrl('utilities/export'));
     expect(controllersFlash('success'))->toBe('2 translation(s) exported to PHP files.')
@@ -700,7 +741,7 @@ it('says when the PHP files can’t be exported', function () {
     addMessage('Hello', ['fr' => 'Bonjour']);
     // A file where the language folder should be
     File::put($this->langPath.'/fr', 'not a folder');
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
+    $this->actingAs(userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
     $this->post(actionUrl('utilities/export'));
 
@@ -710,7 +751,7 @@ it('says when the PHP files can’t be exported', function () {
 it('only exports the chosen categories and languages to the PHP files', function () {
     addMessage('Home', ['fr' => 'Accueil', 'en-US' => 'Home page']);
     addMessage('Hello', ['fr' => 'Bonjour'], 'emails');
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
+    $this->actingAs(userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
     $this->postJson(actionUrl('utilities/export'), ['categories' => ['site'], 'languages' => ['fr']])
         ->assertJson(['message' => '1 translation(s) exported to PHP files.']);
@@ -721,7 +762,7 @@ it('only exports the chosen categories and languages to the PHP files', function
 });
 
 it('refuses invalid categories and languages in the PHP files utility', function (array $params) {
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
+    $this->actingAs(userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
     $this->postJson(actionUrl('utilities/export'), $params)->assertStatus(400);
     $this->postJson(actionUrl('utilities/import'), $params)->assertStatus(400);
@@ -736,9 +777,9 @@ it('only exports the PHP files of the categories the user can access', function 
     addMessage('Home', ['fr' => 'Accueil']);
     addMessage('Hello', ['fr' => 'Bonjour'], 'emails');
     $this->actingAs(userWith([
-        Translate::TRANSLATIONS_UTILITIES_PERMISSION,
+        Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION,
         Translate::SAVE_TRANSLATIONS_PERMISSION,
-        PermissionHelper::LIMIT_CATEGORIES_PERMISSION,
+        ONLY_SOME_CATEGORIES,
         PermissionHelper::categoryPermission('site'),
     ]));
 
@@ -756,9 +797,9 @@ it('only imports the PHP files of the languages the user can save', function () 
         File::put("{$this->langPath}/{$language}/site.php", "<?php\n\nreturn ['Hello' => '{$translation}'];\n");
     }
     $this->actingAs(userWith([
-        Translate::TRANSLATIONS_UTILITIES_PERMISSION,
+        Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION,
         Translate::SAVE_TRANSLATIONS_PERMISSION,
-        PermissionHelper::LIMIT_LANGUAGES_PERMISSION,
+        ONLY_SOME_LANGUAGES,
         PermissionHelper::languagePermission('fr'),
     ]));
 
@@ -775,17 +816,18 @@ it('only imports the PHP files of the languages the user can save', function () 
 
 it('only shows the categories the user can access in the utilities', function () {
     $this->actingAs(userWith([
-        Translate::TRANSLATIONS_UTILITIES_PERMISSION,
-        PermissionHelper::LIMIT_CATEGORIES_PERMISSION,
+        Translate::PHP_TRANSLATION_FILES_PERMISSION,
+        ONLY_SOME_CATEGORIES,
         PermissionHelper::categoryPermission('emails'),
-        PermissionHelper::LIMIT_LANGUAGES_PERMISSION,
+        ONLY_SOME_LANGUAGES,
         PermissionHelper::languagePermission('fr'),
     ]));
 
     $this->get(controllersCpUrl('translations-utilities'))->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('categories', [['value' => 'emails', 'label' => 'emails']])
-            // Without "Save translations"
-            ->where('canSave', false)
+            // Only the utilities of the user's permissions
+            ->where('canParse', false)
+            ->where('canUsePhpFiles', true)
             ->where('ai.allowed', false)
             ->where('languages.0.editable', false)
             ->where('languages.1.value', 'fr')
@@ -801,10 +843,10 @@ it('doesn’t have the Delete all translations utility anymore', function () {
     expect(controllersCountSourceMessages())->toBe(1);
 });
 
-// Only some categories, on the messages page
+// The category permissions, on the messages page
 
 it('only shows the categories the user can access on the messages page', function () {
-    $this->actingAs(userWith([PermissionHelper::LIMIT_CATEGORIES_PERMISSION, PermissionHelper::categoryPermission('emails')]));
+    $this->actingAs(userWith([ONLY_SOME_CATEGORIES, PermissionHelper::categoryPermission('emails')]));
 
     // The first category the user can access
     $this->get(controllersCpUrl())->assertInertia(fn (AssertableInertia $page) => $page->where('category', 'emails')->where('categories', ['emails']));
@@ -813,13 +855,13 @@ it('only shows the categories the user can access on the messages page', functio
 });
 
 it('refuses the messages page without a category the user can access', function () {
-    $this->actingAs(userWith([PermissionHelper::LIMIT_CATEGORIES_PERMISSION]));
+    $this->actingAs(userWith([ONLY_SOME_CATEGORIES]));
 
     $this->get(controllersCpUrl())->assertForbidden();
 });
 
 it('tells the messages page which languages the user can save', function () {
-    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, PermissionHelper::LIMIT_LANGUAGES_PERMISSION, PermissionHelper::languagePermission('fr-CA')]));
+    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, ONLY_SOME_LANGUAGES, PermissionHelper::languagePermission('fr-CA')]));
 
     $languages = $this->getJson(actionUrl('messages/get-translations').'?category=site')->json('languages');
 
@@ -838,7 +880,7 @@ it('shows the number of empty translations in the widget, linked to the messages
 
     expect($html)->toContain('<th scope="row">site</th>')
         ->toContain('<th scope="row">emails</th>')
-        ->toContain(e(controllersCpUrl('site').'?empty=fr-CA'))
+        ->toContain(e(controllersCpUrl('site', ['empty' => 'fr-CA'])))
         ->toContain('aria-label="1 empty translation in French (site)"')
         ->toContain('aria-label="2 empty translations in English (United States) (site)"')
         ->not->toContain(e(controllersCpUrl('emails')));
@@ -847,7 +889,7 @@ it('shows the number of empty translations in the widget, linked to the messages
 it('only shows the categories the user can access in the widget', function () {
     addMessage('Home');
     addMessage('Hello', [], 'emails');
-    $this->actingAs(userWith([PermissionHelper::LIMIT_CATEGORIES_PERMISSION, PermissionHelper::categoryPermission('emails')]));
+    $this->actingAs(userWith([ONLY_SOME_CATEGORIES, PermissionHelper::categoryPermission('emails')]));
 
     $html = (new MissingTranslationsWidget)->props()['html'];
 
@@ -872,7 +914,7 @@ it('doesn’t show the translations in the widget without the plugin access', fu
 
 it('says in the widget when the user can’t access any category', function () {
     addMessage('Home');
-    $this->actingAs(userWith([PermissionHelper::LIMIT_CATEGORIES_PERMISSION]));
+    $this->actingAs(userWith([ONLY_SOME_CATEGORIES]));
 
     expect((new MissingTranslationsWidget)->props()['html'])->toBe('<p>You aren’t allowed to access any translations category.</p>');
 });
@@ -936,7 +978,7 @@ it('says when no AI provider is available', function () {
     Queue::fake();
     controllersFakeAi(available: false);
     $home = addMessage('Home');
-    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::TRANSLATE_WITH_AI_PERMISSION, Translate::TRANSLATIONS_UTILITIES_PERMISSION]));
+    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::TRANSLATE_WITH_AI_PERMISSION, Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION]));
 
     $error = 'No AI provider is available for translating: choose one in Settings → AI.';
     $this->postJson(actionUrl('messages/translate-with-ai'), ['category' => 'site', 'sourceMessageId' => [$home], 'targetLanguages' => ['fr']])
@@ -978,8 +1020,8 @@ it('only translates with AI to the languages the user can save', function () {
     $this->actingAs(userWith([
         Translate::SAVE_TRANSLATIONS_PERMISSION,
         Translate::TRANSLATE_WITH_AI_PERMISSION,
-        Translate::TRANSLATIONS_UTILITIES_PERMISSION,
-        PermissionHelper::LIMIT_LANGUAGES_PERMISSION,
+        Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION,
+        ONLY_SOME_LANGUAGES,
         PermissionHelper::languagePermission('fr'),
     ]));
 
@@ -1000,8 +1042,8 @@ it('only translates with AI the categories the user can access', function () {
     $this->actingAs(userWith([
         Translate::SAVE_TRANSLATIONS_PERMISSION,
         Translate::TRANSLATE_WITH_AI_PERMISSION,
-        Translate::TRANSLATIONS_UTILITIES_PERMISSION,
-        PermissionHelper::LIMIT_CATEGORIES_PERMISSION,
+        Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION,
+        ONLY_SOME_CATEGORIES,
         PermissionHelper::categoryPermission('site'),
     ]));
 
@@ -1022,7 +1064,7 @@ it('queues the translation of the empty messages of every category with AI', fun
     addMessage('Home');
     addMessage('Contact', ['fr' => 'Nous joindre']);
     addMessage('Hello', [], 'emails');
-    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::TRANSLATE_WITH_AI_PERMISSION, Translate::TRANSLATIONS_UTILITIES_PERMISSION]));
+    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::TRANSLATE_WITH_AI_PERMISSION, Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION]));
 
     // An empty category is every category
     $this->postJson(actionUrl('utilities/translate-empty'), ['category' => '', 'targetLanguages' => ['fr', 'fr-CA']])
@@ -1040,7 +1082,7 @@ it('queues the translation of the empty messages of a category with AI', functio
     controllersFakeAi();
     addMessage('Home');
     addMessage('Hello', [], 'emails');
-    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::TRANSLATE_WITH_AI_PERMISSION, Translate::TRANSLATIONS_UTILITIES_PERMISSION]));
+    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::TRANSLATE_WITH_AI_PERMISSION, Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION]));
 
     $this->postJson(actionUrl('utilities/translate-empty'), ['category' => 'emails', 'targetLanguages' => ['fr']])
         ->assertJson(['success' => true, 'message' => '1 translation is queued for AI.']);
@@ -1053,7 +1095,7 @@ it('doesn’t queue the translation of the empty messages when there are none', 
     Queue::fake();
     controllersFakeAi();
     addMessage('Home', ['fr' => 'Accueil']);
-    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::TRANSLATE_WITH_AI_PERMISSION, Translate::TRANSLATIONS_UTILITIES_PERMISSION]));
+    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::TRANSLATE_WITH_AI_PERMISSION, Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION]));
 
     $this->postJson(actionUrl('utilities/translate-empty'), ['targetLanguages' => ['fr']])
         ->assertJson(['success' => false])
@@ -1144,7 +1186,7 @@ it('only shows the settings page to the admins', function () {
         Translate::DELETE_TRANSLATIONS_PERMISSION,
         Translate::EXPORT_TRANSLATIONS_PERMISSION,
         Translate::IMPORT_TRANSLATIONS_PERMISSION,
-        Translate::TRANSLATIONS_UTILITIES_PERMISSION,
+        Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION,
     ]));
 
     $this->get(controllersCpUrl('plugin-settings'))->assertForbidden();

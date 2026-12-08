@@ -38,7 +38,7 @@ class MessagesController extends Controller
 
     public function index(Request $request, ?string $category = null): CpScreenResponse
     {
-        // The categories the user can access (see the "Only some categories" permission)
+        // The categories the user can access (see the category permissions)
         $categories = $this->accessibleCategories();
 
         abort_if($categories === [], 403, t('You aren’t allowed to access any translations category.', category: 'translations-admin'));
@@ -58,9 +58,7 @@ class MessagesController extends Controller
                 'delete' => (bool) $user?->can(Translate::DELETE_TRANSLATIONS_PERMISSION),
                 'export' => (bool) $user?->can(Translate::EXPORT_TRANSLATIONS_PERMISSION),
                 // Only when an AI provider can be used for the plugin's task (Settings → AI)
-                'translateWithAi' => (bool) $user?->can(Translate::SAVE_TRANSLATIONS_PERMISSION)
-                    && (bool) $user?->can(Translate::TRANSLATE_WITH_AI_PERMISSION)
-                    && AiTranslationService::isAvailable(),
+                'translateWithAi' => (bool) $user?->can(Translate::TRANSLATE_WITH_AI_PERMISSION) && AiTranslationService::isAvailable(),
             ],
         ], $this->categoryCrumb($categories, $category));
     }
@@ -106,7 +104,7 @@ class MessagesController extends Controller
                     'id' => $locale->id,
                     'displayName' => $locale->getDisplayName(app()->getLocale()),
                     'nativeName' => $locale->getLanguageID() !== $appLanguageId ? $locale->getDisplayName() : false,
-                    // See the "Only some languages" permission
+                    // The languages the user can translate (see PermissionHelper::canSaveLanguage())
                     'editable' => PermissionHelper::canSaveLanguage($locale->id),
                 ],
                 LocaleHelper::getSiteLocales()
@@ -221,9 +219,29 @@ class MessagesController extends Controller
         // Like the save action, the messages deleted in the meantime are ignored, only the ones of other categories are a failure
         $hasForbiddenIds = count($sourceMessageIds) < count($categories);
 
+        // Not the messages translated in languages the user can't save (deleting them would delete these translations), like
+        // Craft's entries, which can only be deleted for all sites by the users who can edit them
+        $readOnlyLanguages = array_diff(LocaleHelper::getSiteLocaleIds(), PermissionHelper::savableLanguages(LocaleHelper::getSiteLocaleIds()));
+        $keptIds = [];
+        if ($readOnlyLanguages !== [] && $sourceMessageIds !== []) {
+            foreach ($this->sourceMessages->getTranslationsByIds($sourceMessageIds) as $id => $translations) {
+                foreach ($readOnlyLanguages as $language) {
+                    if (Message::normalizeTranslation($translations[$language] ?? null) !== null) {
+                        $keptIds[] = $id;
+                        break;
+                    }
+                }
+            }
+            $sourceMessageIds = array_values(array_diff($sourceMessageIds, $keptIds));
+        }
+
         $this->messages->deleteMessages($sourceMessageIds);
 
-        return new JsonResponse(['success' => ! $hasForbiddenIds]);
+        return new JsonResponse([
+            'success' => ! $hasForbiddenIds && $keptIds === [],
+            'deleted' => $sourceMessageIds,
+            'error' => $keptIds === [] ? null : t('{count, plural, =1{A message wasn’t deleted: it has} other{# messages weren’t deleted: they have}} translations in languages you aren’t allowed to change.', ['count' => count($keptIds)], 'translations-admin'),
+        ]);
     }
 
     public function save(Request $request): JsonResponse
@@ -251,7 +269,7 @@ class MessagesController extends Controller
         $hasForbiddenIds = count($allowedIds) < count($categories);
         $deletedIds = array_values(array_diff(array_unique($ids), array_keys($categories)));
 
-        // Nothing is saved in a language the user can't save translations in (see the "Only some languages" permission)
+        // Nothing is saved in a language the user can't save translations in (see PermissionHelper::canSaveLanguage())
         foreach ($allowedTranslations as $language => $items) {
             if ((array) $items !== [] && ! PermissionHelper::canSaveLanguage((string) $language)) {
                 return new JsonResponse([

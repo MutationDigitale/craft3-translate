@@ -38,14 +38,16 @@ class UtilitiesController extends Controller
 
     public function index(): CpScreenResponse
     {
+        abort_unless(Translate::canUseUtilities(), 403);
         $user = currentUser();
 
         return $this->cpPage('Utilities', t('Utilities', category: 'translations-admin'), 'utilities', [
             'categories' => $this->getCategoryOptions(),
             // The `@translations` folder of a Craft 5 project, which Craft 6 doesn't read
             'ignoredTranslationsFolder' => TranslationFileHelper::ignoredTranslationsFolder(),
-            // The import and the export of the PHP files (the import saves translations, the export replaces the files)
-            'canSave' => (bool) $user?->can(Translate::SAVE_TRANSLATIONS_PERMISSION),
+            'canParse' => (bool) $user?->can(Translate::PARSE_TEMPLATES_PERMISSION),
+            // The import and the export of the PHP files
+            'canUsePhpFiles' => (bool) $user?->can(Translate::PHP_TRANSLATION_FILES_PERMISSION),
             // The languages of the PHP files: imported only in the ones the user can save
             'languages' => array_map(fn (Locale $locale) => [
                 'value' => $locale->id,
@@ -54,7 +56,7 @@ class UtilitiesController extends Controller
             ], array_values(LocaleHelper::getSiteLocales())),
             // The translation of the empty messages with AI: for the users allowed to, when an AI provider can be used
             'ai' => [
-                'allowed' => (bool) $user?->can(Translate::SAVE_TRANSLATIONS_PERMISSION) && (bool) $user?->can(Translate::TRANSLATE_WITH_AI_PERMISSION),
+                'allowed' => (bool) $user?->can(Translate::TRANSLATE_WITH_AI_PERMISSION),
                 'available' => AiTranslationService::isAvailable(),
                 'categories' => $this->getCategoryOptions(),
                 'languages' => array_map(fn (Locale $locale) => [
@@ -72,7 +74,7 @@ class UtilitiesController extends Controller
      */
     public function missing(Request $request): Response
     {
-        // Only in the categories the user can access (see the "Only some categories" permission)
+        // Only in the categories the user can access (see the category permissions)
         $count = $this->template->parseTemplates($this->getCategoriesParam($request));
 
         return $this->asSuccess(t('{count} translation(s) imported.', ['count' => $count], 'translations-admin'));
@@ -158,7 +160,7 @@ class UtilitiesController extends Controller
 
     /**
      * Returns the languages of an import or export of the PHP files, or null when the user can't save the translations of
-     * one of them (see the "Only some languages" permission): the export replaces the files the site falls back to.
+     * one of them (see PermissionHelper::canSaveLanguage()): the export replaces the files the site falls back to.
      *
      * @return string[]|null
      */

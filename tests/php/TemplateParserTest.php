@@ -141,7 +141,7 @@ it('only parses the given categories', function () {
 
 it('only adds the messages of the categories the user can access with the utility', function () {
     Translate::getInstance()->getSettings()->templatePaths = [__DIR__.'/fixtures/parse'];
-    $user = userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION, PermissionHelper::LIMIT_CATEGORIES_PERMISSION, PermissionHelper::categoryPermission('other')]);
+    $user = userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION, ONLY_SOME_CATEGORIES, PermissionHelper::categoryPermission('other')]);
 
     $this->actingAs($user)->postJson(actionUrl('utilities/missing'))->assertSuccessful();
 
@@ -160,7 +160,7 @@ it('needs the utilities permission to parse the templates', function () {
 it('only parses the chosen categories with the utility', function () {
     Translate::getInstance()->getSettings()->templatePaths = [__DIR__.'/fixtures/parse'];
 
-    $this->actingAs(userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION]))
+    $this->actingAs(userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION]))
         ->postJson(actionUrl('utilities/missing'), ['categories' => ['other']])
         ->assertOk()
         ->assertJson(['message' => '2 translation(s) imported.']);
@@ -171,7 +171,7 @@ it('only parses the chosen categories with the utility', function () {
 
 it('refuses to parse a category the user can’t access, or an invalid one', function (mixed $categories) {
     Translate::getInstance()->getSettings()->templatePaths = [__DIR__.'/fixtures/parse'];
-    $user = userWith([Translate::TRANSLATIONS_UTILITIES_PERMISSION, PermissionHelper::LIMIT_CATEGORIES_PERMISSION, PermissionHelper::categoryPermission('other')]);
+    $user = userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION, ONLY_SOME_CATEGORIES, PermissionHelper::categoryPermission('other')]);
 
     $this->actingAs($user)->postJson(actionUrl('utilities/missing'), ['categories' => $categories])->assertBadRequest();
 

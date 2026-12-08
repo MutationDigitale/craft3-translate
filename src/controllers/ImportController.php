@@ -53,7 +53,7 @@ class ImportController extends Controller
         $tempPath = $csvFile->move($tempDir, 'import.csv')->getPathname();
 
         try {
-            // See the "Only some languages" permission
+            // The languages the user can translate (see PermissionHelper::canSaveLanguage())
             $result = $this->import->importCsv($tempPath, $category, PermissionHelper::savableLanguages(LocaleHelper::getSiteLocaleIds()));
         } catch (InvalidArgumentException $e) {
             return $this->importFailure($e->getMessage());

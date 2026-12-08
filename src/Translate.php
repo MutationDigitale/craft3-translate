@@ -81,7 +81,9 @@ class Translate extends Plugin
 
     public const IMPORT_TRANSLATIONS_PERMISSION = 'importTranslations';
 
-    public const TRANSLATIONS_UTILITIES_PERMISSION = 'translationsUtilities';
+    public const PARSE_TEMPLATES_PERMISSION = 'parseTranslationsTemplates';
+
+    public const PHP_TRANSLATION_FILES_PERMISSION = 'translationsPhpFiles';
 
     public const ACCESS_PLUGIN_PERMISSION = 'accessPlugin-translations-admin';
 
@@ -194,19 +196,13 @@ class Translate extends Plugin
     #[\Override]
     protected function getPermissions(): array
     {
+        // Like Craft's permissions, each one allows its own actions (e.g. the import saves translations without "Save
+        // translations"), in the categories and the languages of the user
         return [
             new Permission(
                 self::SAVE_TRANSLATIONS_PERMISSION,
                 t('Save translations', category: 'translations-admin'),
-                info: t('Edit the translations on the messages page.', category: 'translations-admin'),
-                nested: collect([
-                    new Permission(
-                        self::TRANSLATE_WITH_AI_PERMISSION,
-                        t('Translate with AI', category: 'translations-admin'),
-                        info: t('On the messages page, and the empty messages in the utilities (with “Use translations utilities”).', category: 'translations-admin'),
-                        warning: t('Uses the AI provider of Settings → AI, which can cost money.', category: 'translations-admin'),
-                    ),
-                ]),
+                info: t('Edit the translations on the messages page, in the languages the user can translate.', category: 'translations-admin'),
             ),
             new Permission(
                 self::SAVE_HTML_TRANSLATIONS_PERMISSION,
@@ -217,7 +213,7 @@ class Translate extends Plugin
             new Permission(
                 self::ADD_TRANSLATIONS_PERMISSION,
                 t('Add messages', category: 'translations-admin'),
-                info: t('Add messages on the messages page, and copy messages to another category. Pasting their translations also needs “Save translations”.', category: 'translations-admin'),
+                info: t('Add messages on the messages page, and copy messages with their translations to another category.', category: 'translations-admin'),
             ),
             new Permission(
                 self::DELETE_TRANSLATIONS_PERMISSION,
@@ -235,29 +231,41 @@ class Translate extends Plugin
                 info: t('Import CSV files: adds their messages and replaces the translations.', category: 'translations-admin'),
             ),
             new Permission(
-                self::TRANSLATIONS_UTILITIES_PERMISSION,
-                t('Use translations utilities', category: 'translations-admin'),
-                info: t('Parse the templates, and import or export the PHP translation files. Importing also needs “Save translations”.', category: 'translations-admin'),
+                self::TRANSLATE_WITH_AI_PERMISSION,
+                t('Translate with AI', category: 'translations-admin'),
+                info: t('Translate the selected messages on the messages page, and the empty messages in the utilities.', category: 'translations-admin'),
+                warning: t('Uses the AI provider of Settings → AI, which can cost money.', category: 'translations-admin'),
             ),
             new Permission(
-                PermissionHelper::LIMIT_LANGUAGES_PERMISSION,
-                t('Only some languages', category: 'translations-admin'),
-                info: t('Only the checked languages can be saved, pasted, imported or translated with AI. Without it, every language can.', category: 'translations-admin'),
-                nested: collect(array_map(fn (Locale $locale) => new Permission(
-                    PermissionHelper::languagePermission($locale->id),
-                    $locale->getDisplayName(app()->getLocale()),
-                ), LocaleHelper::getSiteLocales())),
+                self::PARSE_TEMPLATES_PERMISSION,
+                t('Parse templates', category: 'translations-admin'),
+                info: t('Add the missing messages of the templates, in the utilities.', category: 'translations-admin'),
             ),
             new Permission(
-                PermissionHelper::LIMIT_CATEGORIES_PERMISSION,
-                t('Only some categories', category: 'translations-admin'),
-                info: t('Only the checked categories can be seen and changed, everywhere in the plugin. Without it, every category can.', category: 'translations-admin'),
-                nested: collect(array_map(fn (string $category) => new Permission(
-                    PermissionHelper::categoryPermission($category),
-                    $category,
-                ), $this->getSettings()->getCategories())),
+                self::PHP_TRANSLATION_FILES_PERMISSION,
+                t('Import and export PHP translation files', category: 'translations-admin'),
+                info: t('In the utilities: the import fills the empty translations, the export replaces the files the site falls back to.', category: 'translations-admin'),
             ),
+            // The translations of a language are only saved with its permission, whatever the sites of the language (their
+            // translations are shared)
+            ...array_map(fn (Locale $locale) => new Permission(
+                PermissionHelper::languagePermission($locale->id),
+                t('Translate “{language}”', ['language' => $locale->getDisplayName(app()->getLocale())], 'translations-admin'),
+            ), LocaleHelper::getSiteLocales()),
+            // Like the sections of entries: the messages of a category are only seen and changed with its permission
+            ...array_map(fn (string $category) => new Permission(
+                PermissionHelper::categoryPermission($category),
+                t('Access the “{category}” category', ['category' => $category], 'translations-admin'),
+            ), $this->getSettings()->getCategories()),
         ];
+    }
+
+    /**
+     * Whether the user can use one of the utilities
+     */
+    public static function canUseUtilities(): bool
+    {
+        return Gate::any([self::PARSE_TEMPLATES_PERMISSION, self::PHP_TRANSLATION_FILES_PERMISSION, self::TRANSLATE_WITH_AI_PERMISSION]);
     }
 
     #[\Override]
@@ -273,7 +281,7 @@ class Translate extends Plugin
         if (Gate::check(self::IMPORT_TRANSLATIONS_PERMISSION)) {
             $subnav['import'] = ['label' => t('Import', category: 'translations-admin'), 'url' => 'translations-admin/import-messages'];
         }
-        if (Gate::check(self::TRANSLATIONS_UTILITIES_PERMISSION)) {
+        if (self::canUseUtilities()) {
             $subnav['utilities'] = ['label' => t('Utilities', category: 'translations-admin'), 'url' => 'translations-admin/translations-utilities'];
         }
         if (currentUser()?->isAdmin()) {

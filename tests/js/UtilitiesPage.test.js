@@ -111,11 +111,16 @@ describe('the translation files', () => {
     expect(wrapper.find('#php-languages-hint').exists()).toBe(false);
   });
 
-  it('hides the PHP files without the permission to save translations', () => {
-    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai, categories, languages, canSave: false } });
+  it('only shows the utilities of the user\'s permissions', () => {
+    const withoutPhpFiles = mount(UtilitiesPage, { props: { title: 'Utilities', ai, categories, languages, canUsePhpFiles: false } });
+    expect(withoutPhpFiles.find('.php-utility').exists()).toBe(false);
+    expect(withoutPhpFiles.find('.parse-btn').exists()).toBe(true);
 
-    expect(wrapper.find('.php-utility').exists()).toBe(false);
-    expect(wrapper.find('.parse-btn').exists()).toBe(true);
+    const onlyPhpFiles = mount(UtilitiesPage, { props: { title: 'Utilities', ai: { ...ai, allowed: false }, categories, languages, canParse: false } });
+    expect(onlyPhpFiles.find('.parse-utility').exists()).toBe(false);
+    expect(onlyPhpFiles.find('.php-utility').exists()).toBe(true);
+    // No separator before the first utility
+    expect(onlyPhpFiles.find('hr').exists()).toBe(false);
   });
 
   it('keeps the choices after an action', async () => {

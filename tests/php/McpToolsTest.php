@@ -38,7 +38,7 @@ it('lists the categories with their number of messages and empty translations, a
     addMessage('Contact', ['fr' => ' ', 'fr-CA' => 'Nous joindre']);
     addMessage('Hello', [], 'emails');
 
-    $overview = mcpToolsAs(mcpToolsSaver([PermissionHelper::LIMIT_LANGUAGES_PERMISSION, PermissionHelper::languagePermission('fr')]))->overview();
+    $overview = mcpToolsAs(mcpToolsSaver([ONLY_SOME_LANGUAGES, PermissionHelper::languagePermission('fr')]))->overview();
 
     expect($overview['categories'])->toBe([
         ['category' => 'site', 'messages' => 2, 'empty' => ['en-US' => 2, 'fr' => 1, 'fr-CA' => 1]],
@@ -48,7 +48,7 @@ it('lists the categories with their number of messages and empty translations, a
 });
 
 it('only lists the categories the user can access, and the languages they can’t save without the permission', function () {
-    $user = userWith([PermissionHelper::LIMIT_CATEGORIES_PERMISSION, PermissionHelper::categoryPermission('emails')]);
+    $user = userWith([ONLY_SOME_CATEGORIES, PermissionHelper::categoryPermission('emails')]);
 
     $overview = mcpToolsAs($user)->overview();
 
@@ -77,7 +77,7 @@ it('searches the messages by text in the message or its translations, or the emp
 });
 
 it('refuses the categories the user can’t access and the unknown languages', function (string $category, ?string $emptyIn) {
-    $user = userWith([PermissionHelper::LIMIT_CATEGORIES_PERMISSION, PermissionHelper::categoryPermission('site')]);
+    $user = userWith([ONLY_SOME_CATEGORIES, PermissionHelper::categoryPermission('site')]);
 
     mcpToolsAs($user)->search($category, emptyIn: $emptyIn);
 })->throws(ToolCallException::class)->with([
@@ -144,7 +144,7 @@ it('doesn’t save a message of another category', function () {
 
 it('only saves the languages the user can save', function () {
     $id = addMessage('Home');
-    $tools = mcpToolsAs(mcpToolsSaver([PermissionHelper::LIMIT_LANGUAGES_PERMISSION, PermissionHelper::languagePermission('fr')]));
+    $tools = mcpToolsAs(mcpToolsSaver([ONLY_SOME_LANGUAGES, PermissionHelper::languagePermission('fr')]));
 
     expect($tools->save('site', 'fr', [['id' => $id, 'translation' => 'Accueil']])['saved'])->toBe(1)
         ->and(fn () => $tools->save('site', 'fr-CA', [['id' => $id, 'translation' => 'Accueil']]))->toThrow(ToolCallException::class)
@@ -153,7 +153,7 @@ it('only saves the languages the user can save', function () {
 
 it('only saves the categories the user can access', function () {
     $id = addMessage('Hello', [], 'emails');
-    $tools = mcpToolsAs(mcpToolsSaver([PermissionHelper::LIMIT_CATEGORIES_PERMISSION, PermissionHelper::categoryPermission('site')]));
+    $tools = mcpToolsAs(mcpToolsSaver([ONLY_SOME_CATEGORIES, PermissionHelper::categoryPermission('site')]));
 
     expect(fn () => $tools->save('emails', 'fr', [['id' => $id, 'translation' => 'Bonjour']]))->toThrow(ToolCallException::class)
         ->and(translation($id, 'fr'))->toBeNull();

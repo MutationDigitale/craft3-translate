@@ -19,8 +19,8 @@ use mutation\translate\Translate;
 
 /**
  * The translations for Craft's AI assistant and MCP clients: the categories and languages, the messages (e.g. the ones with
- * an empty translation), and saving translations. With the same permissions as the control panel, including the "Only some
- * languages" and "Only some categories" ones.
+ * an empty translation), and saving translations. With the same permissions as the control panel, including the categories
+ * and the languages the user can translate.
  */
 readonly class TranslationsCapabilities
 {
@@ -234,7 +234,7 @@ readonly class TranslationsCapabilities
     }
 
     /**
-     * The categories the user can access (see the "Only some categories" permission)
+     * The categories the user can access (see the category permissions)
      *
      * @return string[]
      */

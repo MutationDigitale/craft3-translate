@@ -42,24 +42,25 @@ You can now edit your translations in the control panel `/admin/translations-adm
 
 ## Permissions
 
-Users need the **Access Translations** permission (named after the **Plugin Name** setting) to see the messages page. The other permissions add what they can do:
+Users need the **Access Translations** permission (named after the **Plugin Name** setting) to see the messages page, the permission of each category they work on (**Access the “site” category**, etc.), and the permission of each language they translate (**Translate “French”**, etc.). Like Craft's permissions, each one allows its own actions without the others (e.g. **Import translations** saves translations without **Save translations**), and the permissions of their groups add up:
 
-| Permission | Allows | Also needs |
-| --- | --- | --- |
-| Save translations | Editing the translations on the messages page | |
-| ↳ Translate with AI | Translating messages with AI (messages page) and the empty messages (utilities) | Use translations utilities, for the utility |
-| Save HTML in translations | Saving, pasting and importing new or changed translations with HTML | |
-| Add messages | Adding messages, and copying messages to paste them in another category | Save translations, to paste |
-| Delete messages | Deleting messages and their translations | |
-| Export translations | Downloading CSV files | |
-| Import translations | Importing CSV files (adds their messages and replaces the translations) | |
-| Use translations utilities | Parsing the templates, and importing or exporting the PHP translation files | Save translations, to import or export the PHP files (the export replaces the files the site falls back to, in the languages the user can save) |
+| Permission | Allows |
+| --- | --- |
+| Save translations | Editing the translations on the messages page |
+| Save HTML in translations | Saving, pasting, importing and translating with AI new or changed translations with HTML, with the other permissions |
+| Add messages | Adding messages, and copying messages with their translations to paste them in another category |
+| Delete messages | Deleting messages and their translations |
+| Export translations | Downloading CSV files |
+| Import translations | Importing CSV files (adds their messages and replaces the translations) |
+| Translate with AI | Translating messages with AI (messages page) and the empty messages (utilities) |
+| Parse templates | Adding the missing messages of the templates (utilities) |
+| Import and export PHP translation files | Importing the PHP files to the database, and exporting the database to them (utilities). The export replaces the files the site falls back to |
+| Access the “…” category | Seeing and changing the messages of the category, everywhere in the plugin (the messages page, the exports and imports, the utilities, the dashboard widget and the AI assistant tools) |
+| Translate “…” | Saving, pasting, importing (CSV or PHP files) and translating with AI the translations of the language, with the other permissions. The other languages are read-only on the messages page |
 
-Two optional permissions limit what the others apply to:
-- **Only some languages**: only the checked languages can be saved, pasted, imported (CSV or PHP files) or translated with AI. The other languages are read-only on the messages page.
-- **Only some categories**: only the checked categories are shown and can be changed, everywhere in the plugin (the messages page, the exports and imports, the utilities, the dashboard widget and the AI assistant tools).
+The translations of a language are shared by its sites, so the languages have their own permissions rather than Craft's site permissions. The messages with translations in languages a user can't translate can't be deleted by them, and a language without a site (e.g. in the PHP files) needs every site language.
 
-Without them, users can change every language and category, like the previous versions. Admins have every permission. The plugin's settings are only for admins, like Craft's settings, and read-only where admin changes are disallowed.
+Admins have every permission. The plugin's settings are only for admins, like Craft's settings, and read-only where admin changes are disallowed.
 
 Translations can contain HTML, which can change the site and the control panel (e.g. the instructions of the fields, translated in the `site` category). Only the admins and the users with the **Save HTML in translations** permission can save, paste or import new or changed translations with HTML, so only give it to trusted users.
 
@@ -147,7 +148,7 @@ The PHP translation files are in the `lang` folder (e.g. `lang/fr-CA/site.php`),
 
 ## GraphQL
 
-The `staticMessages` query is available to the GraphQL schemas with **Query for static messages** checked (under the plugin's name, in **Settings → GraphQL → Schemas**), including the public schema. It returns the translations of every category and language, except for the schemas of users (e.g. with OAuth): only the categories they can access (see the **Only some categories** permission), and only when they can access the control panel.
+The `staticMessages` query is available to the GraphQL schemas with **Query for static messages** checked (under the plugin's name, in **Settings → GraphQL → Schemas**), including the public schema. It returns the translations of every category and language, except for the schemas of users (e.g. with OAuth): only the categories they can access (see [Permissions](#permissions)), and only when they can access the control panel.
 
 Query static messages this way:
 ```GRAPHQL

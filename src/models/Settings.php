@@ -118,7 +118,7 @@ class Settings extends PluginSettings
                         'categories' => implode(', ', $invalid),
                     ], 'translations-admin'));
                 }
-                // The permissions are case-insensitive (e.g. "Only some categories" would give both or none), and so are
+                // The permissions are case-insensitive (e.g. the permission of a category would give both or none), and so are
                 // MySQL's comparisons
                 $categories = self::normalizeCategories($value);
                 $sameCase = array_diff_key($categories, array_unique(array_map('mb_strtolower', $categories)));
