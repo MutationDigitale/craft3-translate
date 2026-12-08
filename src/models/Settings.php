@@ -60,6 +60,11 @@ class Settings extends PluginSettings
     public array $templatePaths = [];
 
     /**
+     * The pages of the plugin, whose URLs would be the ones of these categories (see `routes/cp.php`)
+     */
+    private const RESERVED_CATEGORIES = ['export-messages', 'import-messages', 'translations-utilities', 'plugin-settings'];
+
+    /**
      * Returns whether a category can be registered in the translator of Craft 6, which only allows letters, numbers,
      * hyphens and underscores (e.g. not `forms/contact`).
      */
@@ -116,6 +121,12 @@ class Settings extends PluginSettings
                 if ($invalid !== []) {
                     $fail(t('Categories can only contain letters, numbers, hyphens and underscores: {categories}.', [
                         'categories' => implode(', ', $invalid),
+                    ], 'translations-admin'));
+                }
+                $reserved = array_filter(self::normalizeCategories($value), fn ($category) => in_array(mb_strtolower($category), self::RESERVED_CATEGORIES, true));
+                if ($reserved !== []) {
+                    $fail(t('Categories can’t have the name of a page of the plugin: {categories}.', [
+                        'categories' => implode(', ', $reserved),
                     ], 'translations-admin'));
                 }
                 // The permissions are case-insensitive (e.g. the permission of a category would give both or none), and so are

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { t } from '@craftcms/cp';
+import { showError, t } from '@craftcms/cp';
 import { flushPromises } from '@vue/test-utils';
 import TranslationsList from '../../assets/components/TranslationsList.vue';
 import { clone } from '../../assets/helpers';
@@ -606,6 +606,24 @@ describe('the translations list', () => {
     expect(textarea(wrapper, 'Item 001', 'fr').element.value).toBe('Saved');
     expect(store.state.originalSourceMessages[0].languages.fr).toBe('Saved');
     expect(store.state.modifiedMessages).toEqual({});
+  });
+
+  it('doesn\'t show the error of a refresh of the previous category', async () => {
+    await mountList(items(1));
+    let fail;
+    sendActionRequest.mockReturnValueOnce(new Promise((resolve, reject) => {
+      fail = reject;
+    }));
+    store.commit('requestRefresh');
+    await flushPromises();
+
+    sendActionRequest.mockResolvedValue({ data: { languages: structuredClone(languages), sourceMessages: [] } });
+    store.commit('setCategory', 'emails');
+    await flushPromises();
+    fail(new Error('Network Error'));
+    await flushPromises();
+
+    expect(showError).not.toHaveBeenCalled();
   });
 
   it('keeps the fields editable while messages are added or deleted, but not while loading', async () => {

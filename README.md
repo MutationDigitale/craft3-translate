@@ -122,7 +122,7 @@ The plugin adds a **Translate static messages** task to the AI settings of Craft
 - In the messages page, select messages (or all the results of the category), then **Actions → Translate with AI…**. Choose the language to translate from (or the messages themselves, their keys), and the languages to translate to. Only the empty translations are filled, unless **Replace the existing translations** is checked.
 - In the utilities, **Translate empty messages with AI** translates the messages without a translation in the chosen languages, of one category or of all of them.
 
-The translations run in the queue, in batches of 20 messages, and are saved as they're translated (the queue needs to run, e.g. with `php artisan queue:work`). Like Craft's batched jobs, a job queues another one for the remaining messages after a few minutes. The placeholders (e.g. `{name}`) and the ICU syntax are kept: a translation whose placeholders differ from the text's isn't saved. Neither is a translation whose HTML differs from the text's: without the **Save HTML in translations** permission, it must keep the same tags exactly; with it, the same tags and attributes, where only the texts of the `alt`, `title`, `aria-label` and `placeholder` attributes can be translated. Users need the **Save translations** and **Translate with AI** permissions; the AI provider can cost money.
+The translations run in the queue, in batches of 20 messages, and are saved as they're translated (the queue needs to run, e.g. with `php artisan queue:work`). Like Craft's batched jobs, a job queues another one for the remaining messages after a few minutes. The placeholders (e.g. `{name}`) and the ICU syntax are kept: a translation whose placeholders differ from the text's isn't saved. Neither is a translation whose HTML differs from the text's: without the **Save HTML in translations** permission, it must keep the same tags exactly; with it, the same tags and attributes, where only the texts of the `alt`, `title`, `aria-label` and `placeholder` attributes can be translated. Users need the **Translate with AI** permission (and the permissions of the categories and languages); the AI provider can cost money.
 
 ## AI assistant and MCP
 
@@ -138,7 +138,7 @@ E.g. ask the assistant to "translate the empty French translations of the site c
 ```
 php artisan translations-admin:import   # Import PHP translations to the database
 php artisan translations-admin:export   # Export database translations to PHP files (not the empty ones)
-php artisan translations-admin:delete   # Delete all database translations
+php artisan translations-admin:delete   # Delete all database translations (asks for confirmation in production, unless --force)
 php artisan translations-admin:parse    # Parse the templates for missing translations
 ```
 

@@ -56,7 +56,7 @@
 - The PHP translation files are now in the `lang` folder of Craft 6 (e.g. `lang/fr/site.php`), also when a `@translations` alias is set: Craft 6 only reads that folder
 - The PHP export doesn't write the messages without a translation in the files anymore, and empties the files of the chosen categories that have no translations left in a language
 - The translations with parameters are always formatted with the ICU syntax, like the other translations of Craft 6: an apostrophe before a placeholder must be doubled (e.g. `l''{site}`), and the placeholder names can only contain letters, numbers and underscores (e.g. `{firstName}`, not `{first-name}`)
-- The console commands are now `php artisan translations-admin:import`, `translations-admin:export` and `translations-admin:delete` (`php craft translations-admin/utilities/*` still works)
+- The console commands are now `php artisan translations-admin:import`, `translations-admin:export` and `translations-admin:delete` (`php craft translations-admin/utilities/*` still works). In production, `delete` asks for confirmation, unless `--force` is passed
 - The categories can only contain letters, numbers, hyphens and underscores (a limit of Craft 6): the other categories (e.g. `forms/contact`) don't translate the site anymore (a warning is logged), and can't be saved in the settings. Their messages can still be seen, exported and copied in the control panel
 
 ### Deprecated

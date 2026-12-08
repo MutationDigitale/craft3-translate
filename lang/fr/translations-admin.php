@@ -93,6 +93,7 @@ return [
     '{count} translation(s) imported to the database.' => '{count} traduction(s) importée(s) dans la base de données.',
     '{count} translation(s) imported.' => '{count} traduction(s) importée(s).',
     '{created, plural, =1{# key} other{# keys}} created.' => '{created, plural, one{# clé créée} other{# clés créées}}.',
+    'Categories can’t have the name of a page of the plugin: {categories}.' => 'Les catégories ne peuvent pas avoir le nom d’une page du plugin : {categories}.',
     'Categories can only contain letters, numbers, hyphens and underscores: {categories}.' => 'Les catégories ne peuvent contenir que des lettres, des chiffres, des traits d’union et des traits de soulignement : {categories}.',
     'Choose a file' => 'Choisir un fichier',
     'No file chosen' => 'Aucun fichier choisi',

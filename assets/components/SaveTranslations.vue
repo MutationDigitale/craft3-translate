@@ -141,7 +141,8 @@ function showConflicts (responseConflicts, savedMessages) {
     ...conflict,
     key: sourceMessages.get(conflict.id)?.message ?? '',
     languageName: languages.get(conflict.language)?.displayName ?? conflict.language,
-    yours: savedMessages[conflict.language]?.[conflict.id] ?? '',
+    // What "Save mine" saves: changed again since the save, or the saved value
+    yours: store.state.modifiedMessages[conflict.language]?.[conflict.id] ?? savedMessages[conflict.language]?.[conflict.id] ?? '',
   }));
 }
 

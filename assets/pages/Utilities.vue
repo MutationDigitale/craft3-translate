@@ -132,11 +132,12 @@ function translateEmpty () {
     return;
   }
   running.value = aiAction;
-  postAction(aiAction, { category: aiCategory.value, sourceLanguage: aiSource.value, targetLanguages: aiTargets.value })
+  // The category of the request: the select can change meanwhile
+  const category = aiCategory.value;
+  postAction(aiAction, { category, sourceLanguage: aiSource.value, targetLanguages: aiTargets.value })
     .then((response) => {
       if (response.data.success) {
         showNotice(response.data.message);
-        const category = aiCategory.value;
         for (const jobId of response.data.jobIds ?? []) {
           watchJob(jobId, category);
         }

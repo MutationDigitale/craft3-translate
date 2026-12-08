@@ -1,6 +1,7 @@
 <?php
 
 use CraftCms\Cms\Console\Application as CraftConsole;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use mutation\translate\console\commands\DeleteCommand;
@@ -65,6 +66,19 @@ it('deletes all the translations', function (string $command) {
 
     expect(DB::table(SourceMessage::TABLE)->count())->toBe(0);
 })->with(['translations-admin:delete', 'craft:translations-admin/utilities/delete']);
+
+it('asks before deleting all the translations in production, unless forced', function () {
+    addMessage('Hello', ['fr' => 'Bonjour']);
+    $this->app->detectEnvironment(fn () => 'production');
+
+    // Not confirmed when it can't ask (e.g. in a deploy script). Not with `$this->artisan()`: the prompts of the tests
+    // depend on the environment
+    expect(Artisan::call('translations-admin:delete', ['--no-interaction' => true]))->toBe(1);
+    expect(DB::table(SourceMessage::TABLE)->count())->toBe(1);
+
+    $this->artisan('translations-admin:delete --force')->assertSuccessful();
+    expect(DB::table(SourceMessage::TABLE)->count())->toBe(0);
+});
 
 it('runs the commands of the previous versions with `php craft`', function (string $name, string $class) {
     $console = new CraftConsole($this->app, $this->app['events'], 'test');

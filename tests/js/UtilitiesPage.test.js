@@ -34,6 +34,25 @@ describe('the utilities page', () => {
     expect(showNotice).toHaveBeenCalledWith('Queued');
   });
 
+  it('watches the queued jobs for the category of the request, even if another one is chosen meanwhile', async () => {
+    sessionStorage.clear();
+    let answer;
+    sendActionRequest.mockReturnValueOnce(new Promise((resolve) => {
+      answer = resolve;
+    }));
+    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai } });
+
+    await wrapper.find('select.ai-category-select').setValue('site');
+    await wrapper.find('form.ai-utility__form').trigger('submit');
+    await wrapper.find('select.ai-category-select').setValue('emails');
+    answer({ data: { success: true, message: 'Queued', jobIds: ['job-1'] } });
+    await flushPromises();
+
+    expect(JSON.parse(sessionStorage.getItem('translations-admin:ai-jobs'))).toEqual([expect.objectContaining({ uid: 'job-1', category: 'site' })]);
+    wrapper.unmount();
+    sessionStorage.clear();
+  });
+
   it('tells when no AI provider is available, and shows an error when it can\'t be queued', async () => {
     const unavailable = mount(UtilitiesPage, { props: { title: 'Utilities', ai: { ...ai, available: false } } });
     expect(unavailable.find('.ai-utility craft-callout').text()).toContain('No AI provider');

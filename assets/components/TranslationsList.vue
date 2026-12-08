@@ -360,6 +360,10 @@ function refreshSourceMessages () {
       setFallbacks(response.data.fallbacks);
     })
     .catch((error) => {
+      // Like the response: not after another load, or for another category
+      if (request !== loadRequest || refreshedCategory !== category.value || isLoading.value) {
+        return;
+      }
       showError(requestError(error, t('Translations could not be loaded')));
     });
 }

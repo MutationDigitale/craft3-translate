@@ -1334,6 +1334,15 @@ it('only saves categories with letters, numbers, hyphens and underscores', funct
     expect(controllersStoredSetting('categories'))->toBe($stored);
 });
 
+it('doesn’t save the categories with the name of a page of the plugin', function () {
+    config()->set('craft.translations-admin', []);
+    $this->actingAs(User::factory()->admin()->create());
+
+    $this->post(actionUrl('settings/save'), ['settings' => [
+        'categories' => [['category' => 'site'], ['category' => 'export-messages'], ['category' => 'Plugin-Settings']],
+    ]])->assertSessionHasErrors(['settings.categories' => 'Categories can’t have the name of a page of the plugin: export-messages, Plugin-Settings.']);
+});
+
 it('doesn’t save categories that only differ by case', function () {
     config()->set('craft.translations-admin', []);
     $this->actingAs(User::factory()->admin()->create());

@@ -160,6 +160,22 @@ describe('the save button', () => {
     expect(wrapper.find('.conflicts-modal').exists()).toBe(false);
   });
 
+  it('shows the translation "Save mine" saves: the one changed again during the save', async () => {
+    setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' })]);
+    let answer;
+    sendActionRequest.mockReturnValueOnce(new Promise((resolve) => {
+      answer = resolve;
+    }));
+    const { wrapper } = await mountSave({ fr: { 1: 'Allô' } });
+
+    await wrapper.find('.save-button').trigger('click');
+    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Allô toi' } });
+    answer({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }] } });
+    await flushPromises();
+
+    expect(wrapper.find('.conflict-yours').text()).toBe('Allô toi');
+  });
+
   it('keeps their translation, without the change', async () => {
     setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' })]);
     store.state.sourceMessages[0].languages.fr = 'Allô';
