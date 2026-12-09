@@ -27,7 +27,7 @@ return new class extends Migration
                 $table->string('category')->nullable();
                 $table->text('message')->nullable();
 
-                $table->index('category', 'idx_source_message_category');
+                $table->index('category');
             });
         }
 
@@ -42,8 +42,8 @@ return new class extends Migration
                 $table->text('translation')->nullable();
 
                 $table->primary(['id', 'language']);
-                $table->index('language', 'idx_message_language');
-                $table->foreign('id', 'fk_message_source_message')
+                $table->index('language');
+                $table->foreign('id')
                     ->references('id')
                     ->on(SourceMessage::TABLE)
                     ->cascadeOnDelete()

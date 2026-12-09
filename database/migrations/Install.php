@@ -25,7 +25,9 @@ return new class extends Migration
             // See DbHelper::messageHashExpression()
             $table->char('messageHash', 32)->nullable()->storedAs(DbHelper::messageHashExpression());
 
-            $table->index('category', 'idx_source_message_category');
+            // Named by Laravel, like Craft's indexes: with the table prefix (`prefix_indexes`), so several installs can share
+            // a database
+            $table->index('category');
             $table->unique('messageHash');
         });
 
@@ -39,8 +41,8 @@ return new class extends Migration
             $table->text('translation')->nullable();
 
             $table->primary(['id', 'language']);
-            $table->index('language', 'idx_message_language');
-            $table->foreign('id', 'fk_message_source_message')
+            $table->index('language');
+            $table->foreign('id')
                 ->references('id')
                 ->on(SourceMessage::TABLE)
                 ->cascadeOnDelete()

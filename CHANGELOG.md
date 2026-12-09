@@ -74,6 +74,7 @@
 
 ### Fixed
 - Fix the import of the PHP translation files replacing a translation saved by someone else while it ran: it only fills the empty translations
+- Fix the install failing in a database shared with another Craft install with a different table prefix: the indexes and the foreign key of new installs are named by Laravel, like Craft's, with the table prefix
 - Fix Shift-click on the messages page replacing the selection with the range: it now adds the range to the selection, or removes it when unchecking
 - Fix the "Empty messages" filter and the unsaved changes treating a translation of only non-breaking spaces as empty, unlike the server
 - Fix the CSV import cutting the values longer than 32,767 characters (the most a spreadsheet cell can have), and adding a long key cut as a new message: a file with such a value is refused

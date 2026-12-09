@@ -29,11 +29,11 @@ it('uninstalls its tables and installs them again', function () {
         ->and(t('Hello', category: 'site', locale: 'fr'))->toBe('Bonjour');
 });
 
-it('works with a table prefix, which is also added to the aliases of the queries', function () {
+it('works with a table prefix, also next to the tables of another install in the database', function () {
     $install = require dirname(__DIR__, 2).'/database/migrations/Install.php';
     $connection = DB::connection();
-    // Not the tables without the prefix: PostgreSQL's index names are unique in the schema
-    $install->down();
+    // Next to the tables without a prefix: the names of the indexes and foreign keys are unique in the database (MySQL) or
+    // the schema (PostgreSQL)
     $connection->setTablePrefix('ta_');
 
     try {
@@ -41,10 +41,10 @@ it('works with a table prefix, which is also added to the aliases of the queries
         addMessage('Hello', ['fr' => 'Bonjour']);
         addMessage('Goodbye');
 
+        // The prefix is also added to the aliases of the queries
         expect(Translate::getInstance()->sourceMessage->getEmptyCounts(['site'], ['fr']))->toBe(['site' => ['fr' => 1]]);
     } finally {
         $install->down();
         $connection->setTablePrefix('');
-        $install->up();
     }
 });
