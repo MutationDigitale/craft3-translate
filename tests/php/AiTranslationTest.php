@@ -23,6 +23,9 @@ beforeEach(function () {
         /** Runs while the AI translates (e.g. someone saving a translation meanwhile) */
         public ?Closure $during = null;
 
+        /** The error of the AI provider (e.g. a wrong API key) */
+        public ?string $error = null;
+
         public function task(mixed ...$arguments): static
         {
             return $this;
@@ -31,6 +34,9 @@ beforeEach(function () {
         public function prompt(mixed $agent, string $prompt, mixed ...$arguments): array
         {
             $this->calls++;
+            if ($this->error !== null) {
+                throw new RuntimeException($this->error);
+            }
             $items = json_decode(substr($prompt, strpos($prompt, '[')), true);
             array_push($this->texts, ...array_column($items, 'text'));
             ($this->during)?->__invoke();
@@ -112,6 +118,25 @@ it('queues another job for the remaining messages, without trying the failed one
         ->and($this->ai->calls)->toBe(3)
         ->and(translation($ids[0], 'fr'))->toBeNull()
         ->and(array_filter(array_map(fn ($id) => translation($id, 'fr'), $ids)))->toHaveCount(count($ids) - 1);
+});
+
+it('fails with the error of the AI provider when nothing is saved, rather than being done', function () {
+    addEmptyMessages(2);
+    $this->ai->error = 'Invalid API key';
+
+    expect(fn () => (new TranslateWithAiJob('site', null, '', ['fr']))->handle(app(AiTranslationService::class)))
+        ->toThrow(RuntimeException::class, 'Invalid API key');
+
+    // Or because none of its translations were valid
+    $this->ai->error = null;
+    $this->ai->translations = ['Message 1' => '', 'Message 2' => ''];
+    expect(fn () => (new TranslateWithAiJob('site', null, '', ['fr']))->handle(app(AiTranslationService::class)))
+        ->toThrow(RuntimeException::class, 'None of the AI’s translations could be saved');
+
+    // Done when some are saved
+    $this->ai->translations = ['Message 1' => ''];
+    (new TranslateWithAiJob('site', null, '', ['fr']))->handle(app(AiTranslationService::class));
+    expect(translation(Translate::getInstance()->sourceMessage->getSourceMessageId('site', 'Message 2'), 'fr'))->toBe('FR Message 2');
 });
 
 it('follows the jobs from the ID of the first one', function () {

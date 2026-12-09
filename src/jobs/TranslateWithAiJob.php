@@ -9,7 +9,10 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use mutation\translate\services\AiTranslationService;
+use RuntimeException;
 use WeakMap;
+
+use function CraftCms\Cms\t;
 
 /**
  * Translates messages with AI in the queue, with its progress in the control panel: a request would time out with many
@@ -59,6 +62,11 @@ class TranslateWithAiJob extends Job
     public int $translated = 0;
 
     public int $failed = 0;
+
+    /**
+     * The last error of the AI provider, of this job or the previous ones
+     */
+    public ?string $error = null;
 
     /**
      * @param  int[]|null  $sourceMessageIds  The messages to translate, or null for all the messages of the category
@@ -156,6 +164,7 @@ class TranslateWithAiJob extends Job
 
         $this->translated += $result['translated'];
         $this->failed += $result['failed'];
+        $this->error = $result['error'] ?? $this->error;
 
         if ($result['remaining'] !== [] && $this->shouldStillRun()) {
             $this->queueNext($result['remaining'], $this->total - array_sum(array_map('count', $result['remaining'])));
@@ -164,6 +173,11 @@ class TranslateWithAiJob extends Job
         }
 
         Log::info("AI translations of the \"{$this->category}\" category: {$this->translated} saved, {$this->failed} not translated.");
+
+        // Failed, with the reason, rather than done when nothing was saved (e.g. a wrong API key or a stopped provider)
+        if ($this->translated === 0 && $this->failed > 0) {
+            throw new RuntimeException($this->error ?? t('None of the AI’s translations could be saved: they were empty, or changed the placeholders or the HTML of the texts.', category: 'translations-admin'));
+        }
     }
 
     /**

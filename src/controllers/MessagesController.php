@@ -21,6 +21,7 @@ use mutation\translate\services\AiTranslationService;
 use mutation\translate\services\MessagesService;
 use mutation\translate\services\SourceMessageService;
 use mutation\translate\Translate;
+use Throwable;
 
 use function CraftCms\Cms\currentUser;
 use function CraftCms\Cms\t;
@@ -172,8 +173,9 @@ class MessagesController extends Controller
             if (! is_array($sourceMessage) || ! is_string($sourceMessage['message'] ?? null) || isset($existingIds[SourceMessage::hash($sourceMessage['message'])])) {
                 continue;
             }
-            foreach ((array) ($sourceMessage['languages'] ?? []) as $translation) {
-                if (! $canSaveHtml && is_string($translation) && HtmlHelper::containsHtml($translation)) {
+            foreach ((array) ($sourceMessage['languages'] ?? []) as $language => $translation) {
+                // Not the languages the user can't save: their translations aren't pasted
+                if (! $canSaveHtml && is_string($translation) && HtmlHelper::containsHtml($translation) && PermissionHelper::canSaveLanguage((string) $language)) {
                     return $this->translationErrorResponse($translation, 'Translations not pasted: you aren’t allowed to save HTML in the translations (“{translation}”).');
                 }
             }
@@ -363,7 +365,11 @@ class MessagesController extends Controller
             ]);
         }
 
-        $jobId = $this->dispatchAiJob(new TranslateWithAiJob($category, $ids, $sourceLanguage, $targetLanguages, $overwrite, HtmlHelper::canSaveHtml()));
+        try {
+            $jobId = $this->dispatchAiJob(new TranslateWithAiJob($category, $ids, $sourceLanguage, $targetLanguages, $overwrite, HtmlHelper::canSaveHtml()));
+        } catch (Throwable $e) {
+            return $this->aiFailedResponse($e);
+        }
 
         return new JsonResponse([
             'success' => true,

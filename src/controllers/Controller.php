@@ -15,6 +15,7 @@ use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\jobs\TranslateWithAiJob;
 use mutation\translate\models\Settings;
+use Throwable;
 
 use function CraftCms\Cms\currentUser;
 use function CraftCms\Cms\t;
@@ -181,6 +182,18 @@ abstract class Controller
         return new JsonResponse([
             'success' => false,
             'error' => t('No AI provider is available for translating: choose one in Settings → AI.', category: 'translations-admin'),
+        ]);
+    }
+
+    /**
+     * Returns the response when a translation with AI failed in the request: with a queue that runs the jobs right away
+     * (e.g. the sync queue), its error is the job's.
+     */
+    protected function aiFailedResponse(Throwable $e): JsonResponse
+    {
+        return new JsonResponse([
+            'success' => false,
+            'error' => t('The translation with AI failed: {error}', ['error' => $e->getMessage()], 'translations-admin'),
         ]);
     }
 

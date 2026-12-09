@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\helpers\TranslationFileHelper;
 use mutation\translate\models\Message;
@@ -148,7 +149,7 @@ it('imports back the exported translations', function () {
         ->and(phpFilesMessageId('Without translation rows'))->toBeNull();
 });
 
-it('only fills the empty translations, with the file of the base language as a fallback', function () {
+it('only fills the empty translations, with the file of a parent language without a site as a fallback', function () {
     $existing = addMessage('Existing', ['fr-CA' => 'Gardé']);
     phpFilesWrite('fr-CA', 'site', ['Existing' => 'Remplacé ?', 'From file' => 'Du fichier', '123' => 'Numérique']);
     phpFilesWrite('en', 'site', ['From file' => 'From the en fallback file']);
@@ -161,6 +162,22 @@ it('only fills the empty translations, with the file of the base language as a f
         ->and(translation(phpFilesMessageId('123'), 'fr-CA'))->toBe('Numérique')
         // Importing again changes nothing
         ->and(Translate::getInstance()->import->importPhpTranslationsToDatabase())->toBe(0);
+});
+
+it('doesn’t copy the file of a parent language that has a site: the site falls back to its translations', function () {
+    phpFilesWrite('fr', 'site', ['Hello' => 'Bonjour']);
+
+    expect(Translate::getInstance()->import->importPhpTranslationsToDatabase())->toBe(1)
+        ->and(translation(phpFilesMessageId('Hello'), 'fr'))->toBe('Bonjour')
+        // Still empty: shown in French, and changed with it
+        ->and(translation(phpFilesMessageId('Hello'), 'fr-CA'))->toBeNull()
+        ->and(\CraftCms\Cms\t('Hello', category: 'site', locale: 'fr-CA'))->toBe('Bonjour');
+});
+
+it('uses the files of the parents in the order Craft falls back to them', function () {
+    expect(LocaleHelper::parentLocales('sr-Latn-RS'))->toBe(['sr-Latn', 'sr'])
+        ->and(LocaleHelper::parentLocales('zh-Hant-TW'))->toBe(['zh-Hant', 'zh'])
+        ->and(LocaleHelper::parentLocales('fr'))->toBe([]);
 });
 
 it('skips the values of the files that aren’t translations', function () {

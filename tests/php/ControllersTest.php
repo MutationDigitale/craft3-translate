@@ -60,11 +60,11 @@ function controllersCpUrl(string $path = '', array $params = []): string
 /**
  * A fake AI for the plugin's task: available or not, it isn't called (the jobs are faked)
  */
-function controllersFakeAi(bool $available = true): void
+function controllersFakeAi(bool $available = true, ?string $error = null): void
 {
-    Ai::swap(new class($available)
+    Ai::swap(new class($available, $error)
     {
-        public function __construct(private bool $available) {}
+        public function __construct(private bool $available, private ?string $error) {}
 
         public function available(string $handle): bool
         {
@@ -78,6 +78,9 @@ function controllersFakeAi(bool $available = true): void
 
         public function prompt(mixed $agent, string $prompt, mixed ...$arguments): array
         {
+            if ($this->error !== null) {
+                throw new RuntimeException($this->error);
+            }
             $items = json_decode(substr($prompt, strpos($prompt, '[')), true);
 
             return ['translations' => array_map(fn ($item) => ['id' => $item['id'], 'translation' => "FR {$item['text']}"], $items)];
@@ -484,7 +487,8 @@ it('only pastes the translations of the languages the user can save', function (
     ]));
 
     $data = $this->postJson(actionUrl('messages/add-multiple'), ['category' => 'site', 'sourceMessages' => [
-        ['message' => 'Home', 'languages' => ['fr' => 'Accueil', 'fr-CA' => 'Accueil (Canada)', 'en-US' => 'Home page']],
+        // Not refused for the HTML of a language that isn't pasted (the user can't save HTML)
+        ['message' => 'Home', 'languages' => ['fr' => 'Accueil', 'fr-CA' => 'Accueil (Canada)', 'en-US' => 'Home<br>page']],
         // An empty translation isn't reported
         ['message' => 'Contact', 'languages' => ['fr' => 'Contact', 'fr-CA' => '', 'en-US' => 'Contact']],
     ]])->json();
@@ -736,10 +740,10 @@ it('exports the translations to the PHP files, and imports them', function () {
 
     Translate::getInstance()->messages->saveTranslations(['fr' => [$id => null], 'en-US' => [$id => null]]);
     $this->post(actionUrl('utilities/import'));
-    expect(controllersFlash('success'))->toBe('3 translation(s) imported to the database.')
+    expect(controllersFlash('success'))->toBe('2 translation(s) imported to the database.')
         ->and(translation($id, 'fr'))->toBe('Par défaut')
-        // From the `fr` file
-        ->and(translation($id, 'fr-CA'))->toBe('Par défaut');
+        // Not from the `fr` file: French has a site, French (Canada) falls back to it
+        ->and(translation($id, 'fr-CA'))->toBeNull();
 });
 
 it('says when the PHP files can’t be exported', function () {
@@ -1126,6 +1130,18 @@ it('reports the progress of a translation with AI queued by the user', function 
         ->and(translation($home, 'fr'))->toBeNull();
     $this->getJson(actionUrl('messages/ai-jobs')."?uids={$jobId}")
         ->assertExactJson(['jobs' => [$jobId => ['status' => 'pending', 'progress' => 0, 'label' => null, 'error' => null]]]);
+});
+
+it('says why the translation with AI failed with a queue that runs it right away', function () {
+    // The sync queue of the tests runs the job in the request
+    controllersFakeAi(error: 'Invalid API key');
+    $home = addMessage('Home');
+    $this->actingAs(userWith([Translate::TRANSLATE_WITH_AI_PERMISSION]));
+
+    $this->postJson(actionUrl('messages/translate-with-ai'), ['category' => 'site', 'sourceMessageId' => [$home], 'targetLanguages' => ['fr']])
+        ->assertExactJson(['success' => false, 'error' => 'The translation with AI failed: Invalid API key']);
+    $this->postJson(actionUrl('utilities/translate-empty'), ['targetLanguages' => ['fr']])
+        ->assertExactJson(['success' => false, 'error' => 'The translation with AI failed: Invalid API key']);
 });
 
 it('translates with AI right away with a queue that isn’t tracked', function () {

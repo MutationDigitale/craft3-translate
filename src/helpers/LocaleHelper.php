@@ -6,6 +6,8 @@ use CraftCms\Cms\Site\Exceptions\SiteNotFoundException;
 use CraftCms\Cms\Support\Facades\I18N;
 use CraftCms\Cms\Support\Facades\Sites;
 use CraftCms\Cms\Translation\Locale;
+use Throwable;
+use Yiisoft\I18n\Locale as YiiLocale;
 
 /**
  * Locale helpers
@@ -14,6 +16,27 @@ use CraftCms\Cms\Translation\Locale;
  */
 class LocaleHelper
 {
+    /**
+     * Returns the parents of a language, in the order Craft's translator falls back to them (e.g. `sr-Latn` then `sr` for
+     * `sr-Latn-RS`).
+     *
+     * @return string[]
+     */
+    public static function parentLocales(string $language): array
+    {
+        $parents = [];
+        try {
+            $locale = new YiiLocale($language);
+            while (($parent = $locale->fallbackLocale())->asString() !== $locale->asString()) {
+                $parents[] = ($locale = $parent)->asString();
+            }
+        } catch (Throwable) {
+            return [];
+        }
+
+        return $parents;
+    }
+
     /**
      * Returns the language of the primary site: usually the language of the messages (e.g. the AI translates to the other
      * ones by default).

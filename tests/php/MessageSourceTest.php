@@ -222,6 +222,17 @@ describe('missing translations', function () {
         expect(messageSourceIds('0'))->toHaveCount(1);
     });
 
+    it('logs an excluded message once, at the debug level: Craft looks for it in each source and language', function () {
+        messageSourceAddMissing();
+        Translate::getInstance()->getSettings()->excludedMessages = ['Submission triggered for'];
+        Log::spy();
+
+        messageSourceTranslateInTemplate('Submission triggered for 42', 'fr-CA');
+        messageSourceTranslateInTemplate('Submission triggered for 42', 'fr');
+
+        Log::shouldHaveReceived('debug')->withArgs(fn (string $message) => str_starts_with($message, 'Excluded translation message'))->once();
+    });
+
     it('skips the excluded messages of the config file', function () {
         messageSourceAddMissing();
         // The format of the config file example in the README, unlike the rows of the settings page

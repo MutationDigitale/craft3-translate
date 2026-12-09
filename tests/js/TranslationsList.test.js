@@ -154,8 +154,9 @@ describe('the translations list', () => {
     await flushPromises();
     expect(displayedKeys(wrapper)).toEqual(['Blank French', 'No English', 'No French']);
 
-    // The French column hidden
+    // The French column hidden after choosing the filter (which shows it)
     store.commit('setEmptyMessages', 'fr');
+    await flushPromises();
     await store.dispatch('updateLanguages', store.state.languages.map(language => ({ ...language, checked: language.id !== 'fr' })));
     await flushPromises();
     expect(displayedKeys(wrapper)).toEqual(['Blank French', 'No French']);
@@ -163,6 +164,20 @@ describe('the translations list', () => {
     store.commit('setEmptyMessages', true);
     await flushPromises();
     expect(displayedKeys(wrapper)).toEqual(['No English']);
+  });
+
+  it('shows the column of the language of the "Empty in" filter, e.g. from the widget', async () => {
+    // French hidden in the View menu, and the page opened with the "Empty in French" filter
+    localStorage.setItem('admin-translations-languages', JSON.stringify([{ id: 'en', checked: false }, { id: 'fr', checked: false }]));
+    store.commit('setEmptyMessages', 'fr');
+    await mountList([sourceMessage(1, 'No French', { en: 'No French' })]);
+    expect(store.state.languages.map(language => [language.id, language.checked])).toEqual([['en', false], ['fr', true]]);
+
+    // Or chosen in the filter
+    store.commit('setEmptyMessages', 'en');
+    await flushPromises();
+    expect(store.state.languages.map(language => [language.id, language.checked])).toEqual([['en', true], ['fr', true]]);
+    localStorage.clear();
   });
 
   it('announces the sorted column', async () => {

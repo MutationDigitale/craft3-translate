@@ -84,24 +84,17 @@ class SourceMessageService
      */
     private static function fallbackLocales(string $language): array
     {
-        $locales = [];
+        $locales = LocaleHelper::parentLocales($language);
         try {
-            $locale = new YiiLocale($language);
-            while (($parent = $locale->fallbackLocale())->asString() !== $locale->asString()) {
-                $locales[] = $locale = $parent;
-            }
             $appFallback = config('app.fallback_locale');
             if (is_string($appFallback) && $appFallback !== '') {
-                $locales[] = (new YiiLocale($appFallback))->fallbackLocale();
+                $locales[] = (new YiiLocale($appFallback))->fallbackLocale()->asString();
             }
         } catch (Throwable) {
             return [];
         }
 
-        return array_values(array_unique(array_filter(
-            array_map(fn (YiiLocale $locale) => $locale->asString(), $locales),
-            fn (string $locale) => $locale !== $language,
-        )));
+        return array_values(array_unique(array_filter($locales, fn (string $locale) => $locale !== $language)));
     }
 
     public function getSourceMessagesArrayByCategory(string $category): array

@@ -19,6 +19,7 @@ use mutation\translate\services\MessagesService;
 use mutation\translate\services\TemplateService;
 use mutation\translate\Translate;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 use function CraftCms\Cms\currentUser;
 use function CraftCms\Cms\t;
@@ -138,7 +139,11 @@ class UtilitiesController extends Controller
         foreach ($categories as $category) {
             $count = $this->aiTranslations->countTranslations($category, null, $sourceLanguage, $targetLanguages);
             if ($count > 0) {
-                $jobId = $this->dispatchAiJob(new TranslateWithAiJob($category, null, $sourceLanguage, $targetLanguages, false, HtmlHelper::canSaveHtml()));
+                try {
+                    $jobId = $this->dispatchAiJob(new TranslateWithAiJob($category, null, $sourceLanguage, $targetLanguages, false, HtmlHelper::canSaveHtml()));
+                } catch (Throwable $e) {
+                    return $this->aiFailedResponse($e);
+                }
                 if ($jobId !== null) {
                     $jobs[] = ['id' => $jobId, 'category' => $category];
                 }

@@ -33,6 +33,11 @@ class AiTranslationService
      */
     public const TIMEOUT = 240;
 
+    /**
+     * The last error of the AI provider while translating (e.g. a wrong API key), to tell why nothing was saved
+     */
+    private ?string $lastError = null;
+
     public function __construct(
         private readonly SourceMessageService $sourceMessages,
         private readonly MessagesService $messages,
@@ -73,8 +78,9 @@ class AiTranslationService
      * @param  (Closure(int $done, int $total): void)|null  $onProgress
      * @param  (Closure(): bool)|null  $canContinue  Whether to translate the next batch (e.g. not when the queue job would time out)
      * @param  array<string, int[]>|null  $only  Only these messages, by target language (e.g. the ones a previous job didn't translate)
-     * @return array{translated: int, failed: int, remaining: array<string, int[]>} The messages not translated yet (when
-     *                                                                              `$canContinue` stopped), by target language
+     * @return array{translated: int, failed: int, remaining: array<string, int[]>, error: string|null} The counts, the
+     *                                                                                                  messages not translated yet by target language (when `$canContinue` stopped), and the last
+     *                                                                                                  error of the AI provider
      *
      * @throws AiUnavailableException when no AI provider can be used
      */
@@ -102,6 +108,7 @@ class AiTranslationService
         $done = 0;
         $translated = 0;
         $failed = 0;
+        $this->lastError = null;
         $onProgress?->__invoke(0, $total);
 
         $remaining = array_map(array_keys(...), $work);
@@ -115,7 +122,7 @@ class AiTranslationService
             foreach (array_chunk($texts, self::BATCH_SIZE, true) as $batch) {
                 // At least one batch, so the work always moves on
                 if ($canContinue !== null && $done > 0 && ! $canContinue()) {
-                    return ['translated' => $translated, 'failed' => $failed, 'remaining' => $remaining];
+                    return ['translated' => $translated, 'failed' => $failed, 'remaining' => $remaining, 'error' => $this->lastError];
                 }
                 $translations = $this->translateBatch($agent, $batch, $allowHtml);
                 if (! $overwrite && $translations !== []) {
@@ -135,7 +142,7 @@ class AiTranslationService
             }
         }
 
-        return ['translated' => $translated, 'failed' => $failed, 'remaining' => []];
+        return ['translated' => $translated, 'failed' => $failed, 'remaining' => [], 'error' => $this->lastError];
     }
 
     /**
@@ -206,6 +213,7 @@ class AiTranslationService
             throw $e;
         } catch (Throwable $e) {
             Log::warning('The AI couldn’t translate '.count($texts).' messages: '.$e->getMessage(), ['exception' => $e]);
+            $this->lastError = $e->getMessage();
 
             return [];
         }

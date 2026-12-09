@@ -303,6 +303,7 @@ function loadSourceMessages () {
         return { ...language, checked: localStorageLanguage ? localStorageLanguage.checked : index < DEFAULT_LANGUAGE_COUNT };
       });
       store.dispatch('updateLanguages', loadedLanguages);
+      showFilteredLanguage();
       store.dispatch('loadSourceMessages', response.data.sourceMessages);
       setFallbacks(response.data.fallbacks);
     })
@@ -558,6 +559,17 @@ function sortIcon (property) {
   }
   return sortDirection.value === 'asc' ? 'arrow-up' : 'arrow-down';
 }
+
+// The column of the language of the "Empty in …" filter (e.g. from the widget), to fill its translations: the first
+// languages are shown by default
+function showFilteredLanguage () {
+  const id = emptyMessages.value;
+  if (typeof id !== 'string' || !store.state.languages.some(language => language.id === id && !language.checked)) {
+    return;
+  }
+  store.dispatch('updateLanguages', store.state.languages.map(language => language.id === id ? { ...language, checked: true } : language));
+}
+watch(emptyMessages, showFilteredLanguage);
 
 // Keeps the search and filters when messages are loaded, added or deleted
 watch(sourceMessages, () => filterSourceMessages({ keepShown: true }));

@@ -401,6 +401,11 @@ class Translate extends Plugin
         ], fn () => $this->app->make(DbMessageReader::class)->reset());
     }
 
+    /**
+     * @var array<string, true> The excluded messages already logged, by category and message
+     */
+    private array $loggedExclusions = [];
+
     private function initAddMissingTranslations(): void
     {
         Event::listen(MissingTranslationEvent::class, function (MissingTranslationEvent $event) {
@@ -425,7 +430,12 @@ class Translate extends Plugin
 
             $excludedMessagePattern = $settings->getExcludedMessagePattern($message);
             if ($excludedMessagePattern !== null) {
-                Log::info("Excluded translation message: {$message} because of message pattern {$excludedMessagePattern}");
+                // Once per process: Craft looks for a message in each source and fallback language, on every request
+                $key = $category."\0".$message;
+                if (! isset($this->loggedExclusions[$key])) {
+                    $this->loggedExclusions[$key] = true;
+                    Log::debug("Excluded translation message: {$message} because of message pattern {$excludedMessagePattern}");
+                }
 
                 return;
             }
