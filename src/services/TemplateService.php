@@ -64,18 +64,16 @@ class TemplateService
             }
         }
 
-        $settings = $this->settings;
-        $categories = $categories === null ? $settings->getCategories() : array_intersect($settings->getCategories(), $categories);
-        $sourceMessageService = $this->sourceMessages;
+        $categories = $categories === null ? $this->settings->getCategories() : array_intersect($this->settings->getCategories(), $categories);
         $count = 0;
 
         foreach ($messages as $message) {
             // Like the missing translations added when the pages are visited
-            if (! in_array($message['category'], $categories, true) || $settings->getExcludedMessagePattern($message['value']) !== null) {
+            if (! in_array($message['category'], $categories, true) || $this->settings->getExcludedMessagePattern($message['value']) !== null) {
                 continue;
             }
 
-            $sourceMessageService->getOrCreateSourceMessageId($message['category'], $message['value'], $created);
+            $this->sourceMessages->getOrCreateSourceMessageId($message['category'], $message['value'], $created);
             if ($created) {
                 $count++;
             }

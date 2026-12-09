@@ -25,10 +25,10 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import { BulkActionsBar, PaginationControls, showError, showNotice, showSuccess } from '@craftcms/cp';
-import { clone, postAction, requestError, translate as t } from '../helpers';
+import { clone, postAction, requestError, translate as t, useIsMounted } from '../helpers';
 import { copiedMessages, copiedMessagesCategory, PER_PAGE_OPTIONS } from '../store/TranslationsStore';
 import AiTranslateModal from './AiTranslateModal.vue';
 import AiJobsStatus from './AiJobsStatus.vue';
@@ -44,12 +44,7 @@ const props = defineProps({
 
 const store = useStore();
 
-// Whether the page is still displayed: a request completing after the page was left (e.g. with Back) mustn't change the
-// next page's store
-let isMounted = true;
-onBeforeUnmount(() => {
-  isMounted = false;
-});
+const isMounted = useIsMounted();
 
 const isAdding = computed(() => store.state.isAdding);
 const isDeleting = computed(() => store.state.isDeleting);
@@ -84,17 +79,10 @@ const bulkActions = computed(() => [
   ...(props.deletePermission ? [{ label: t('Delete'), icon: 'trash', variant: 'danger', disabled: isDeleting.value, onClick: deleteMessages }] : []),
 ]);
 
-// The translations with AI queued by the user: once one is done, the translations are loaded again (the changes are kept)
+// The translations with AI queued by the user: once one is done (or failed, after saving some), the translations are loaded
+// again (the changes are kept)
 const { jobs: aiJobs, watchJob, isWaitingForQueue } = useAiJobs({
-  onDone (job) {
-    showSuccess(t('The translation with AI is done.'));
-    if (!job.category || job.category === category.value) {
-      store.commit('requestRefresh');
-    }
-  },
-  onFailed (job) {
-    showError(job.error ? t('The translation with AI failed: {error}', { error: job.error }) : t('The translation with AI failed.'));
-    // The translations saved before the failure
+  onFinished (job) {
     if (!job.category || job.category === category.value) {
       store.commit('requestRefresh');
     }
@@ -136,7 +124,7 @@ function translateWithAi ({ sourceLanguage, targetLanguages, overwrite }) {
         aiModalOpen.value = false;
         if (response.data.jobId) {
           watchJob(response.data.jobId, aiCategory);
-        } else if (isMounted && aiCategory === category.value) {
+        } else if (isMounted() && aiCategory === category.value) {
           // Not tracked (e.g. run right away by the sync queue): the translations it saved are loaded
           store.commit('requestRefresh');
         }
@@ -188,7 +176,7 @@ function deleteMessages () {
         showError(response.data.error || t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
       }
       // Not the list and selection of another category, if it was changed during the request
-      if (deletedIds.length > 0 && isMounted && deleteCategory === category.value) {
+      if (deletedIds.length > 0 && isMounted() && deleteCategory === category.value) {
         store.dispatch('removeSourceMessages', deletedIds);
         // The changes of the deleted messages can't be saved anymore
         store.dispatch('forgetModifiedMessages', { sourceMessageIds: deletedIds });
@@ -200,7 +188,7 @@ function deleteMessages () {
       showError(requestError(error, t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length })));
     })
     .finally(() => {
-      if (isMounted) {
+      if (isMounted()) {
         store.commit('setIsDeleting', false);
       }
     });
@@ -239,7 +227,7 @@ function pasteMessages () {
           showNotice(t('The translations in {languages} weren’t pasted: you aren’t allowed to save them.', { languages: skippedLanguages.join(', ') }));
         }
         // Not in the list of another category, if it was changed during the request
-        if (isMounted && pasteCategory === category.value) {
+        if (isMounted() && pasteCategory === category.value) {
           store.dispatch('addSourceMessages', response.data.sourceMessages);
         }
       } else {
@@ -254,7 +242,7 @@ function pasteMessages () {
       showError(requestError(error, t('Translations not pasted')));
     })
     .finally(() => {
-      if (isMounted) {
+      if (isMounted()) {
         store.commit('setIsAdding', false);
       }
     });

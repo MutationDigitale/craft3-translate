@@ -1,17 +1,12 @@
 import { mount } from '@vue/test-utils';
-import { clone } from '../../assets/helpers';
 import { store } from '../../assets/store/TranslationsStore';
 
-const initialState = clone(store.state);
+export { resetStore } from '../../assets/store/TranslationsStore';
 
 export const languages = [
   { id: 'en', displayName: 'English', nativeName: false },
   { id: 'fr', displayName: 'French', nativeName: 'français' },
 ];
-
-export function resetStore () {
-  store.replaceState(clone(initialState));
-}
 
 // The action requests of the components (see mocks/craft-cp.js)
 export { sendActionRequest } from '@craftcms/cp';

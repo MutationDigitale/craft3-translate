@@ -39,11 +39,20 @@ abstract class Controller
      * breadcrumbs and subnav: it's opened without reloading the control panel, unlike a Twig template.
      *
      * @param  array<string, mixed>  $props
-     */
-    /**
      * @param  ActionItem[]  $crumbs  Crumbs after the page's one (e.g. the category menu of the messages page)
      */
     protected function cpPage(string $page, string $title, string $subnavItem, array $props = [], array $crumbs = []): CpScreenResponse
+    {
+        return $this->cpScreen($title, $subnavItem, $crumbs)
+            ->inertiaPage("translations-admin/{$page}", ['title' => $title, ...$props]);
+    }
+
+    /**
+     * Returns a control panel screen with the plugin's title, breadcrumbs and subnav.
+     *
+     * @param  ActionItem[]  $crumbs  Crumbs after the page's one
+     */
+    protected function cpScreen(string $title, string $subnavItem, array $crumbs = []): CpScreenResponse
     {
         $pluginName = $this->settings->pluginName;
 
@@ -55,8 +64,7 @@ abstract class Controller
                 new ActionItem()->label($title),
                 ...$crumbs,
             ])
-            ->selectedSubnavItem($subnavItem)
-            ->inertiaPage("translations-admin/{$page}", ['title' => $title, ...$props]);
+            ->selectedSubnavItem($subnavItem);
     }
 
     /**
@@ -202,13 +210,8 @@ abstract class Controller
      */
     protected function aiSourceName(string $sourceLanguage): string
     {
-        foreach (LocaleHelper::getSiteLocales() as $locale) {
-            if ($locale->id === $sourceLanguage) {
-                return $locale->getDisplayName(app()->getLocale());
-            }
-        }
-
-        return t('the message (its key)', category: 'translations-admin');
+        return (LocaleHelper::getSiteLocalesById()[$sourceLanguage] ?? null)?->getDisplayName(app()->getLocale())
+            ?? t('the message (its key)', category: 'translations-admin');
     }
 
     /**

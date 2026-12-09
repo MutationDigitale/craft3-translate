@@ -1,12 +1,13 @@
 import { onBeforeUnmount, ref } from 'vue';
-import { getAction } from './helpers';
+import { showError, showSuccess } from '@craftcms/cp';
+import { getAction, translate as t } from './helpers';
 
 // The translations with AI being watched, kept for the session: they're still watched after a reload or on another page
 const STORAGE_KEY = 'translations-admin:ai-jobs';
 // The seconds between two checks of their progress
 const POLL_INTERVAL = 3000;
 // A job still pending after this delay: the queue is probably not running
-export const PENDING_HINT_DELAY = 30000;
+const PENDING_HINT_DELAY = 30000;
 
 // The watchJob functions of the mounted pages
 const liveWatchers = new Set();
@@ -33,12 +34,13 @@ function storeJobs (jobs) {
 }
 
 /**
- * Watches the translations with AI queued by the user (see the ai-jobs action): their progress, and when they're done or
- * failed.
+ * Watches the translations with AI queued by the user (see the ai-jobs action): their progress, and a notice when they're
+ * done or failed.
  *
- * @param {{onDone?: function(object): void, onFailed?: function(object): void}} callbacks
+ * @param {{onFinished?: function(object): void}} callbacks onFinished: once a job is done or failed (e.g. to load the
+ * translations it saved)
  */
-export function useAiJobs ({ onDone = () => {}, onFailed = () => {} } = {}) {
+export function useAiJobs ({ onFinished = () => {} } = {}) {
   // {uid, category, queuedAt, status, progress, label}
   const jobs = ref(readStoredJobs().map(job => ({ status: 'pending', progress: 0, label: null, ...job })));
   // Updated with the checks: whether a job is pending since a while
@@ -84,7 +86,12 @@ export function useAiJobs ({ onDone = () => {}, onFailed = () => {} } = {}) {
           jobs.value = jobs.value.filter(job => !finished.includes(job));
           storeJobs(jobs.value);
           for (const job of finished) {
-            (job.status === 'done' ? onDone : onFailed)(job);
+            if (job.status === 'done') {
+              showSuccess(t('The translation with AI is done.'));
+            } else {
+              showError(job.error ? t('The translation with AI failed: {error}', { error: job.error }) : t('The translation with AI failed.'));
+            }
+            onFinished(job);
           }
         }
       })

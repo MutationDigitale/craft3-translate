@@ -3,7 +3,6 @@
 namespace mutation\translate\controllers;
 
 use CraftCms\Cms\Config\GeneralConfig;
-use CraftCms\Cms\Cp\Data\ActionItem;
 use CraftCms\Cms\Http\Responses\CpScreenResponse;
 use CraftCms\Cms\Plugin\Plugins;
 use CraftCms\Cms\Plugin\PluginSettingsUi;
@@ -36,20 +35,11 @@ class SettingsController extends Controller
 
     public function index(): CpScreenResponse
     {
-        $plugin = $this->plugin;
         $readOnly = ! $this->generalConfig->allowAdminChanges;
-        $title = t('Settings', category: 'translations-admin');
 
-        return new CpScreenResponse()
-            ->title($title)
-            ->docTitle("{$plugin->getSettings()->pluginName} - {$title}")
-            ->crumbs([
-                new ActionItem()->label($plugin->getSettings()->pluginName)->href(Url::cpUrl('translations-admin')),
-                new ActionItem()->label($title),
-            ])
-            ->selectedSubnavItem('settings')
+        return $this->cpScreen(t('Settings', category: 'translations-admin'), 'settings')
             ->redirectUrl('translations-admin/plugin-settings')
-            ->ui($this->settingsUi->render($plugin, $readOnly), props: [
+            ->ui($this->settingsUi->render($this->plugin, $readOnly), props: [
                 'submit' => [
                     'method' => 'post',
                     'url' => Url::actionUrl('translations-admin/settings/save'),
@@ -68,15 +58,8 @@ class SettingsController extends Controller
         abort_if(! is_array($settings), 400, 'Invalid settings.');
         $settings = Arr::only($settings, Settings::EDITABLE_SETTINGS);
 
-        $plugin = $this->plugin;
-
-        if (! $this->plugins->savePluginSettings($plugin, $settings)) {
-            $errors = [];
-            foreach ($plugin->getSettings()->errors()->getMessages() as $attribute => $messages) {
-                $errors["settings.$attribute"] = $messages;
-            }
-
-            throw ValidationException::withMessages($errors);
+        if (! $this->plugins->savePluginSettings($this->plugin, $settings)) {
+            throw ValidationException::withMessages(Arr::prependKeysWith($this->plugin->getSettings()->errors()->getMessages(), 'settings.'));
         }
 
         return $this->asSuccess(t('Plugin settings saved.'), redirect: Url::cpUrl('translations-admin/plugin-settings'));

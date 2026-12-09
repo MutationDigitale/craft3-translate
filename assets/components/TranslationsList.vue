@@ -83,10 +83,7 @@
             <div class="mobile-only cell-label">{{ t('Key') }}</div>
             <pre :id="'source-message-key-' + sourceMessage.id">{{ sourceMessage.message }}</pre>
             <!-- The message of the templates is broken: fixed there, its translations can still be correct -->
-            <p v-if="keyWarnings.has(sourceMessage.id)" class="icu-warning icu-warning--key">
-              <craft-icon name="triangle-exclamation" aria-hidden="true"></craft-icon>
-              <span>{{ keyWarnings.get(sourceMessage.id) }}</span>
-            </p>
+            <IcuWarning v-if="keyWarnings.has(sourceMessage.id)" class="icu-warning--key">{{ keyWarnings.get(sourceMessage.id) }}</IcuWarning>
           </td>
 
           <td v-for="language in checkedLanguages" v-bind:key="language.id"
@@ -112,11 +109,8 @@
                         autocomplete="off"></textarea>
             </craft-textarea>
             <!-- Its placeholders don't match the message's, or its syntax is invalid: the values wouldn't be shown -->
-            <p v-if="icuWarnings.has(`${sourceMessage.id}-${language.id}`)" :id="`icu-warning-${sourceMessage.id}-${language.id}`"
-               class="icu-warning">
-              <craft-icon name="triangle-exclamation" aria-hidden="true"></craft-icon>
-              <span>{{ icuWarnings.get(`${sourceMessage.id}-${language.id}`) }}</span>
-            </p>
+            <IcuWarning v-if="icuWarnings.has(`${sourceMessage.id}-${language.id}`)" :id="`icu-warning-${sourceMessage.id}-${language.id}`"
+                        class="icu-warning--field">{{ icuWarnings.get(`${sourceMessage.id}-${language.id}`) }}</IcuWarning>
             <!-- Only visual: the field is named by its column -->
             <span class="language-label" aria-hidden="true">{{ language.id }}</span>
           </td>
@@ -140,6 +134,7 @@ import { showError, t as craftT } from '@craftcms/cp';
 import { DEFAULT_LANGUAGE_COUNT, PER_PAGE_OPTIONS } from '../store/TranslationsStore';
 import { formatDbDate, getAction, isBlank, readLocalStorage, requestError, searchable, translate as t } from '../helpers';
 import { icuProblems, icuProblemText, keyIcuProblemText } from '../icu';
+import IcuWarning from './IcuWarning.vue';
 
 const props = defineProps({
   currentCategory: String,
@@ -231,7 +226,6 @@ const selectionBanner = computed(() => {
   return t('All {count, plural, =1{# result on this page is} other{# results on this page are}} selected.', { count: displayedSourceMessages.value.length });
 });
 const selectAllResultsLabel = computed(() => t('Select all {total, plural, =1{# result} other{# results}}', { total: filteredSourceMessages.value.length }));
-// The checkbox, the key, the languages and the date
 // The ICU problems of the displayed translations, by "<source message ID>-<language ID>": a text for each field
 const icuWarnings = computed(() => {
   const warnings = new Map();
@@ -246,7 +240,6 @@ const icuWarnings = computed(() => {
   return warnings;
 });
 
-
 // The displayed messages with a syntax error, by source message ID
 const keyWarnings = computed(() => {
   const warnings = new Map();
@@ -259,6 +252,7 @@ const keyWarnings = computed(() => {
   return warnings;
 });
 
+// The checkbox, the key, the languages and the dates
 const columnCount = computed(() => 2 + checkedLanguages.value.length + checkedColumns.value.length);
 
 function selectAllResults () {
@@ -319,8 +313,6 @@ function loadSourceMessages () {
       }
     });
 }
-
-
 
 // E.g. "English: Hello", or "Translation files: Bonjour"
 function fallbackPlaceholder (sourceMessageId, languageId) {
@@ -461,12 +453,8 @@ function ariaSort (property) {
 }
 
 function changeSort (property) {
-  if (sortProperty.value !== property) {
-    store.commit('setSortProperty', property);
-    store.commit('setSortDirection', 'asc');
-  } else {
-    store.commit('setSortDirection', sortDirection.value === 'asc' ? 'desc' : 'asc');
-  }
+  const direction = sortProperty.value === property && sortDirection.value === 'asc' ? 'desc' : 'asc';
+  store.commit('setSort', { property, direction });
   store.commit('setPage', 1);
 }
 
@@ -814,24 +802,13 @@ store.commit('setCategory', props.currentCategory);
 }
 
 /* Like Craft's field warnings */
-.icu-warning {
-  display: flex;
-  gap: var(--c-spacing-xs);
-  margin: 0;
+.icu-warning--field {
   padding: var(--c-spacing-xs) var(--c-spacing-sm) var(--c-spacing-sm);
-  color: var(--c-color-warning-on-quiet, var(--c-text-quiet));
-  font-size: 12px;
-  line-height: 1.4;
 }
 
 /* Under the key, without the padding of the fields */
 .icu-warning--key {
   padding: var(--c-spacing-xs) 0 0;
-}
-
-.icu-warning craft-icon {
-  flex: none;
-  margin-block-start: 2px;
 }
 
 .translation-cell.modified .language-label {

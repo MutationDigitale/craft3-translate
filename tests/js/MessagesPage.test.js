@@ -93,7 +93,7 @@ describe('the messages page', () => {
     mount(MessagesPage, { props, attachTo: document.getElementById('main') });
     const remembered = useRemember.mock.results[useRemember.mock.calls.findIndex(([, key]) => key === 'translations-admin:messages')].value;
     store.commit('setSearch', 'home');
-    store.commit('setSortDirection', 'desc');
+    store.commit('setSort', { property: store.state.sortProperty, direction: 'desc' });
     await flushPromises();
 
     expect(remembered).toMatchObject({ search: 'home', sortProperty: 'message', sortDirection: 'desc' });

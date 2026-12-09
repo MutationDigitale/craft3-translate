@@ -17,7 +17,7 @@
 import { onBeforeUnmount, provide, reactive, ref, watch } from 'vue';
 import { router, useRemember } from '@inertiajs/vue3';
 import { CpContainer, t as craftT, useAppLayout } from '@craftcms/cp';
-import { resetStore, store } from '../store/TranslationsStore';
+import { DEFAULT_SORT, resetStore, store } from '../store/TranslationsStore';
 import TranslationsFooter from '../components/TranslationsFooter.vue';
 import TranslationsList from '../components/TranslationsList.vue';
 import TranslationsToolbar from '../components/TranslationsToolbar.vue';
@@ -40,10 +40,9 @@ resetStore();
 // The search and the sort are kept in the history entry: Back and Forward create the page again, and restore them, like the
 // previous versions kept them when going back to a category
 // (a reactive object: Inertia returns a ref for a plain one)
-const remembered = useRemember(reactive({ search: '', sortProperty: 'message', sortDirection: 'asc' }), 'translations-admin:messages');
+const remembered = useRemember(reactive({ search: '', sortProperty: DEFAULT_SORT.property, sortDirection: DEFAULT_SORT.direction }), 'translations-admin:messages');
 store.commit('setSearch', remembered.search);
-store.commit('setSortProperty', remembered.sortProperty);
-store.commit('setSortDirection', remembered.sortDirection);
+store.commit('setSort', { property: remembered.sortProperty, direction: remembered.sortDirection });
 if (props.empty) {
   store.commit('setEmptyMessages', props.empty);
 }
@@ -99,7 +98,7 @@ navigation?.addEventListener('navigate', onNavigate);
 
 // The browser can cancel the request
 function onBeforeUnload (event) {
-  if (store.getters.hasPendingChanges) {
+  if (wouldLoseChanges()) {
     event.preventDefault();
     event.returnValue = '';
   }

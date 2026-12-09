@@ -261,6 +261,17 @@ class Translate extends Plugin
     }
 
     /**
+     * Returns the URL of the messages page of a category. Its slashes (e.g. `forms/contact`, from Craft 5) are kept: Apache
+     * refuses the encoded ones (%2F).
+     *
+     * @param  array<string, string>  $params
+     */
+    public static function categoryUrl(string $category, array $params = []): string
+    {
+        return Url::cpUrl('translations-admin/'.implode('/', array_map('rawurlencode', explode('/', $category))), $params);
+    }
+
+    /**
      * Whether the user can use one of the utilities
      */
     public static function canUseUtilities(): bool

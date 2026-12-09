@@ -17,6 +17,16 @@ use Yiisoft\I18n\Locale as YiiLocale;
 class LocaleHelper
 {
     /**
+     * Returns the site locales, indexed by ID.
+     *
+     * @return array<string, Locale>
+     */
+    public static function getSiteLocalesById(): array
+    {
+        return array_column(self::getSiteLocales(), null, 'id');
+    }
+
+    /**
      * Returns the parents of a language, in the order Craft's translator falls back to them (e.g. `sr-Latn` then `sr` for
      * `sr-Latn-RS`).
      *

@@ -93,18 +93,24 @@ class Settings extends PluginSettings
      */
     public function validationData(): array
     {
-        return [
-            ...parent::validationData(),
-            'categories' => array_map(fn ($category) => ['category' => $category], self::normalizeCategories($this->categories)),
-            'excludedMessages' => array_map(fn ($message) => ['message' => $message], $this->getExcludedMessages()),
-        ];
+        return [...parent::validationData(), ...$this->tableRows()];
     }
 
     public function prepareForValidation(): void
     {
         // Stored as the rows of the settings page, like the previous versions
-        $this->categories = array_map(fn ($category) => ['category' => $category], self::normalizeCategories($this->categories));
-        $this->excludedMessages = array_map(fn ($message) => ['message' => $message], $this->getExcludedMessages());
+        ['categories' => $this->categories, 'excludedMessages' => $this->excludedMessages] = $this->tableRows();
+    }
+
+    /**
+     * @return array{categories: array<array{category: string}>, excludedMessages: array<array{message: string}>}
+     */
+    private function tableRows(): array
+    {
+        return [
+            'categories' => array_map(fn ($category) => ['category' => $category], self::normalizeCategories($this->categories)),
+            'excludedMessages' => array_map(fn ($message) => ['message' => $message], $this->getExcludedMessages()),
+        ];
     }
 
     public function getRules(): array
@@ -117,13 +123,14 @@ class Settings extends PluginSettings
                 if (config()->has('craft.translations-admin.categories')) {
                     return;
                 }
-                $invalid = array_filter(self::normalizeCategories($value), fn ($category) => ! self::isValidCategoryName($category));
+                $categories = self::normalizeCategories($value);
+                $invalid = array_filter($categories, fn ($category) => ! self::isValidCategoryName($category));
                 if ($invalid !== []) {
                     $fail(t('Categories can only contain letters, numbers, hyphens and underscores: {categories}.', [
                         'categories' => implode(', ', $invalid),
                     ], 'translations-admin'));
                 }
-                $reserved = array_filter(self::normalizeCategories($value), fn ($category) => in_array(mb_strtolower($category), self::RESERVED_CATEGORIES, true));
+                $reserved = array_filter($categories, fn ($category) => in_array(mb_strtolower($category), self::RESERVED_CATEGORIES, true));
                 if ($reserved !== []) {
                     $fail(t('Categories can’t have the name of a page of the plugin: {categories}.', [
                         'categories' => implode(', ', $reserved),
@@ -131,7 +138,6 @@ class Settings extends PluginSettings
                 }
                 // The permissions are case-insensitive (e.g. the permission of a category would give both or none), and so are
                 // MySQL's comparisons
-                $categories = self::normalizeCategories($value);
                 $sameCase = array_diff_key($categories, array_unique(array_map('mb_strtolower', $categories)));
                 if ($sameCase !== []) {
                     $fail(t('Categories can’t only differ by case: {categories}.', [

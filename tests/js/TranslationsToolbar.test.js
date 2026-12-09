@@ -188,9 +188,9 @@ describe('the export button', () => {
     // In the order of the list, not of the clicks
     store.commit('setCheckedSourceMessages', [2, 1]);
     expect((await exported())[2].data.sourceMessageId).toEqual([1, 2]);
-    store.commit('setSortDirection', 'desc');
+    store.commit('setSort', { property: store.state.sortProperty, direction: 'desc' });
     expect((await exported())[2].data.sourceMessageId).toEqual([2, 1]);
-    store.commit('setSortDirection', 'asc');
+    store.commit('setSort', { property: store.state.sortProperty, direction: 'asc' });
   });
 
   it('shows an error when the export fails', async () => {

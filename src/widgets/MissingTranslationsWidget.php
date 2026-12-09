@@ -3,7 +3,6 @@
 namespace mutation\translate\widgets;
 
 use CraftCms\Cms\Dashboard\Widgets\Widget;
-use CraftCms\Cms\Support\Url;
 use Illuminate\Support\Facades\Gate;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\PermissionHelper;
@@ -67,13 +66,12 @@ class MissingTranslationsWidget extends Widget
         }
 
         $locales = LocaleHelper::getSiteLocales();
-        $counts = Translate::getInstance()->sourceMessage->getEmptyCounts($categories, array_map(fn ($locale) => $locale->id, $locales));
+        $counts = Translate::getInstance()->sourceMessage->getEmptyCounts($categories, LocaleHelper::getSiteLocaleIds());
 
         if (array_sum(array_map('array_sum', $counts)) === 0) {
             return $this->paragraph(t('All the messages are translated.', category: 'translations-admin'));
         }
 
-        $e = fn (string $text): string => htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $appLocale = app()->getLocale();
 
         $html = '<style>'
@@ -85,13 +83,13 @@ class MissingTranslationsWidget extends Widget
             .'.ta-missing__none{color:var(--c-text-quiet,#9ca3af)}'
             .'.ta-missing-wrap{overflow-x:auto}'
             .'</style>';
-        $html .= '<div class="ta-missing-wrap"><table class="ta-missing"><thead><tr><th scope="col">'.$e(t('Category', category: 'translations-admin')).'</th>';
+        $html .= '<div class="ta-missing-wrap"><table class="ta-missing"><thead><tr><th scope="col">'.e(t('Category', category: 'translations-admin')).'</th>';
         foreach ($locales as $locale) {
-            $html .= '<th scope="col"><abbr title="'.$e($locale->getDisplayName($appLocale)).'">'.$e($locale->id).'</abbr></th>';
+            $html .= '<th scope="col"><abbr title="'.e($locale->getDisplayName($appLocale)).'">'.e($locale->id).'</abbr></th>';
         }
         $html .= '</tr></thead><tbody>';
         foreach ($categories as $category) {
-            $html .= '<tr><th scope="row">'.$e($category).'</th>';
+            $html .= '<tr><th scope="row">'.e($category).'</th>';
             foreach ($locales as $locale) {
                 $count = $counts[$category][$locale->id] ?? 0;
                 if ($count === 0) {
@@ -99,13 +97,13 @@ class MissingTranslationsWidget extends Widget
 
                     continue;
                 }
-                $url = Url::cpUrl('translations-admin/'.implode('/', array_map('rawurlencode', explode('/', $category))), ['empty' => $locale->id]);
+                $url = Translate::categoryUrl($category, ['empty' => $locale->id]);
                 $label = t('{count, plural, =1{# empty translation} other{# empty translations}} in {language} ({category})', [
                     'count' => $count,
                     'language' => $locale->getDisplayName($appLocale),
                     'category' => $category,
                 ], 'translations-admin');
-                $html .= '<td><a href="'.$e($url).'" aria-label="'.$e($label).'">'.$e(number_format($count)).'</a></td>';
+                $html .= '<td><a href="'.e($url).'" aria-label="'.e($label).'">'.e(number_format($count)).'</a></td>';
             }
             $html .= '</tr>';
         }
@@ -115,6 +113,6 @@ class MissingTranslationsWidget extends Widget
 
     private function paragraph(string $text): string
     {
-        return '<p>'.htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</p>';
+        return '<p>'.e($text).'</p>';
     }
 }

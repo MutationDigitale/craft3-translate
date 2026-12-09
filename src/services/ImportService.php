@@ -138,9 +138,10 @@ class ImportService
      */
     public function importCsv(string $path, string $category, ?array $languages = null): array
     {
-        $this->checkCsvFile($path);
-
-        $escapeCharacter = $this->getEscapeCharacter($path);
+        $contents = $this->checkCsvFile($path);
+        $escapeCharacter = $this->getEscapeCharacter($contents);
+        // Not kept in memory while the file is read
+        unset($contents);
 
         $reader = new Csv;
         $reader->setReadDataOnly(true);
@@ -253,9 +254,9 @@ class ImportService
 
     /**
      * Rejects the files that aren't text (e.g. an image or an Excel file renamed `.csv`): they would be read as CSV, and add
-     * junk keys.
+     * junk keys. Returns the contents of the file.
      */
-    private function checkCsvFile(string $path): void
+    private function checkCsvFile(string $path): string
     {
         $contents = @file_get_contents($path);
         if ($contents === false) {
@@ -263,10 +264,19 @@ class ImportService
         }
 
         // UTF-16 files have null bytes, the other text files don't have control characters (except tabs and line breaks)
-        $isUtf16 = str_starts_with($contents, "\xFF\xFE") || str_starts_with($contents, "\xFE\xFF");
-        if (! $isUtf16 && preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $contents)) {
+        if (! self::isUtf16($contents) && preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $contents)) {
             throw new InvalidArgumentException(t('The file isn’t a CSV file. Save it as CSV in your spreadsheet app (e.g. “CSV UTF-8” in Excel).', category: 'translations-admin'));
         }
+
+        return $contents;
+    }
+
+    /**
+     * Whether a file's contents start with a UTF-16 BOM
+     */
+    private static function isUtf16(string $contents): bool
+    {
+        return str_starts_with($contents, "\xFF\xFE") || str_starts_with($contents, "\xFE\xFF");
     }
 
     /**
@@ -275,15 +285,14 @@ class ImportService
      * exports of the previous versions (written with PHP's default escape character, so a `\"` in a value isn't doubled) and
      * the reader of these versions.
      */
-    private function getEscapeCharacter(string $path): string
+    private function getEscapeCharacter(string $contents): string
     {
         // PHP 9 drops the escape character of the CSV functions
         if (PHP_VERSION_ID >= 90000) {
             return '';
         }
 
-        $start = (string) @file_get_contents($path, false, null, 0, 3);
-        $hasBom = str_starts_with($start, "\xEF\xBB\xBF") || str_starts_with($start, "\xFF\xFE") || str_starts_with($start, "\xFE\xFF");
+        $hasBom = str_starts_with($contents, "\xEF\xBB\xBF") || self::isUtf16($contents);
 
         return $hasBom ? '' : '\\';
     }
@@ -319,8 +328,7 @@ class ImportService
     private function checkUnclosedQuotes(string $path, string $delimiter, string $escapeCharacter): void
     {
         $contents = (string) @file_get_contents($path);
-        $isUtf16 = str_starts_with($contents, "\xFF\xFE") || str_starts_with($contents, "\xFE\xFF");
-        $text = $isUtf16 ? mb_convert_encoding($contents, 'UTF-8', 'UTF-16') : $contents;
+        $text = self::isUtf16($contents) ? mb_convert_encoding($contents, 'UTF-8', 'UTF-16') : $contents;
 
         $line = $this->getUnclosedQuoteLine($text, $delimiter, $escapeCharacter);
         if ($line !== null) {
@@ -419,11 +427,10 @@ class ImportService
      */
     private function getTranslationsWithCarriageReturns(string $category): array
     {
-        $sourceMessageService = $this->sourceMessages;
-        $translationsById = $sourceMessageService->getTranslationsByCategory($category);
+        $translationsById = $this->sourceMessages->getTranslationsByCategory($category);
 
         $translations = [];
-        foreach ($sourceMessageService->getSourceMessageIdsByCategory($category) as $hash => $id) {
+        foreach ($this->sourceMessages->getSourceMessageIdsByCategory($category) as $hash => $id) {
             foreach ($translationsById[$id] ?? [] as $language => $translation) {
                 if ($translation !== null && str_contains($translation, "\r")) {
                     $translations[$hash][$language] = $translation;

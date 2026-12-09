@@ -38,6 +38,7 @@ export const store = createStore({
     columns: defaultColumns(),
     originalSourceMessages: [],
     sourceMessages: [],
+    // The messages matching the search and filters, in the displayed order
     filteredSourceMessages: [],
     page: 1,
     perPage: 50,
@@ -62,12 +63,10 @@ export const store = createStore({
     isModified: state => Object.keys(state.modifiedMessages).length > 0,
     // Whether changes would be lost by closing the page: the unsaved ones, and the ones being saved (the browser can cancel
     // the request), also after changing category
-    hasPendingChanges: state => Object.keys(state.modifiedMessages).length > 0 || Object.keys(state.savingMessages).length > 0,
-    // The messages matching the search and filters, in the displayed order
-    sortedSourceMessages: state => state.filteredSourceMessages,
-    displayedSourceMessages: (state, getters) => {
+    hasPendingChanges: (state, getters) => getters.isModified || Object.keys(state.savingMessages).length > 0,
+    displayedSourceMessages: state => {
       const from = (state.page - 1) * state.perPage;
-      return getters.sortedSourceMessages.slice(from, from + state.perPage);
+      return state.filteredSourceMessages.slice(from, from + state.perPage);
     }
   },
   mutations: {
@@ -127,13 +126,10 @@ export const store = createStore({
     setEmptyMessages (state, value) {
       state.emptyMessages = value;
     },
-    setSortProperty (state, value) {
-      state.sortProperty = value;
-      state.filteredSourceMessages = sortSourceMessages(state.filteredSourceMessages, state.sortProperty, state.sortDirection);
-    },
-    setSortDirection (state, value) {
-      state.sortDirection = value;
-      state.filteredSourceMessages = sortSourceMessages(state.filteredSourceMessages, state.sortProperty, state.sortDirection);
+    setSort (state, { property, direction }) {
+      state.sortProperty = property;
+      state.sortDirection = direction;
+      state.filteredSourceMessages = sortSourceMessages(state.filteredSourceMessages, property, direction);
     },
     setColumns (state, value) {
       state.columns = value;

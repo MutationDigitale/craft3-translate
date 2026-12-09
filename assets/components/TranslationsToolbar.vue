@@ -86,11 +86,11 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useRemember } from '@inertiajs/vue3';
 import { useStore } from 'vuex';
 import { showError, showSuccess, t as craftT } from '@craftcms/cp';
-import { downloadFile, postAction, requestError, translate as t } from '../helpers';
+import { downloadFile, postAction, requestError, translate as t, useIsMounted } from '../helpers';
 import { DEFAULT_LANGUAGE_COUNT, DEFAULT_SORT, defaultColumns } from '../store/TranslationsStore';
 import SaveTranslations from './SaveTranslations.vue';
 import NewMessageModal from './NewMessageModal.vue';
@@ -103,12 +103,7 @@ defineProps({
 
 const store = useStore();
 
-// Whether the page is still displayed: a request completing after the page was left (e.g. with Back) mustn't change the
-// next page's store
-let isMounted = true;
-onBeforeUnmount(() => {
-  isMounted = false;
-});
+const isMounted = useIsMounted();
 
 // The message being added: kept in the history entry, so Back and Forward (which create the page again) restore it
 const remembered = useRemember(reactive({ messageToAdd: '' }), 'translations-admin:add');
@@ -177,8 +172,7 @@ function closeViewMenu () {
 }
 
 function setSort (property, direction) {
-  store.commit('setSortProperty', property);
-  store.commit('setSortDirection', direction);
+  store.commit('setSort', { property, direction });
   store.commit('setPage', 1);
 }
 
@@ -193,8 +187,9 @@ function exportMessages () {
   if (checkedSourceMessages.value.length > 0) {
     // In the order of the list (the rows of the file are in the order of the IDs)
     const checked = new Set(checkedSourceMessages.value);
-    const sorted = store.getters.sortedSourceMessages.map(sourceMessage => sourceMessage.id).filter(id => checked.has(id));
-    data.sourceMessageId = [...sorted, ...checkedSourceMessages.value.filter(id => !sorted.includes(id))];
+    const sorted = store.state.filteredSourceMessages.map(sourceMessage => sourceMessage.id).filter(id => checked.has(id));
+    const sortedIds = new Set(sorted);
+    data.sourceMessageId = [...sorted, ...checkedSourceMessages.value.filter(id => !sortedIds.has(id))];
   }
 
   downloadFile('translations-admin/export/export', data)
@@ -230,7 +225,7 @@ function addMessage () {
           newMessageOpen.value = false;
         }
         // Not in the list of another category, if it was changed during the request
-        if (isMounted && addCategory === category.value) {
+        if (isMounted() && addCategory === category.value) {
           store.dispatch('addSourceMessages', [response.data.sourceMessage]);
         }
       } else {
@@ -242,7 +237,7 @@ function addMessage () {
       showError(requestError(error, t('Translation not added')));
     })
     .finally(() => {
-      if (isMounted) {
+      if (isMounted()) {
         store.commit('setIsAdding', false);
       }
     });

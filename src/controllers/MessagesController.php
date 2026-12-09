@@ -5,7 +5,6 @@ namespace mutation\translate\controllers;
 use CraftCms\Cms\Cp\Data\ActionItem;
 use CraftCms\Cms\Http\Responses\CpScreenResponse;
 use CraftCms\Cms\Support\Facades\I18N;
-use CraftCms\Cms\Support\Url;
 use CraftCms\Cms\Translation\Locale;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -85,8 +84,7 @@ class MessagesController extends Controller
                 ->items(array_map(fn (string $cat) => [
                     'type' => 'link',
                     'label' => $cat,
-                    // The slashes of a category (e.g. `forms/contact`) are kept: Apache refuses the encoded ones (%2F)
-                    'href' => Url::cpUrl('translations-admin/'.implode('/', array_map('rawurlencode', explode('/', $cat)))),
+                    'href' => Translate::categoryUrl($cat),
                     'selected' => $cat === $category,
                 ], $categories)),
         ];
@@ -165,44 +163,46 @@ class MessagesController extends Controller
         abort_if(! is_array($sourceMessages), 400, 'Invalid source messages.');
         $category = $this->getRequiredCategoryParam($request);
 
-        // Not when a pasted translation has HTML the user isn't allowed to save. The messages already in the category aren't
-        // pasted (their translations aren't changed), so they aren't checked.
-        $canSaveHtml = HtmlHelper::canSaveHtml();
-        $existingIds = $this->sourceMessages->getSourceMessageIdsByCategory($category);
+        // Only the translations of the languages the user can save. The other ones are reported, when they aren't empty
+        $pasted = [];
+        $skippedLanguages = [];
         foreach ($sourceMessages as $sourceMessage) {
-            if (! is_array($sourceMessage) || ! is_string($sourceMessage['message'] ?? null) || isset($existingIds[SourceMessage::hash($sourceMessage['message'])])) {
+            if (! is_array($sourceMessage) || ! is_string($sourceMessage['message'] ?? null)) {
                 continue;
             }
-            foreach ((array) ($sourceMessage['languages'] ?? []) as $language => $translation) {
-                // Not the languages the user can't save: their translations aren't pasted
-                if (! $canSaveHtml && is_string($translation) && HtmlHelper::containsHtml($translation) && PermissionHelper::canSaveLanguage((string) $language)) {
-                    return $this->translationErrorResponse($translation, 'Translations not pasted: you aren’t allowed to save HTML in the translations (“{translation}”).');
+            $languages = null;
+            if (is_array($sourceMessage['languages'] ?? null)) {
+                $languages = [];
+                foreach (array_filter($sourceMessage['languages'], 'is_string') as $language => $translation) {
+                    if (PermissionHelper::canSaveLanguage((string) $language)) {
+                        $languages[$language] = $translation;
+                    } elseif (trim($translation) !== '') {
+                        $skippedLanguages[(string) $language] = true;
+                    }
+                }
+            }
+            $pasted[] = ['message' => $sourceMessage['message'], 'languages' => $languages];
+        }
+
+        // Not when a pasted translation has HTML the user isn't allowed to save. The messages already in the category aren't
+        // pasted (their translations aren't changed), so they aren't checked.
+        if (! HtmlHelper::canSaveHtml()) {
+            $existingIds = $this->sourceMessages->getSourceMessageIdsByCategory($category);
+            foreach ($pasted as $sourceMessage) {
+                if (isset($existingIds[SourceMessage::hash($sourceMessage['message'])])) {
+                    continue;
+                }
+                foreach ($sourceMessage['languages'] ?? [] as $translation) {
+                    if (HtmlHelper::containsHtml($translation)) {
+                        return $this->translationErrorResponse($translation, 'Translations not pasted: you aren’t allowed to save HTML in the translations (“{translation}”).');
+                    }
                 }
             }
         }
 
         $addedSourceMessages = [];
-        // The languages with pasted translations the user can't save, to tell them
-        $skippedLanguages = [];
-
-        foreach ($sourceMessages as $sourceMessage) {
-            if (! is_array($sourceMessage) || ! isset($sourceMessage['message']) || ! is_string($sourceMessage['message'])) {
-                continue;
-            }
-            // Only the languages the user can save translations in
-            $languages = null;
-            if (isset($sourceMessage['languages']) && is_array($sourceMessage['languages'])) {
-                $languages = array_filter($sourceMessage['languages'], 'is_string');
-                foreach ($languages as $language => $translation) {
-                    if (! PermissionHelper::canSaveLanguage((string) $language)) {
-                        unset($languages[$language]);
-                        if (trim($translation) !== '') {
-                            $skippedLanguages[(string) $language] = true;
-                        }
-                    }
-                }
-            }
-            if ($addedSourceMessage = $this->messages->addMessage($sourceMessage['message'], $category, $languages)) {
+        foreach ($pasted as $sourceMessage) {
+            if ($addedSourceMessage = $this->messages->addMessage($sourceMessage['message'], $category, $sourceMessage['languages'])) {
                 $addedSourceMessages[] = $addedSourceMessage;
             }
         }
@@ -284,10 +284,14 @@ class MessagesController extends Controller
             }
         }
 
-        // Nothing is saved when a translation has HTML the user isn't allowed to save
+        // The saved translations: for the HTML and conflict checks
         $canSaveHtml = HtmlHelper::canSaveHtml();
-        // Like the import, the HTML that's already saved (e.g. by an admin) can be sent again
-        $currentTranslations = $canSaveHtml ? [] : $this->sourceMessages->getTranslationsByIds(array_keys($allowedIds));
+        $originals = $request->input('originals');
+        $checksConflicts = is_array($originals) && ! $request->boolean('overwrite');
+        $currentTranslations = ! $canSaveHtml || $checksConflicts ? $this->sourceMessages->getTranslationsByIds(array_keys($allowedIds)) : [];
+
+        // Nothing is saved when a translation has HTML the user isn't allowed to save. Like the import, the HTML that's
+        // already saved (e.g. by an admin) can be sent again
         foreach ($allowedTranslations as $language => $items) {
             foreach ((array) $items as $id => $translation) {
                 if (
@@ -304,16 +308,14 @@ class MessagesController extends Controller
         // The translations someone else changed since they were loaded (`originals`, the values they were changed from): not
         // replaced, they're returned as conflicts, unless they're overwritten
         $conflicts = [];
-        $originals = $request->input('originals');
-        if (is_array($originals) && ! $request->boolean('overwrite')) {
-            $current = $this->sourceMessages->getTranslationsByIds(array_keys($allowedIds));
+        if ($checksConflicts) {
             foreach ($allowedTranslations as $language => $items) {
                 foreach ((array) $items as $id => $translation) {
                     $languageOriginals = (array) ($originals[$language] ?? []);
                     if (! array_key_exists($id, $languageOriginals)) {
                         continue;
                     }
-                    $saved = self::comparable($current[(int) $id][$language] ?? null);
+                    $saved = self::comparable($currentTranslations[(int) $id][$language] ?? null);
                     // Not when it was changed to the same translation
                     if ($saved !== self::comparable($languageOriginals[$id]) && $saved !== self::comparable($translation)) {
                         $conflicts[] = ['id' => (int) $id, 'language' => $language, 'translation' => $saved];

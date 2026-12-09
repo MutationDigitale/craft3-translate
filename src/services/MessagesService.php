@@ -181,13 +181,9 @@ class MessagesService
             if ($inserts !== []) {
                 $existingIds = $this->sourceMessageService->getCategoriesByIds(array_column($inserts, 'id'));
                 $inserts = array_values(array_filter($inserts, fn ($row) => array_key_exists($row['id'], $existingIds)));
-                $now = now('UTC')->format('Y-m-d H:i:s');
+                $now = DbHelper::now();
                 foreach ($inserts as $row) {
-                    $inserted = DB::table(Message::TABLE)->insertOrIgnore($row + [
-                        'dateCreated' => $now,
-                        'dateUpdated' => $now,
-                        'uid' => (string) Str::uuid(),
-                    ]);
+                    $inserted = DB::table(Message::TABLE)->insertOrIgnore(DbHelper::newRow($row, $now));
                     if ($inserted > 0) {
                         $saved[] = $row;
                     }
@@ -316,12 +312,8 @@ class MessagesService
             return;
         }
 
-        $now = now('UTC')->format('Y-m-d H:i:s');
-        $values = array_map(fn ($row) => $row + [
-            'dateCreated' => $now,
-            'dateUpdated' => $now,
-            'uid' => (string) Str::uuid(),
-        ], $rows);
+        $now = DbHelper::now();
+        $values = array_map(fn ($row) => DbHelper::newRow($row, $now), $rows);
 
         DB::table(Message::TABLE)->upsert($values, ['id', 'language'], ['translation', 'dateUpdated']);
     }
@@ -337,7 +329,7 @@ class MessagesService
      */
     private function insertSourceMessages(string $category, array $newMessages, array $siteLocaleIds, array &$counts): array
     {
-        $now = now('UTC')->format('Y-m-d H:i:s');
+        $now = DbHelper::now();
 
         // Each row gets its own uid, to know which rows the import inserted
         $uids = [];
@@ -345,13 +337,7 @@ class MessagesService
             $rows = [];
             foreach ($batch as $hash => $item) {
                 $uids[$hash] = (string) Str::uuid();
-                $rows[] = [
-                    'category' => $category,
-                    'message' => $item['message'],
-                    'dateCreated' => $now,
-                    'dateUpdated' => $now,
-                    'uid' => $uids[$hash],
-                ];
+                $rows[] = DbHelper::newRow(['category' => $category, 'message' => $item['message'], 'uid' => $uids[$hash]], $now);
             }
             DB::table(SourceMessage::TABLE)->insertOrIgnore($rows);
         }
@@ -372,14 +358,7 @@ class MessagesService
             $counts['created']++;
             foreach ($siteLocaleIds as $language) {
                 $translation = Message::normalizeTranslation($newMessages[$hash]['languages'][$language] ?? null);
-                $rows[] = [
-                    'id' => $id,
-                    'language' => $language,
-                    'translation' => $translation,
-                    'dateCreated' => $now,
-                    'dateUpdated' => $now,
-                    'uid' => (string) Str::uuid(),
-                ];
+                $rows[] = DbHelper::newRow(['id' => $id, 'language' => $language, 'translation' => $translation], $now);
                 if ($translation !== null) {
                     $counts['added']++;
                 }
@@ -440,13 +419,8 @@ class MessagesService
     private function getCurrentTranslations(array $sourceMessageIds): array
     {
         $translations = [];
-
-        foreach (array_chunk($sourceMessageIds, self::BATCH_SIZE) as $batch) {
-            $rows = $this->committedRows(DB::table(Message::TABLE)->whereIn('id', $batch), ['id', 'language', 'translation']);
-
-            foreach ($rows as $row) {
-                $translations[(int) $row->id][$row->language] = $row->translation;
-            }
+        foreach (array_chunk(array_values(array_unique($sourceMessageIds)), self::BATCH_SIZE) as $batch) {
+            $translations += DbHelper::translationsById($this->committedRows(DB::table(Message::TABLE)->whereIn('id', $batch), ['id', 'language', 'translation']));
         }
 
         return $translations;
@@ -465,9 +439,6 @@ class MessagesService
         return $query->get($columns);
     }
 
-    /**
-     * @param  int[]  $sourceMessageIds
-     */
     /**
      * @param  int|int[]  $sourceMessageIds
      */

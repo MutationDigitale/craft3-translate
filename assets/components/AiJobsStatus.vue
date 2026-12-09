@@ -49,15 +49,12 @@ const text = computed(() => {
     return '';
   }
   const others = props.jobs.length - 1;
-  let text;
+  // With the progress when it's running
+  let text = announcement.value;
   if (job.value.status === 'running') {
     text = job.value.label
       ? t('Translating with AI: {progress}', { progress: job.value.label })
       : t('Translating with AI: {percent}%', { percent: job.value.progress });
-  } else if (waiting.value) {
-    text = t('The translation with AI is waiting for the queue to run.');
-  } else {
-    text = t('The translation with AI is queued.');
   }
   return others > 0 ? `${text} ${t('{count, plural, =1{One more is queued.} other{# more are queued.}}', { count: others })}` : text;
 });

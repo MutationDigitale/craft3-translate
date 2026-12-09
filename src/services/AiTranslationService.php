@@ -112,7 +112,7 @@ class AiTranslationService
         ?Closure $canContinue = null,
         ?array $only = null,
     ): array {
-        $locales = $this->siteLocales();
+        $locales = LocaleHelper::getSiteLocalesById();
         $work = $this->collectTexts($category, $sourceMessageIds, $sourceLanguage, $targetLanguages, $overwrite);
         if ($only !== null) {
             foreach ($work as $language => $texts) {
@@ -170,7 +170,7 @@ class AiTranslationService
      */
     private function collectTexts(string $category, ?array $sourceMessageIds, string $sourceLanguage, array $targetLanguages, bool $overwrite): array
     {
-        $locales = $this->siteLocales();
+        $locales = LocaleHelper::getSiteLocalesById();
 
         $sourceMessages = $this->sourceMessages->getSourceMessagesArrayByCategory($category);
         if ($sourceMessageIds !== null) {
@@ -194,19 +194,6 @@ class AiTranslationService
         }
 
         return $work;
-    }
-
-    /**
-     * @return array<string, Locale>
-     */
-    private function siteLocales(): array
-    {
-        $locales = [];
-        foreach (LocaleHelper::getSiteLocales() as $locale) {
-            $locales[$locale->id] = $locale;
-        }
-
-        return $locales;
     }
 
     /**

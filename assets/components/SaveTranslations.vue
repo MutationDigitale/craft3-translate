@@ -28,10 +28,10 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useStore } from 'vuex';
 import { commandShortcut, Modal, showError, showSuccess, useShortcut } from '@craftcms/cp';
-import { clone, postAction, requestError, translate as t } from '../helpers';
+import { clone, postAction, requestError, translate as t, useIsMounted } from '../helpers';
 
 // The class of the toolbar goes on the button (the dialog is the other root node)
 defineOptions({ inheritAttrs: false });
@@ -39,12 +39,7 @@ defineOptions({ inheritAttrs: false });
 const store = useStore();
 
 const isSaving = ref(false);
-// Whether the page is still displayed: a save completing after the page was left (e.g. with Back) mustn't change the next
-// page's state
-let isMounted = true;
-onBeforeUnmount(() => {
-  isMounted = false;
-});
+const isMounted = useIsMounted();
 const isModified = computed(() => store.getters.isModified);
 
 // The translations changed by someone else: {id, language, translation (theirs), key, languageName, yours}
@@ -111,7 +106,7 @@ function save (messages = null, overwriteConflicts = false) {
         if (deletedIds.length > 0) {
           showError(t('{count, plural, =1{A message was} other{# messages were}} deleted by someone else since you loaded the page, so your changes to {count, plural, =1{it} other{them}} weren’t saved.', { count: deletedIds.length }));
         }
-        if (isMounted) {
+        if (isMounted()) {
           store.commit('setLastSave', { messages: saved, loadCount });
           if (deletedIds.length > 0) {
             store.dispatch('forgetModifiedMessages', { sourceMessageIds: deletedIds });
@@ -128,7 +123,7 @@ function save (messages = null, overwriteConflicts = false) {
     })
     .finally(() => {
       isSaving.value = false;
-      if (isMounted) {
+      if (isMounted()) {
         store.commit('setSavingMessages', {});
       }
     });

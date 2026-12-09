@@ -10,10 +10,7 @@
                   @input="emit('update:modelValue', $event.target.value)"
                   @keydown.ctrl.enter.prevent="submit" @keydown.meta.enter.prevent="submit"></textarea>
       </craft-textarea>
-      <p v-if="icuError" id="new-message-icu-warning" class="new-message-modal__warning">
-        <craft-icon name="triangle-exclamation" aria-hidden="true"></craft-icon>
-        <span>{{ icuError }}</span>
-      </p>
+      <IcuWarning v-if="icuError" id="new-message-icu-warning" class="new-message-modal__warning">{{ icuError }}</IcuWarning>
       <div class="new-message-modal__buttons">
         <craft-button type="button" class="new-message-cancel" @click="emit('close')">{{ t('Cancel') }}</craft-button>
         <craft-button type="submit" variant="primary" class="new-message-submit" :disabled="!canAdd || null"
@@ -28,6 +25,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { Modal } from '@craftcms/cp';
 import { translate as t } from '../helpers';
 import { messageIcuProblemText } from '../icu';
+import IcuWarning from './IcuWarning.vue';
 
 const props = defineProps({
   open: Boolean,
@@ -74,19 +72,6 @@ function submit () {
 
 .new-message-input {
   resize: vertical;
-}
-
-.new-message-modal__warning {
-  display: flex;
-  gap: var(--c-spacing-xs);
-  color: var(--c-color-warning-on-quiet, var(--c-text-quiet));
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.new-message-modal__warning craft-icon {
-  flex: none;
-  margin-block-start: 2px;
 }
 
 .new-message-modal__buttons {

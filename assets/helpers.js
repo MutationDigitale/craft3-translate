@@ -1,3 +1,4 @@
+import { onBeforeUnmount } from 'vue';
 import { formatDate as craftFormatDate, getActionUrl, http, t as craftT } from '@craftcms/cp';
 
 // Deep copies a JSON value (not structuredClone(), which fails on the reactive proxies of Vue)
@@ -67,15 +68,15 @@ function dispositionFilename (header) {
   return plain ? plain[1] : null;
 }
 
-// Whether a translation is blank like for the server (PHP's trim()): not with other spaces (e.g. a non-breaking space,
-// which is a translation)
-const TRIMMED_CHARACTERS = new Set([' ', '\t', '\n', '\r', '\0', '\x0B']);
 // The languages the AI translates to by default: the ones the user can translate, except the language of the primary site
 // (usually the language of the messages) and the source
 export function defaultAiTargets (languages, source = '') {
   return languages.filter(language => language.editable !== false && !language.primary && language.id !== source).map(language => language.id);
 }
 
+// Whether a translation is blank like for the server (PHP's trim()): not with other spaces (e.g. a non-breaking space,
+// which is a translation)
+const TRIMMED_CHARACTERS = new Set([' ', '\t', '\n', '\r', '\0', '\x0B']);
 export function isBlank (value) {
   for (const character of value ?? '') {
     if (!TRIMMED_CHARACTERS.has(character)) {
@@ -138,4 +139,14 @@ export function formatDbDate (value) {
 // Translates a message of the plugin
 export function translate (message, params = {}) {
   return craftT(message, params, 'translations-admin');
+}
+
+// Whether the component is still displayed: a request completing after its page was left (e.g. with Back) mustn't change
+// the next page's state
+export function useIsMounted () {
+  let mounted = true;
+  onBeforeUnmount(() => {
+    mounted = false;
+  });
+  return () => mounted;
 }

@@ -51,7 +51,6 @@ const props = defineProps({
 
 useAppLayout(() => ({ title: props.title }));
 
-
 // The category stays selected after an import, or after an import that failed
 const category = ref(props.categories.some(option => option.value === props.selectedCategory) ? props.selectedCategory : (props.categories[0]?.value ?? ''));
 const fileInput = ref(null);

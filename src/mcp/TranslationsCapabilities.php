@@ -61,9 +61,7 @@ readonly class TranslationsCapabilities
     {
         $user = $this->actor->user();
         $categories = $this->categories();
-        $locales = LocaleHelper::getSiteLocales();
-        $languageIds = array_map(fn ($locale) => $locale->id, $locales);
-        $emptyCounts = $this->sourceMessages->getEmptyCounts($categories, $languageIds);
+        $emptyCounts = $this->sourceMessages->getEmptyCounts($categories, LocaleHelper::getSiteLocaleIds());
         $messageCounts = $this->sourceMessages->getMessageCounts($categories);
 
         return [
@@ -76,7 +74,7 @@ readonly class TranslationsCapabilities
                 'id' => $locale->id,
                 'name' => $locale->getDisplayName('en'),
                 'canSave' => $user->can(Translate::SAVE_TRANSLATIONS_PERMISSION) && PermissionHelper::canSaveLanguage($locale->id, $user),
-            ], array_values($locales)),
+            ], LocaleHelper::getSiteLocales()),
         ];
     }
 
@@ -134,7 +132,7 @@ readonly class TranslationsCapabilities
             'messages' => array_map(fn (array $sourceMessage) => [
                 'id' => (int) $sourceMessage['id'],
                 'message' => $sourceMessage['message'],
-                'translations' => array_map(fn ($translation) => trim((string) $translation) === '' ? null : (string) $translation, $sourceMessage['languages']),
+                'translations' => array_map(Message::normalizeTranslation(...), $sourceMessage['languages']),
             ], array_slice(array_values($messages), $offset, $limit)),
         ];
     }

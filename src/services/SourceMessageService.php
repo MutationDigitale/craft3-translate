@@ -8,7 +8,6 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use mutation\translate\helpers\DbHelper;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\models\Message;
@@ -297,9 +296,7 @@ class SourceMessageService
     {
         $translations = [];
         foreach (array_chunk(array_values(array_unique($ids)), 1000) as $chunk) {
-            foreach (DB::table(Message::TABLE)->whereIn('id', $chunk)->get(['id', 'language', 'translation']) as $row) {
-                $translations[(int) $row->id][$row->language] = $row->translation;
-            }
+            $translations += DbHelper::translationsById(DB::table(Message::TABLE)->whereIn('id', $chunk)->get(['id', 'language', 'translation']));
         }
 
         return $translations;
@@ -314,17 +311,10 @@ class SourceMessageService
      */
     public function getTranslationsByCategory(string $category): array
     {
-        $rows = DB::table(Message::TABLE, 'm')
+        return DbHelper::translationsById(DB::table(Message::TABLE, 'm')
             ->join(SourceMessage::TABLE.' as s', 'm.id', '=', 's.id')
             ->where('s.category', $category)
-            ->get(['m.id', 'm.language', 'm.translation']);
-
-        $translations = [];
-        foreach ($rows as $row) {
-            $translations[(int) $row->id][$row->language] = $row->translation;
-        }
-
-        return $translations;
+            ->get(['m.id', 'm.language', 'm.translation']));
     }
 
     /**
@@ -363,29 +353,16 @@ class SourceMessageService
 
         $db = DB::connection();
         $inTransaction = $db->transactionLevel() > 0;
-        $now = now('UTC')->format('Y-m-d H:i:s');
+        $now = DbHelper::now();
 
         try {
             // In a transaction (or a savepoint), so the current transaction can go on after a refused insert on PostgreSQL
             $id = $db->transaction(function () use ($db, $category, $message, $translations, $now) {
-                $id = (int) $db->table(SourceMessage::TABLE)->insertGetId([
-                    'category' => $category,
-                    'message' => $message,
-                    'dateCreated' => $now,
-                    'dateUpdated' => $now,
-                    'uid' => (string) Str::uuid(),
-                ]);
+                $id = (int) $db->table(SourceMessage::TABLE)->insertGetId(DbHelper::newRow(['category' => $category, 'message' => $message], $now));
 
                 $rows = [];
                 foreach ($translations as $language => $translation) {
-                    $rows[] = [
-                        'id' => $id,
-                        'language' => $language,
-                        'translation' => $translation,
-                        'dateCreated' => $now,
-                        'dateUpdated' => $now,
-                        'uid' => (string) Str::uuid(),
-                    ];
+                    $rows[] = DbHelper::newRow(['id' => $id, 'language' => $language, 'translation' => $translation], $now);
                 }
                 if ($rows !== []) {
                     $db->table(Message::TABLE)->insert($rows);

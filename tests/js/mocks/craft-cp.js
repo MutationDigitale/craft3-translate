@@ -72,24 +72,6 @@ export const useShortcut = vi.fn((shortcut, callback, options = {}) => {
 
 export function registerPage () {}
 
-// The menu of actions (e.g. the filter): the invoker, then a button per action, the selected ones marked
-export const ActionMenu = defineComponent({
-  name: 'ActionMenu',
-  props: { actions: { type: Array, default: () => [] }, label: String },
-  setup (props, { slots }) {
-    return () => h('div', { class: 'action-menu' }, [
-      slots.invoker?.({ attributes: { slot: 'invoker' } }),
-      ...props.actions.filter(action => action.type !== 'hr').map(action => h('button', {
-        type: 'button',
-        class: ['action-item', { 'action-item--selected': action.selected }],
-        disabled: action.disabled || undefined,
-        'data-variant': action.variant,
-        onClick: () => action.onClick?.(),
-      }, action.label)),
-    ]);
-  },
-});
-
 // The bar of the selection: the count, "Clear selection", the center slot and the actions
 export const BulkActionsBar = defineComponent({
   name: 'BulkActionsBar',

@@ -24,7 +24,6 @@ const props = defineProps({
 
 useAppLayout(() => ({ title: props.title }));
 
-
 const category = ref(props.categories[0]?.value ?? '');
 const isExporting = ref(false);
 

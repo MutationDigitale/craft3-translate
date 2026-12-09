@@ -5,6 +5,7 @@ namespace mutation\translate\helpers;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Database helpers
@@ -37,6 +38,41 @@ class DbHelper
         return mb_check_encoding($message, 'UTF-8')
             && ! str_contains($message, "\0")
             && (strlen($message) <= self::MYSQL_TEXT_MAX_BYTES || ! self::isMysql());
+    }
+
+    /**
+     * Returns the current date as it's saved in the `dateCreated` and `dateUpdated` columns (UTC, like Craft).
+     */
+    public static function now(): string
+    {
+        return now('UTC')->format('Y-m-d H:i:s');
+    }
+
+    /**
+     * Returns the values of a new row with its dates (see now()) and a uid, unless they're given.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    public static function newRow(array $values, string $now): array
+    {
+        return $values + ['dateCreated' => $now, 'dateUpdated' => $now, 'uid' => (string) Str::uuid()];
+    }
+
+    /**
+     * Returns translation rows (`id`, `language`, `translation`) indexed by source message ID and language.
+     *
+     * @param  iterable<object>  $rows
+     * @return array<int, array<string, string|null>>
+     */
+    public static function translationsById(iterable $rows): array
+    {
+        $translations = [];
+        foreach ($rows as $row) {
+            $translations[(int) $row->id][$row->language] = $row->translation;
+        }
+
+        return $translations;
     }
 
     /**

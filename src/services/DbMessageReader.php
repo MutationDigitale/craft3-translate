@@ -163,7 +163,7 @@ class DbMessageReader implements MessageReaderInterface
             }
             // An empty translation is null (the message is shown as it is). The oldest message wins when it was added more
             // than once.
-            $translation = trim((string) $row->translation) !== '' ? $row->translation : null;
+            $translation = Message::normalizeTranslation($row->translation);
             if (! array_key_exists($row->message, $translations) || ($translations[$row->message] === null && $translation !== null)) {
                 $translations[$row->message] = $translation;
             }

@@ -4,9 +4,7 @@
     <div v-if="canParse" class="parse-utility">
       <h2 class="cp-h2 mb-3">{{ t('Parse templates') }}</h2>
       <p class="mb-3">{{ t('Parse all site templates to add missing translations') }}</p>
-      <div v-if="categories.length > 1" class="mb-3">
-        <ChoiceCheckboxes v-model="parseCategories" :legend="t('Categories')" :options="categories" input-class="parse-category-checkbox"></ChoiceCheckboxes>
-      </div>
+      <ChoiceCheckboxes v-model="parseCategories" class="mb-3" :legend="t('Categories')" :options="categories" input-class="parse-category-checkbox"></ChoiceCheckboxes>
       <craft-button type="button" variant="accent" class="parse-btn" :loading="running === parseAction || null"
                     :disabled="running !== null || parseCategories.length === 0 || null" @click="parse">{{ t('Parse') }}</craft-button>
     </div>
@@ -30,7 +28,7 @@
           <craft-callout variant="warning">{{ t('No AI provider is available for translating: choose one in Settings → AI.') }}</craft-callout>
         </div>
         <form v-else class="ai-utility__form" @submit.prevent="translateEmpty">
-          <ChoiceCheckboxes v-if="ai.categories.length > 1" v-model="aiCategories" :legend="t('Categories')" :options="ai.categories" input-class="ai-category-checkbox"></ChoiceCheckboxes>
+          <ChoiceCheckboxes v-model="aiCategories" :legend="t('Categories')" :options="ai.categories" input-class="ai-category-checkbox"></ChoiceCheckboxes>
           <AiLanguagesFields v-model:source="aiSource" v-model:targets="aiTargets" :languages="aiLanguages"></AiLanguagesFields>
           <div class="ai-utility__submit">
             <craft-button type="submit" variant="accent" class="ai-translate-btn" :loading="running === aiAction || null"
@@ -46,7 +44,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { CpContainer, getActionUrl, showError, showNotice, showSuccess, useAppLayout } from '@craftcms/cp';
+import { CpContainer, getActionUrl, showError, showNotice, useAppLayout } from '@craftcms/cp';
 import { defaultAiTargets, postAction, requestError, translate as t } from '../helpers';
 import AiLanguagesFields from '../components/AiLanguagesFields.vue';
 import AiJobsStatus from '../components/AiJobsStatus.vue';
@@ -69,7 +67,6 @@ const props = defineProps({
 });
 
 useAppLayout(() => ({ title: props.title }));
-
 
 const parseAction = 'translations-admin/utilities/missing';
 const parseCategories = ref(props.categories.map(option => option.value));
@@ -110,14 +107,7 @@ function run (action, data = {}) {
 
 const aiAction = 'translations-admin/utilities/translate-empty';
 // The progress of the queued translations, and a notice once they're done
-const { jobs: aiJobs, watchJob, isWaitingForQueue } = useAiJobs({
-  onDone () {
-    showSuccess(t('The translation with AI is done.'));
-  },
-  onFailed (job) {
-    showError(job.error ? t('The translation with AI failed: {error}', { error: job.error }) : t('The translation with AI failed.'));
-  },
-});
+const { jobs: aiJobs, watchJob, isWaitingForQueue } = useAiJobs();
 const aiLanguages = computed(() => props.ai.languages.map(language => ({ id: language.value, label: language.label, editable: language.editable !== false, primary: language.primary === true })));
 const aiCategories = ref(props.ai.categories.map(option => option.value));
 // The messages themselves as the source, and the languages other than the primary site's as the targets

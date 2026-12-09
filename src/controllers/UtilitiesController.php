@@ -41,33 +41,31 @@ class UtilitiesController extends Controller
     {
         abort_unless(Translate::canUseUtilities(), 403);
         $user = currentUser();
+        $categories = $this->getCategoryOptions();
+        $primaryLanguage = LocaleHelper::getPrimarySiteLocaleId();
+        // Imported, exported and translated with AI only in the languages the user can save. The primary site's isn't an AI
+        // target by default
+        $languages = array_map(fn (Locale $locale) => [
+            'value' => $locale->id,
+            'label' => $locale->getDisplayName(app()->getLocale()),
+            'editable' => PermissionHelper::canSaveLanguage($locale->id),
+            'primary' => $locale->id === $primaryLanguage,
+        ], LocaleHelper::getSiteLocales());
 
         return $this->cpPage('Utilities', t('Utilities', category: 'translations-admin'), 'utilities', [
-            'categories' => $this->getCategoryOptions(),
+            'categories' => $categories,
             // The `@translations` folder of a Craft 5 project, which Craft 6 doesn't read
             'ignoredTranslationsFolder' => TranslationFileHelper::ignoredTranslationsFolder(),
             'canParse' => (bool) $user?->can(Translate::PARSE_TEMPLATES_PERMISSION),
             // The import and the export of the PHP files
             'canUsePhpFiles' => (bool) $user?->can(Translate::PHP_TRANSLATION_FILES_PERMISSION),
-            // The languages of the PHP files: imported only in the ones the user can save
-            'languages' => array_map(fn (Locale $locale) => [
-                'value' => $locale->id,
-                'label' => $locale->getDisplayName(app()->getLocale()),
-                'editable' => PermissionHelper::canSaveLanguage($locale->id),
-            ], array_values(LocaleHelper::getSiteLocales())),
+            'languages' => $languages,
             // The translation of the empty messages with AI: for the users allowed to, when an AI provider can be used
             'ai' => [
                 'allowed' => (bool) $user?->can(Translate::TRANSLATE_WITH_AI_PERMISSION),
                 'available' => AiTranslationService::isAvailable(),
-                'categories' => $this->getCategoryOptions(),
-                'languages' => array_map(fn (Locale $locale) => [
-                    'value' => $locale->id,
-                    'label' => $locale->getDisplayName(app()->getLocale()),
-                    // A target only when the user can save its translations
-                    'editable' => PermissionHelper::canSaveLanguage($locale->id),
-                    // Not a target by default
-                    'primary' => $locale->id === LocaleHelper::getPrimarySiteLocaleId(),
-                ], LocaleHelper::getSiteLocales()),
+                'categories' => $categories,
+                'languages' => $languages,
             ],
         ]);
     }
