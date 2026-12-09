@@ -25,6 +25,25 @@ describe('the store', () => {
     expect(keys(store.getters.sortedSourceMessages)).toEqual(['A', 'C', 'B']);
   });
 
+  it('keeps the order when a message changes (e.g. its date when it\'s saved), until the list is sorted or filtered again', () => {
+    setSourceMessages([
+      sourceMessage(1, 'A', {}, '2026-01-01 09:00:00'),
+      sourceMessage(2, 'B', {}, '2026-02-01 09:00:00'),
+      sourceMessage(3, 'C', {}, '2026-03-01 09:00:00'),
+    ]);
+    store.commit('setSortProperty', 'dateCreated');
+    expect(keys(store.getters.sortedSourceMessages)).toEqual(['A', 'B', 'C']);
+
+    // Saved: stays where it's edited
+    store.state.sourceMessages[0].dateCreated = '2026-04-01 09:00:00';
+    expect(keys(store.getters.sortedSourceMessages)).toEqual(['A', 'B', 'C']);
+
+    store.commit('setSortDirection', 'desc');
+    expect(keys(store.getters.sortedSourceMessages)).toEqual(['A', 'C', 'B']);
+    store.commit('setFilteredSourceMessages', store.state.sourceMessages.slice(1));
+    expect(keys(store.getters.sortedSourceMessages)).toEqual(['C', 'B']);
+  });
+
   it('displays a page of the sorted messages', () => {
     setSourceMessages(items(55).reverse());
 

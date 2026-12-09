@@ -20,6 +20,14 @@ export function defaultColumns () {
 // Compares like localeCompare(), but a single collator is much faster in the categories with a lot of messages
 const collator = new Intl.Collator();
 
+// A sorted copy of messages
+function sortSourceMessages (sourceMessages, property, direction) {
+  return [...sourceMessages].sort((a, b) => {
+    const result = collator.compare(String(a[property] ?? ''), String(b[property] ?? ''));
+    return direction === 'asc' ? result : -result;
+  });
+}
+
 export const store = createStore({
   state: {
     isLoading: false,
@@ -56,16 +64,7 @@ export const store = createStore({
     // the request), also after changing category
     hasPendingChanges: state => Object.keys(state.modifiedMessages).length > 0 || Object.keys(state.savingMessages).length > 0,
     // The messages matching the search and filters, in the displayed order
-    sortedSourceMessages: state => {
-      // Sort a copy, getters must not mutate the state
-      return [...state.filteredSourceMessages]
-        .sort((a, b) => {
-          const valueA = a[state.sortProperty];
-          const valueB = b[state.sortProperty];
-          const result = collator.compare(String(valueA ?? ''), String(valueB ?? ''));
-          return state.sortDirection === 'asc' ? result : -result;
-        });
-    },
+    sortedSourceMessages: state => state.filteredSourceMessages,
     displayedSourceMessages: (state, getters) => {
       const from = (state.page - 1) * state.perPage;
       return getters.sortedSourceMessages.slice(from, from + state.perPage);
@@ -93,8 +92,10 @@ export const store = createStore({
     setSourceMessages (state, value) {
       state.sourceMessages = value;
     },
+    // Sorted when they're filtered or the sort changes, not when a message changes: e.g. a translation saved while the list
+    // is sorted by date stays where it is, rather than moving to another page while it's edited
     setFilteredSourceMessages (state, value) {
-      state.filteredSourceMessages = value;
+      state.filteredSourceMessages = sortSourceMessages(value, state.sortProperty, state.sortDirection);
     },
     setPage (state, value) {
       state.page = value;
@@ -128,9 +129,11 @@ export const store = createStore({
     },
     setSortProperty (state, value) {
       state.sortProperty = value;
+      state.filteredSourceMessages = sortSourceMessages(state.filteredSourceMessages, state.sortProperty, state.sortDirection);
     },
     setSortDirection (state, value) {
       state.sortDirection = value;
+      state.filteredSourceMessages = sortSourceMessages(state.filteredSourceMessages, state.sortProperty, state.sortDirection);
     },
     setColumns (state, value) {
       state.columns = value;

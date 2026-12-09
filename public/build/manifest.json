@@ -10,8 +10,12 @@
     "file": "assets/_plugin-vue_export-helper-DjDbINwN.js",
     "name": "_plugin-vue_export-helper"
   },
-  "_aiJobs-DFUfzWfp.js": {
-    "file": "assets/aiJobs-DFUfzWfp.js",
+  "_aiJobs-Njjr2Gaa.css": {
+    "file": "assets/aiJobs-Njjr2Gaa.css",
+    "src": "_aiJobs-Njjr2Gaa.css"
+  },
+  "_aiJobs-WQptxZRP.js": {
+    "file": "assets/aiJobs-WQptxZRP.js",
     "name": "aiJobs",
     "imports": [
       "__plugin-vue_export-helper-DjDbINwN.js"
@@ -20,12 +24,8 @@
       "assets/aiJobs-Njjr2Gaa.css"
     ]
   },
-  "_aiJobs-Njjr2Gaa.css": {
-    "file": "assets/aiJobs-Njjr2Gaa.css",
-    "src": "_aiJobs-Njjr2Gaa.css"
-  },
   "assets/cp.js": {
-    "file": "assets/cp-Etc1VcQU.js",
+    "file": "assets/cp-HcA69x5G.js",
     "name": "cp",
     "src": "assets/cp.js",
     "isEntry": true,
@@ -63,26 +63,26 @@
     ]
   },
   "assets/pages/Messages.vue": {
-    "file": "assets/Messages-CNiNFhFi.js",
+    "file": "assets/Messages-BU8PdhsY.js",
     "name": "Messages",
     "src": "assets/pages/Messages.vue",
     "isDynamicEntry": true,
     "imports": [
       "__plugin-vue_export-helper-DjDbINwN.js",
-      "_aiJobs-DFUfzWfp.js"
+      "_aiJobs-WQptxZRP.js"
     ],
     "css": [
-      "assets/Messages-CywUKa9j.css"
+      "assets/Messages-C6y2AMWe.css"
     ]
   },
   "assets/pages/Utilities.vue": {
-    "file": "assets/Utilities-qwF01xrI.js",
+    "file": "assets/Utilities-DGuMtQ5g.js",
     "name": "Utilities",
     "src": "assets/pages/Utilities.vue",
     "isDynamicEntry": true,
     "imports": [
       "__plugin-vue_export-helper-DjDbINwN.js",
-      "_aiJobs-DFUfzWfp.js"
+      "_aiJobs-WQptxZRP.js"
     ],
     "css": [
       "assets/Utilities-cG01xJjt.css"

@@ -8,6 +8,9 @@ const POLL_INTERVAL = 3000;
 // A job still pending after this delay: the queue is probably not running
 export const PENDING_HINT_DELAY = 30000;
 
+// The watchJob functions of the mounted pages
+const liveWatchers = new Set();
+
 function readStoredJobs () {
   try {
     const jobs = JSON.parse(sessionStorage.getItem(STORAGE_KEY));
@@ -100,6 +103,17 @@ export function useAiJobs ({ onDone = () => {}, onFailed = () => {} } = {}) {
     if (!uid || jobs.value.some(job => job.uid === uid)) {
       return;
     }
+    // Queued from a page left before the server answered: watched by the page shown now (or the next one), without
+    // replacing the jobs it stored meanwhile
+    if (stopped) {
+      const [current] = [...liveWatchers].slice(-1);
+      if (current) {
+        current(uid, category);
+      } else if (!readStoredJobs().some(job => job.uid === uid)) {
+        storeJobs([...readStoredJobs(), { uid, category, queuedAt: Date.now() }]);
+      }
+      return;
+    }
     jobs.value = [...jobs.value, { uid, category, queuedAt: Date.now(), status: 'pending', progress: 0, label: null }];
     storeJobs(jobs.value);
     now.value = Date.now();
@@ -120,8 +134,10 @@ export function useAiJobs ({ onDone = () => {}, onFailed = () => {} } = {}) {
   document.addEventListener('visibilitychange', onVisibilityChange);
 
   schedule();
+  liveWatchers.add(watchJob);
   onBeforeUnmount(() => {
     stopped = true;
+    liveWatchers.delete(watchJob);
     clearTimeout(timer);
     document.removeEventListener('visibilitychange', onVisibilityChange);
   });

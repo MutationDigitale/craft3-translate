@@ -121,8 +121,10 @@ const aiLanguages = computed(() => store.state.languages.map(language => ({ id: 
 // Queued: the server answers right away, the translations are saved by the job
 function translateWithAi ({ sourceLanguage, targetLanguages, overwrite }) {
   isQueuingAi.value = true;
+  // The category of the messages, also when another one is shown before the answer
+  const aiCategory = category.value;
   postAction('translations-admin/messages/translate-with-ai', {
-    category: category.value,
+    category: aiCategory,
     sourceMessageId: [...checkedSourceMessages.value],
     sourceLanguage,
     targetLanguages,
@@ -133,8 +135,8 @@ function translateWithAi ({ sourceLanguage, targetLanguages, overwrite }) {
         showNotice(response.data.message);
         aiModalOpen.value = false;
         if (response.data.jobId) {
-          watchJob(response.data.jobId, category.value);
-        } else {
+          watchJob(response.data.jobId, aiCategory);
+        } else if (isMounted && aiCategory === category.value) {
           // Not tracked (e.g. run right away by the sync queue): the translations it saved are loaded
           store.commit('requestRefresh');
         }

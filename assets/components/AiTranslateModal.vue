@@ -40,11 +40,12 @@ const targets = ref([]);
 const overwrite = ref(false);
 
 // When it opens: the messages themselves as the source by default, and the languages other than the primary site's as the
-// targets
+// targets. Only the empty translations are filled, whatever was chosen for other messages
 watch(() => props.open, (open) => {
   if (!open) {
     return;
   }
+  overwrite.value = false;
   if (source.value !== '' && !props.languages.some(language => language.id === source.value)) {
     source.value = '';
   }

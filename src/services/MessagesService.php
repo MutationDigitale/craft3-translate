@@ -7,6 +7,7 @@ use CraftCms\Cms\Support\Facades\Gql;
 use CraftCms\DependencyAwareCache\Dependency\TagDependency;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use mutation\translate\events\MessageAdded;
@@ -140,6 +141,17 @@ class MessagesService
      */
     private function fillEmptyRows(array $rows): array
     {
+        // Not the translations too long for the database: MySQL would cut them when inserting a row (`INSERT IGNORE`), and
+        // report them saved
+        $rows = array_filter($rows, function (array $row) {
+            if (DbHelper::canStoreTranslation((string) $row['translation'])) {
+                return true;
+            }
+            Log::warning("Skipped the {$row['language']} translation of the message {$row['id']}: it's too long for the database.");
+
+            return false;
+        });
+
         $saved = [];
         foreach (array_chunk($rows, self::BATCH_SIZE) as $batch) {
             $current = [];

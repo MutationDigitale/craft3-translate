@@ -267,6 +267,10 @@ describe('the footer', () => {
     });
     expect(showNotice).toHaveBeenCalledWith('Queued');
     expect(wrapper.find('.ai-modal').exists()).toBe(false);
+
+    // Only the empty translations are filled the next time, whatever was chosen for these messages
+    await wrapper.findAll('.bulk-action').find(b => b.text() === 'Translate with AI…').trigger('click');
+    expect(wrapper.find('input.ai-overwrite-checkbox').element.checked).toBe(false);
   });
 
   it('keeps the AI dialog open and tells why when nothing can be translated', async () => {
@@ -310,6 +314,33 @@ describe('the translations with AI being watched', () => {
 
     expect(store.state.refreshRequest).toBe(refreshRequest + 1);
     expect(wrapper.find('.ai-jobs-status').exists()).toBe(false);
+  });
+
+  it('watches a job under the category it was queued from, also after leaving it before the answer', async () => {
+    sessionStorage.clear();
+    store.commit('setCategory', 'site');
+    store.commit('setLanguages', [{ id: 'en', displayName: 'English' }, { id: 'fr', displayName: 'French' }]);
+    setSourceMessages(items(2));
+    store.commit('setCheckedSourceMessages', [1]);
+    let answer;
+    sendActionRequest.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const { wrapper } = mountComponent(TranslationsFooter, { ...permissions, aiPermission: true });
+    await wrapper.findAll('.bulk-action').find(b => b.text() === 'Translate with AI…').trigger('click');
+    await wrapper.find('form.ai-modal').trigger('submit');
+
+    // The emails category shown before the server answers
+    wrapper.unmount();
+    store.commit('setCategory', 'emails');
+    sendActionRequest.mockResolvedValue({ data: { jobs: {} } });
+    const { wrapper: emailsFooter } = mountComponent(TranslationsFooter, { ...permissions, aiPermission: true });
+    answer({ data: { success: true, message: 'Queued', jobId: 'job-site' } });
+    await flushPromises();
+
+    expect(JSON.parse(sessionStorage.getItem('translations-admin:ai-jobs'))).toEqual([expect.objectContaining({ uid: 'job-site', category: 'site' })]);
+    // Its progress shown on the page shown now
+    expect(emailsFooter.find('.ai-jobs-status').exists()).toBe(true);
+    emailsFooter.unmount();
+    sessionStorage.clear();
   });
 
   it('stops watching the jobs the user can\'t check anymore', async () => {

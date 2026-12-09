@@ -293,6 +293,20 @@ it('keeps the translations another request saved after the import read them when
     });
 });
 
+it('doesn’t fill a translation too long for MySQL, rather than saving it cut', function () {
+    $withoutRow = addMessage('Without row');
+    DB::table(Message::TABLE)->where('id', $withoutRow)->where('language', 'fr')->delete();
+    $empty = addMessage('Empty');
+    // 80,000 bytes
+    $long = str_repeat('é', 40000);
+
+    $saved = Translate::getInstance()->messages->fillEmptyTranslations('fr', [$withoutRow => $long, $empty => $long]);
+
+    // PostgreSQL's text has no limit
+    expect($saved)->toEqualCanonicalizing(DbHelper::isMysql() ? [] : [$withoutRow, $empty])
+        ->and(translation($withoutRow, 'fr'))->toBe(DbHelper::isMysql() ? null : $long);
+});
+
 it('only fills the translations still empty, and returns their IDs', function () {
     $messages = Translate::getInstance()->messages;
     $empty = addMessage('Empty', ['fr' => '  ']);
