@@ -8,7 +8,7 @@ const ai = {
   allowed: true,
   available: true,
   categories: [{ value: 'site', label: 'site' }, { value: 'emails', label: 'emails' }],
-  languages: [{ value: 'en', label: 'English' }, { value: 'fr', label: 'French' }, { value: 'de', label: 'German' }],
+  languages: [{ value: 'en', label: 'English', primary: true }, { value: 'fr', label: 'French' }, { value: 'de', label: 'German' }],
 };
 
 describe('the utilities page', () => {
@@ -124,7 +124,12 @@ describe('the translation files', () => {
     const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai, categories: categories.slice(0, 1), languages: limited } });
 
     expect(wrapper.find('.php-category-checkbox').exists()).toBe(false);
+    // Only the languages the user can save are chosen at first
+    expect(wrapper.findAll('.php-language-checkbox').map(input => [input.element.value, input.element.checked])).toEqual([['en', true], ['fr', false]]);
+    expect(wrapper.find('.php-import-btn').attributes('disabled')).toBeUndefined();
+
     // The export replaces the files the site falls back to: like the import
+    await wrapper.find('.php-language-checkbox[value=fr]').setValue(true);
     expect(wrapper.find('.php-import-btn').attributes('disabled')).toBeDefined();
     expect(wrapper.find('.php-export-btn').attributes('disabled')).toBeDefined();
     expect(wrapper.find('#php-languages-hint').text()).toContain('French');

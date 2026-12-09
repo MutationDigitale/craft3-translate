@@ -185,8 +185,12 @@ describe('the export button', () => {
     expect(await exported()).toEqual(['POST', 'translations-admin/export/export', { data: { category: 'site' }, responseType: 'blob' }]);
     expect(URL.createObjectURL).toHaveBeenCalled();
 
+    // In the order of the list, not of the clicks
     store.commit('setCheckedSourceMessages', [2, 1]);
+    expect((await exported())[2].data.sourceMessageId).toEqual([1, 2]);
+    store.commit('setSortDirection', 'desc');
     expect((await exported())[2].data.sourceMessageId).toEqual([2, 1]);
+    store.commit('setSortDirection', 'asc');
   });
 
   it('shows an error when the export fails', async () => {

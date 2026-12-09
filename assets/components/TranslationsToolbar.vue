@@ -191,7 +191,10 @@ function exportMessages () {
 
   // The selected messages, or the whole category
   if (checkedSourceMessages.value.length > 0) {
-    data.sourceMessageId = [...checkedSourceMessages.value];
+    // In the order of the list (the rows of the file are in the order of the IDs)
+    const checked = new Set(checkedSourceMessages.value);
+    const sorted = store.getters.sortedSourceMessages.map(sourceMessage => sourceMessage.id).filter(id => checked.has(id));
+    data.sourceMessageId = [...sorted, ...checkedSourceMessages.value.filter(id => !sorted.includes(id))];
   }
 
   downloadFile('translations-admin/export/export', data)

@@ -245,7 +245,9 @@ abstract class Controller
         $jobs = [];
         foreach ($uids as $uid) {
             // The job translating the messages now: a job queues another one for the remaining messages
-            $job = $userId !== null && Cache::get(self::aiJobOwnerKey($uid)) === $userId ? $progress->getProgress(TranslateWithAiJob::currentUid($uid)) : null;
+            // Compared as strings: the Redis cache store gives back the numbers as strings
+            $owner = Cache::get(self::aiJobOwnerKey($uid));
+            $job = $userId !== null && is_scalar($owner) && (string) $owner === (string) $userId ? $progress->getProgress(TranslateWithAiJob::currentUid($uid)) : null;
             // Not found: done and removed (or cancelled), there's nothing more to wait for
             $status = match ($job?->status) {
                 JobStatus::Pending, JobStatus::Delayed => 'pending',

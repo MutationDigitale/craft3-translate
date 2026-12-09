@@ -5,6 +5,7 @@ namespace mutation\translate\controllers;
 use CraftCms\Cms\Http\Responses\CpScreenResponse;
 use CraftCms\Cms\Support\Url;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use mutation\translate\helpers\LocaleHelper;
@@ -39,7 +40,8 @@ class ImportController extends Controller
         $category = $this->getRequiredCategoryParam($request);
         $csvFile = $request->file('file');
 
-        if (! $csvFile || ! $csvFile->isValid()) {
+        // Not several files (e.g. `file[]`)
+        if (! $csvFile instanceof UploadedFile || ! $csvFile->isValid()) {
             return $this->importFailure(t('No csv file uploaded.', category: 'translations-admin'));
         }
 

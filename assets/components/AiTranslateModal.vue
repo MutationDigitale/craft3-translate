@@ -20,7 +20,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { Modal } from '@craftcms/cp';
-import { translate as t } from '../helpers';
+import { defaultAiTargets, translate as t } from '../helpers';
 import AiLanguagesFields from './AiLanguagesFields.vue';
 
 const props = defineProps({
@@ -39,8 +39,8 @@ const targets = ref([]);
 // Only the empty translations are filled by default
 const overwrite = ref(false);
 
-// When it opens: the messages themselves as the source by default, and the languages other than the first one (usually
-// the language of the messages) as the targets
+// When it opens: the messages themselves as the source by default, and the languages other than the primary site's as the
+// targets
 watch(() => props.open, (open) => {
   if (!open) {
     return;
@@ -49,7 +49,7 @@ watch(() => props.open, (open) => {
     source.value = '';
   }
   if (targets.value.length === 0) {
-    targets.value = props.languages.slice(1).filter(language => language.editable !== false).map(language => language.id).filter(id => id !== source.value);
+    targets.value = defaultAiTargets(props.languages, source.value);
   }
 }, { immediate: true });
 

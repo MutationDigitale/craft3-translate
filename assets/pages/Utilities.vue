@@ -47,7 +47,7 @@
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { CpContainer, getActionUrl, showError, showNotice, showSuccess, useAppLayout } from '@craftcms/cp';
-import { postAction, requestError, translate as t } from '../helpers';
+import { defaultAiTargets, postAction, requestError, translate as t } from '../helpers';
 import AiLanguagesFields from '../components/AiLanguagesFields.vue';
 import AiJobsStatus from '../components/AiJobsStatus.vue';
 import ChoiceCheckboxes from '../components/ChoiceCheckboxes.vue';
@@ -118,12 +118,11 @@ const { jobs: aiJobs, watchJob, isWaitingForQueue } = useAiJobs({
     showError(job.error ? t('The translation with AI failed: {error}', { error: job.error }) : t('The translation with AI failed.'));
   },
 });
-const aiLanguages = computed(() => props.ai.languages.map(language => ({ id: language.value, label: language.label, editable: language.editable !== false })));
+const aiLanguages = computed(() => props.ai.languages.map(language => ({ id: language.value, label: language.label, editable: language.editable !== false, primary: language.primary === true })));
 const aiCategories = ref(props.ai.categories.map(option => option.value));
-// The messages themselves as the source, and the languages other than the first one (usually the language of the
-// messages) as the targets
+// The messages themselves as the source, and the languages other than the primary site's as the targets
 const aiSource = ref('');
-const aiTargets = ref(aiLanguages.value.slice(1).filter(language => language.editable).map(language => language.id));
+const aiTargets = ref(defaultAiTargets(aiLanguages.value));
 
 // Queued: the server answers right away, the translations are saved by the jobs
 function translateEmpty () {

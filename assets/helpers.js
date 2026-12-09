@@ -70,6 +70,12 @@ function dispositionFilename (header) {
 // Whether a translation is blank like for the server (PHP's trim()): not with other spaces (e.g. a non-breaking space,
 // which is a translation)
 const TRIMMED_CHARACTERS = new Set([' ', '\t', '\n', '\r', '\0', '\x0B']);
+// The languages the AI translates to by default: the ones the user can translate, except the language of the primary site
+// (usually the language of the messages) and the source
+export function defaultAiTargets (languages, source = '') {
+  return languages.filter(language => language.editable !== false && !language.primary && language.id !== source).map(language => language.id);
+}
+
 export function isBlank (value) {
   for (const character of value ?? '') {
     if (!TRIMMED_CHARACTERS.has(character)) {

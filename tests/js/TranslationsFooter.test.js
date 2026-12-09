@@ -245,16 +245,18 @@ describe('the footer', () => {
 
   it('queues the translation of the selection with AI, from the languages chosen in its dialog', async () => {
     store.commit('setCategory', 'site');
-    store.commit('setLanguages', [{ id: 'en', displayName: 'English' }, { id: 'fr', displayName: 'French' }]);
     setSourceMessages(items(3));
+    // Sorted by ID: the primary site's language isn't always the first one
+    store.commit('setLanguages', [{ id: 'de', displayName: 'German' }, { id: 'en', displayName: 'English', primary: true }, { id: 'fr', displayName: 'French' }]);
     store.commit('setCheckedSourceMessages', [1, 3]);
     sendActionRequest.mockResolvedValue({ data: { success: true, message: 'Queued' } });
     const { wrapper } = mountComponent(TranslationsFooter, { ...permissions, aiPermission: true });
 
     await wrapper.findAll('.bulk-action').find(b => b.text() === 'Translate with AI…').trigger('click');
-    // From the messages themselves by default, to the languages other than the first one
+    // From the messages themselves by default, to the languages other than the primary site's
     expect(wrapper.find('select.ai-source-select').element.value).toBe('');
-    expect(wrapper.findAll('input.ai-target-checkbox').map(input => [input.element.value, input.element.checked])).toEqual([['en', false], ['fr', true]]);
+    expect(wrapper.findAll('input.ai-target-checkbox').map(input => [input.element.value, input.element.checked])).toEqual([['de', true], ['en', false], ['fr', true]]);
+    await wrapper.find('input.ai-target-checkbox[value=de]').setValue(false);
 
     await wrapper.find('input.ai-overwrite-checkbox').setValue(true);
     await wrapper.find('form.ai-modal').trigger('submit');

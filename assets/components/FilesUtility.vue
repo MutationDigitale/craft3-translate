@@ -45,7 +45,8 @@ const props = defineProps({
 const emit = defineEmits(['run']);
 
 const chosenCategories = ref(props.categories.map(option => option.value));
-const chosenLanguages = ref(props.languages.map(option => option.value));
+// The languages the user can save: the import and the export are refused with the others
+const chosenLanguages = ref(props.languages.filter(option => option.editable !== false).map(option => option.value));
 
 const hasChoice = computed(() => chosenCategories.value.length > 0 && chosenLanguages.value.length > 0);
 

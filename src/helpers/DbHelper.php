@@ -28,11 +28,15 @@ class DbHelper
 
     /**
      * Returns whether the database can store a message as it is: valid UTF-8 (the databases refuse the other text, or cut
-     * it), and not longer than a TEXT column on MySQL and MariaDB (PostgreSQL's text has no limit).
+     * it), without a NUL character (PostgreSQL cuts the text there, so the message would be added again on every request,
+     * and MySQL keeps it: refused everywhere, like the same message), and not longer than a TEXT column on MySQL and
+     * MariaDB (PostgreSQL's text has no limit).
      */
     public static function canStoreMessage(string $message): bool
     {
-        return mb_check_encoding($message, 'UTF-8') && (strlen($message) <= self::MYSQL_TEXT_MAX_BYTES || ! self::isMysql());
+        return mb_check_encoding($message, 'UTF-8')
+            && ! str_contains($message, "\0")
+            && (strlen($message) <= self::MYSQL_TEXT_MAX_BYTES || ! self::isMysql());
     }
 
     /**

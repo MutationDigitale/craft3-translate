@@ -2,7 +2,9 @@
 
 namespace mutation\translate\helpers;
 
+use CraftCms\Cms\Site\Exceptions\SiteNotFoundException;
 use CraftCms\Cms\Support\Facades\I18N;
+use CraftCms\Cms\Support\Facades\Sites;
 use CraftCms\Cms\Translation\Locale;
 
 /**
@@ -12,6 +14,19 @@ use CraftCms\Cms\Translation\Locale;
  */
 class LocaleHelper
 {
+    /**
+     * Returns the language of the primary site: usually the language of the messages (e.g. the AI translates to the other
+     * ones by default).
+     */
+    public static function getPrimarySiteLocaleId(): ?string
+    {
+        try {
+            return Sites::getPrimarySite()->getLanguage();
+        } catch (SiteNotFoundException) {
+            return null;
+        }
+    }
+
     /**
      * Returns the site locales, sorted by ID so columns are always in the same order.
      *

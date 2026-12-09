@@ -64,6 +64,8 @@ class UtilitiesController extends Controller
                     'label' => $locale->getDisplayName(app()->getLocale()),
                     // A target only when the user can save its translations
                     'editable' => PermissionHelper::canSaveLanguage($locale->id),
+                    // Not a target by default
+                    'primary' => $locale->id === LocaleHelper::getPrimarySiteLocaleId(),
                 ], LocaleHelper::getSiteLocales()),
             ],
         ]);

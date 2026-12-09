@@ -97,6 +97,7 @@ class MessagesController extends Controller
 
         $sourceMessages = $this->sourceMessages->getSourceMessagesArrayByCategory($category);
         $appLanguageId = I18N::getLocale()->getLanguageID();
+        $primaryLanguage = LocaleHelper::getPrimarySiteLocaleId();
 
         return new JsonResponse([
             'languages' => array_map(
@@ -106,6 +107,8 @@ class MessagesController extends Controller
                     'nativeName' => $locale->getLanguageID() !== $appLanguageId ? $locale->getDisplayName() : false,
                     // The languages the user can translate (see PermissionHelper::canSaveLanguage())
                     'editable' => PermissionHelper::canSaveLanguage($locale->id),
+                    // Not a target of the AI by default
+                    'primary' => $locale->id === $primaryLanguage,
                 ],
                 LocaleHelper::getSiteLocales()
             ),

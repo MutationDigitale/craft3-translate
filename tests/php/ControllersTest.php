@@ -110,6 +110,8 @@ it('returns the translations of a category to the users with the plugin access',
     $data = $this->getJson(actionUrl('messages/get-translations').'?category=site')->assertOk()->json();
 
     expect(array_column($data['languages'], 'id'))->toBe(['en-US', 'fr', 'fr-CA'])
+        // The language of the primary site, not a target of the AI by default
+        ->and(array_column($data['languages'], 'primary', 'id'))->toBe(['en-US' => true, 'fr' => false, 'fr-CA' => false])
         ->and($data['sourceMessages'][0]['languages']['fr-CA'])->toBe('Bonjour');
 });
 
@@ -613,14 +615,17 @@ it('only exports the categories the user can access', function () {
         ->assertInertia(fn (AssertableInertia $page) => $page->where('categories', [['value' => 'site', 'label' => 'site']]));
 });
 
-it('says when no file is imported', function () {
+it('says when no file is imported', function (array $files) {
     $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::IMPORT_TRANSLATIONS_PERMISSION]));
 
-    $this->post(actionUrl('import/import'), ['category' => 'site'])->assertRedirect()->assertSessionHasErrors('file');
+    $this->post(actionUrl('import/import'), ['category' => 'site', ...$files])->assertRedirect()->assertSessionHasErrors('file');
 
     expect(controllersFlash('error'))->toBe('No csv file uploaded.')
         ->and(controllersCountSourceMessages())->toBe(0);
-});
+})->with([
+    'no file' => [[]],
+    'several files' => fn () => [['file' => [UploadedFile::fake()->createWithContent('a.csv', "Key\n"), UploadedFile::fake()->createWithContent('b.csv', "Key\n")]]],
+]);
 
 it('imports a CSV file, and keeps the category selected', function () {
     $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::IMPORT_TRANSLATIONS_PERMISSION]));
@@ -1146,7 +1151,8 @@ it('reports the progress of the translations with AI the user queued', function 
     app(JobProgress::class)->updateStatus('next-job', JobStatus::Reserved);
     cache()->put('translations-admin:ai-job-next:first-job', 'next-job');
     app(JobProgress::class)->queued('pending-job', 'Translating');
-    cache()->put('translations-admin:ai-job-owner:pending-job', $user->id);
+    // As the Redis cache store gives it back
+    cache()->put('translations-admin:ai-job-owner:pending-job', (string) $user->id);
 
     $this->getJson(actionUrl('messages/ai-jobs').'?uids=first-job,pending-job,unknown-job')->assertExactJson(['jobs' => [
         'first-job' => ['status' => 'running', 'progress' => 40, 'label' => '20 of 50 translations', 'error' => null],
