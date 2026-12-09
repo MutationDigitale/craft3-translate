@@ -458,7 +458,9 @@ class SourceMessageService
 
         $emptyLanguages = array_fill_keys(LocaleHelper::getSiteLocaleIds(), '');
         $sourceMessages = [];
-        foreach ($query->get(['s.id', 's.category', 's.message', 's.dateCreated', 's.dateUpdated', 'm.language', 'm.translation', 'm.dateUpdated as translationDateUpdated']) as $row) {
+        // Row by row: all the rows of a large category at once take about twice the memory of the messages they're merged into
+        $query->select(['s.id', 's.category', 's.message', 's.dateCreated', 's.dateUpdated', 'm.language', 'm.translation', 'm.dateUpdated as translationDateUpdated']);
+        foreach ($query->cursor() as $row) {
             $id = (int) $row->id;
             $sourceMessages[$id] ??= [
                 'id' => $id,
