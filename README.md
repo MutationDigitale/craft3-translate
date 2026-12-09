@@ -28,7 +28,7 @@ This plugin adds a control panel interface for your clients to edit your static 
 
 ## Requirements
 
-This plugin requires Craft CMS 6 (currently in beta) and PHP 8.5 or later. For Craft CMS 5, use the 4.x versions.
+This plugin requires Craft CMS 6.0.0-beta.3 or later and PHP 8.5 or later. For Craft CMS 5, use the 4.x versions.
 
 ## Installation
 
@@ -46,8 +46,8 @@ Users need the **Access Translations** permission (named after the **Plugin Name
 
 | Permission | Allows |
 | --- | --- |
-| Save translations | Editing the translations on the messages page |
-| Save HTML in translations | Saving, pasting, importing and translating with AI new or changed translations with HTML, with the other permissions |
+| Save translations | Editing the translations on the messages page and with the AI assistant tools |
+| Save HTML in translations | Saving, pasting and importing new or changed translations with HTML, with the other permissions. Without it, the translations with AI keep the exact HTML of the texts |
 | Add messages | Adding messages, and copying messages with their translations to paste them in another category |
 | Delete messages | Deleting messages and their translations |
 | Export translations | Downloading CSV files |
@@ -56,7 +56,7 @@ Users need the **Access Translations** permission (named after the **Plugin Name
 | Parse templates | Adding the missing messages of the templates (utilities) |
 | Import and export PHP translation files | Importing the PHP files to the database, and exporting the database to them (utilities). The export replaces the files the site falls back to |
 | Access the “…” category | Seeing and changing the messages of the category, everywhere in the plugin (the messages page, the exports and imports, the utilities, the dashboard widget and the AI assistant tools) |
-| Translate “…” | Saving, pasting, importing (CSV or PHP files) and translating with AI the translations of the language, with the other permissions. The other languages are read-only on the messages page |
+| Translate “…” | Saving, pasting, importing (CSV or PHP files), exporting to the PHP files and translating with AI the translations of the language, with the other permissions. The other languages are read-only on the messages page |
 
 The translations of a language are shared by its sites, so the languages have their own permissions rather than Craft's site permissions. The messages with translations in languages a user can't translate can't be deleted by them, and a language without a site (e.g. in the PHP files) needs every site language.
 
@@ -129,7 +129,7 @@ The translations run in the queue, in batches of 20 messages, and are saved as t
 Craft's AI assistant and MCP server get the translations tools of the plugin, with the permissions of the user (who needs **Access the control panel** and **Access Translations**):
 - `translations_overview`: the categories and languages, with the number of empty translations
 - `translations_search`: the messages of a category and their translations (by text, or empty in a language)
-- `translations_save`: saves translations of a category in one language. Only the empty translations are filled, unless the existing ones are replaced. The user approves it before it runs
+- `translations_save`: saves translations of a category in one language (with the **Save translations** permission and the language's). Only the empty translations are filled, unless the existing ones are replaced. The user approves it before it runs
 
 E.g. ask the assistant to "translate the empty French translations of the site category".
 
@@ -148,7 +148,7 @@ The PHP translation files are in the `lang` folder (e.g. `lang/fr-CA/site.php`),
 
 ## GraphQL
 
-The `staticMessages` query is available to the GraphQL schemas with **Query for static messages** checked (under the plugin's name, in **Settings → GraphQL → Schemas**), including the public schema. It returns the translations of every category and language, except for the schemas of users (e.g. with OAuth): only the categories they can access (see [Permissions](#permissions)), and only when they can access the control panel.
+The `staticMessages` query is available to the GraphQL schemas with **Query for static messages** checked (under the plugin's name, in **Settings → GraphQL → Schemas**), including the public schema. It returns the translations of every category and language, except for the schemas of users (e.g. with OAuth): only the categories they can access (see [Permissions](#permissions)), and only with the **Access the control panel** and **Access Translations** permissions.
 
 Query static messages this way:
 ```GRAPHQL

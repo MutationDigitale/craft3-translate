@@ -1,6 +1,7 @@
 <?php
 
 use CraftCms\Cms\Support\Facades\Ai;
+use CraftCms\Cms\Support\Facades\Gql;
 use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -84,6 +85,22 @@ it('doesn’t save a translation that lost a placeholder or changed the HTML', f
     expect($result)->toMatchArray(['translated' => 0, 'failed' => 2])
         ->and(translation($placeholder, 'fr'))->toBeNull()
         ->and(translation($html, 'fr'))->toBeNull();
+});
+
+it('clears the cached GraphQL results once, not after each batch', function () {
+    $ids = addEmptyMessages(AiTranslationService::BATCH_SIZE * 2 + 1);
+    Gql::setCachedResult('test', ['data' => 'cached']);
+    // The batches are saved as they're translated (shown on the messages page), but the results are kept meanwhile
+    $cached = [];
+    $this->ai->during = function () use (&$cached) {
+        $cached[] = Gql::getCachedResult('test') !== null;
+    };
+
+    $result = app(AiTranslationService::class)->translate('site', null, '', ['fr', 'fr-CA']);
+
+    expect($result['translated'])->toBe(count($ids) * 2)
+        ->and($cached)->toBe(array_fill(0, 6, true))
+        ->and(Gql::getCachedResult('test'))->toBeNull();
 });
 
 it('stops between batches and returns the remaining messages', function () {

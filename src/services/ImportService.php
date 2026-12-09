@@ -29,8 +29,8 @@ class ImportService
     /**
      * Imports the PHP translation files (e.g. `lang/fr/site.php`) in the database: their messages are added, and their
      * translations fill the empty ones (the translations of the database are kept). A language without its own file uses the
-     * one of its parent language when the parent isn't a site language (e.g. `lang/fr/site.php` for `fr-CA` without a `fr`
-     * site): the site falls back to the parent's translations of the database otherwise.
+     * one of its parent language (e.g. `lang/fr/site.php` for `fr-CA`), unless the parent is imported too: the site falls
+     * back to the parent's translations then.
      *
      * @param  string[]|null  $categories  The categories imported, or null for all the categories of the settings
      * @param  string[]|null  $languages  The languages imported, or null for all the site languages
@@ -56,7 +56,7 @@ class ImportService
                     }
 
                     if (! file_exists($categoryFile)) {
-                        $categoryFile = $this->parentCategoryFile($locale, $category);
+                        $categoryFile = $this->parentCategoryFile($locale, $category, $locales);
                     }
 
                     if ($categoryFile === null || ! file_exists($categoryFile)) {
@@ -93,14 +93,15 @@ class ImportService
 
     /**
      * Returns the file of a category in the first parent of a language with one, like Craft's translator falls back (e.g.
-     * `sr-Latn` before `sr` for `sr-Latn-RS`), or null when a parent is a site language: its own translations are imported,
+     * `sr-Latn` before `sr` for `sr-Latn-RS`), or null when a parent is imported too: its own translations are imported,
      * and the site falls back to them.
+     *
+     * @param  string[]  $importedLanguages
      */
-    private function parentCategoryFile(string $language, string $category): ?string
+    private function parentCategoryFile(string $language, string $category, array $importedLanguages): ?string
     {
-        $siteLanguages = LocaleHelper::getSiteLocaleIds();
         foreach (LocaleHelper::parentLocales($language) as $parent) {
-            if (in_array($parent, $siteLanguages, true)) {
+            if (in_array($parent, $importedLanguages, true)) {
                 return null;
             }
             $file = TranslationFileHelper::getCategoryFile($parent, $category);

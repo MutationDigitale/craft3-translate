@@ -95,6 +95,23 @@ class AiTranslationService
         ?Closure $canContinue = null,
         ?array $only = null,
     ): array {
+        // Saved batch by batch (shown on the messages page as they're translated), but the cached GraphQL results are cleared once
+        $arguments = func_get_args();
+
+        return $this->messages->deferCacheInvalidation(fn () => $this->translateMessages(...$arguments));
+    }
+
+    private function translateMessages(
+        string $category,
+        ?array $sourceMessageIds,
+        string $sourceLanguage,
+        array $targetLanguages,
+        bool $overwrite = false,
+        bool $allowHtml = false,
+        ?Closure $onProgress = null,
+        ?Closure $canContinue = null,
+        ?array $only = null,
+    ): array {
         $locales = $this->siteLocales();
         $work = $this->collectTexts($category, $sourceMessageIds, $sourceLanguage, $targetLanguages, $overwrite);
         if ($only !== null) {

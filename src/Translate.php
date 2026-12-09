@@ -398,11 +398,15 @@ class Translate extends Plugin
             'Laravel\\Octane\\Events\\TaskReceived',
             'Laravel\\Octane\\Events\\TickReceived',
             JobProcessing::class,
-        ], fn () => $this->app->make(DbMessageReader::class)->reset());
+        ], function () {
+            $this->app->make(DbMessageReader::class)->reset();
+            $this->loggedExclusions = [];
+        });
     }
 
     /**
-     * @var array<string, true> The excluded messages already logged, by category and message
+     * @var array<string, true> The excluded messages already logged, by category and message (for the operation, like the
+     *                          translations the reader loaded)
      */
     private array $loggedExclusions = [];
 
@@ -430,7 +434,7 @@ class Translate extends Plugin
 
             $excludedMessagePattern = $settings->getExcludedMessagePattern($message);
             if ($excludedMessagePattern !== null) {
-                // Once per process: Craft looks for a message in each source and fallback language, on every request
+                // Once per operation: Craft looks for a message in each source and fallback language
                 $key = $category."\0".$message;
                 if (! isset($this->loggedExclusions[$key])) {
                     $this->loggedExclusions[$key] = true;

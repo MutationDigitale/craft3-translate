@@ -231,6 +231,11 @@ describe('missing translations', function () {
         messageSourceTranslateInTemplate('Submission triggered for 42', 'fr');
 
         Log::shouldHaveReceived('debug')->withArgs(fn (string $message) => str_starts_with($message, 'Excluded translation message'))->once();
+
+        // Forgotten for the next operation of a long-running process (e.g. a queue worker)
+        event(new JobProcessing('sync', new SyncJob(app(), '{}', 'sync', 'default')));
+        messageSourceTranslateInTemplate('Submission triggered for 42', 'fr-CA');
+        Log::shouldHaveReceived('debug')->withArgs(fn (string $message) => str_starts_with($message, 'Excluded translation message'))->twice();
     });
 
     it('skips the excluded messages of the config file', function () {

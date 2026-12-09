@@ -134,6 +134,10 @@ function translateEmpty () {
     .then((response) => {
       if (response.data.success) {
         showNotice(response.data.message);
+        // Some categories failed (with a queue that runs the jobs right away)
+        if (response.data.error) {
+          showError(response.data.error);
+        }
         // A job per category
         for (const job of response.data.jobs ?? []) {
           watchJob(job.id, job.category);

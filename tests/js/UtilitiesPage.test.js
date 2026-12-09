@@ -36,6 +36,18 @@ describe('the utilities page', () => {
     expect(showNotice).toHaveBeenCalledWith('Queued');
   });
 
+  it('says which categories failed, with the others queued', async () => {
+    sendActionRequest.mockResolvedValue({ data: { success: true, message: 'Queued', jobs: [], error: 'Failed in emails' } });
+    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai } });
+
+    await wrapper.find('form.ai-utility__form').trigger('submit');
+    await flushPromises();
+
+    expect(showNotice).toHaveBeenCalledWith('Queued');
+    expect(showError).toHaveBeenCalledWith('Failed in emails');
+    wrapper.unmount();
+  });
+
   it('watches the job of each category, and can\'t translate without a category', async () => {
     sessionStorage.clear();
     sendActionRequest.mockResolvedValue({ data: { success: true, message: 'Queued', jobs: [{ id: 'job-1', category: 'site' }, { id: 'job-2', category: 'emails' }] } });

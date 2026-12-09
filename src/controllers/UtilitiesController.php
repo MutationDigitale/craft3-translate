@@ -136,19 +136,27 @@ class UtilitiesController extends Controller
         // A job per category with something to translate, or nothing queued, saying why
         $total = 0;
         $jobs = [];
+        // A queue that runs the jobs right away (e.g. `sync`) throws their errors: the other categories are still translated
+        $failures = [];
         foreach ($categories as $category) {
             $count = $this->aiTranslations->countTranslations($category, null, $sourceLanguage, $targetLanguages);
             if ($count > 0) {
                 try {
                     $jobId = $this->dispatchAiJob(new TranslateWithAiJob($category, null, $sourceLanguage, $targetLanguages, false, HtmlHelper::canSaveHtml()));
                 } catch (Throwable $e) {
-                    return $this->aiFailedResponse($e);
+                    $failures[$category] = $e;
+
+                    continue;
                 }
                 if ($jobId !== null) {
                     $jobs[] = ['id' => $jobId, 'category' => $category];
                 }
                 $total += $count;
             }
+        }
+
+        if ($total === 0 && $failures !== []) {
+            return $this->aiFailedResponse(reset($failures));
         }
 
         if ($total === 0) {
@@ -163,6 +171,10 @@ class UtilitiesController extends Controller
             'message' => t('{count, plural, =1{# translation is} other{# translations are}} queued for AI.', ['count' => $total], 'translations-admin'),
             // To show their progress, and refresh the messages page of their category once they're done
             'jobs' => $jobs,
+            'error' => $failures === [] ? null : t('The translation with AI failed in {categories}: {error}', [
+                'categories' => implode(', ', array_keys($failures)),
+                'error' => reset($failures)->getMessage(),
+            ], 'translations-admin'),
         ]);
     }
 

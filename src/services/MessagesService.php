@@ -2,6 +2,7 @@
 
 namespace mutation\translate\services;
 
+use Closure;
 use CraftCms\Cms\Support\Facades\Gql;
 use CraftCms\DependencyAwareCache\Dependency\TagDependency;
 use Illuminate\Database\Query\Builder;
@@ -27,6 +28,10 @@ class MessagesService
      * Small enough for PostgreSQL's limit of parameters per query.
      */
     private const BATCH_SIZE = 500;
+
+    private bool $deferringCacheInvalidation = false;
+
+    private bool $cacheInvalidationDeferred = false;
 
     public function __construct(
         private readonly SourceMessageService $sourceMessageService,
@@ -465,6 +470,35 @@ class MessagesService
     }
 
     /**
+     * Runs a callback that saves translations several times (e.g. the batches of a translation with AI), and invalidates the
+     * cached GraphQL results once, after it, rather than after each save.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     *
+     * @internal
+     */
+    public function deferCacheInvalidation(Closure $callback): mixed
+    {
+        if ($this->deferringCacheInvalidation) {
+            return $callback();
+        }
+
+        $this->deferringCacheInvalidation = true;
+        $this->cacheInvalidationDeferred = false;
+        try {
+            return $callback();
+        } finally {
+            $this->deferringCacheInvalidation = false;
+            if ($this->cacheInvalidationDeferred) {
+                $this->invalidateCaches();
+            }
+        }
+    }
+
+    /**
      * Invalidates the cached GraphQL results, all of them or only the `staticMessages` ones (see the `gqlCacheInvalidation`
      * setting).
      *
@@ -473,6 +507,11 @@ class MessagesService
     public function invalidateCaches(): void
     {
         $this->reader->reset();
+        if ($this->deferringCacheInvalidation) {
+            $this->cacheInvalidationDeferred = true;
+
+            return;
+        }
 
         if ($this->settings->gqlCacheInvalidation === Settings::GQL_CACHE_INVALIDATION_STATIC_MESSAGES) {
             $this->invalidateStaticMessagesCaches();

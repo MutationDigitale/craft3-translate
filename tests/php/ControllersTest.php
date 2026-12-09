@@ -78,7 +78,8 @@ function controllersFakeAi(bool $available = true, ?string $error = null): void
 
         public function prompt(mixed $agent, string $prompt, mixed ...$arguments): array
         {
-            if ($this->error !== null) {
+            // Or only for a text (e.g. one category)
+            if ($this->error !== null && (! str_starts_with($this->error, 'Only ') || str_contains($prompt, substr($this->error, 5)))) {
                 throw new RuntimeException($this->error);
             }
             $items = json_decode(substr($prompt, strpos($prompt, '[')), true);
@@ -1142,6 +1143,17 @@ it('says why the translation with AI failed with a queue that runs it right away
         ->assertExactJson(['success' => false, 'error' => 'The translation with AI failed: Invalid API key']);
     $this->postJson(actionUrl('utilities/translate-empty'), ['targetLanguages' => ['fr']])
         ->assertExactJson(['success' => false, 'error' => 'The translation with AI failed: Invalid API key']);
+});
+
+it('translates the other categories with AI when one fails with a queue that runs it right away', function () {
+    controllersFakeAi(error: 'Only Broken');
+    addMessage('Broken', [], 'emails');
+    $home = addMessage('Home');
+    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::TRANSLATE_WITH_AI_PERMISSION]));
+
+    $this->postJson(actionUrl('utilities/translate-empty'), ['categories' => ['emails', 'site'], 'targetLanguages' => ['fr']])
+        ->assertJson(['success' => true, 'error' => 'The translation with AI failed in emails: Only Broken']);
+    expect(translation($home, 'fr'))->toBe('FR Home');
 });
 
 it('translates with AI right away with a queue that isn’t tracked', function () {

@@ -3,12 +3,12 @@
 ## 5.0.0-beta.1 - Unreleased
 
 > [!IMPORTANT]
-> This is a beta release for Craft 6 (currently in beta), and requires PHP 8.5.
+> This is a beta release for Craft 6 (currently in beta): it requires Craft 6.0.0-beta.3 or later, and PHP 8.5.
 >
 > - Move the config file from `config/translations-admin.php` to `config/craft/translations-admin.php`: the old file isn't read anymore
 > - Give the new "Save HTML in translations" permission to the users (other than admins) who need to save translations with HTML
 > - Check the new category and language permissions ("Access the “site” category", "Translate “French”", etc.): the update gives every category and site language to the users and groups with access to the plugin, but a category added to the settings or a site language added later is only for the admins until it's given
-> - Check **Query for static messages** in the GraphQL schemas that query `staticMessages` (Settings → GraphQL → Schemas): the query isn't available to the other schemas anymore, including the public one. The schemas of users (e.g. with OAuth) also need the "Access the control panel" permission
+> - Check **Query for static messages** in the GraphQL schemas that query `staticMessages` (Settings → GraphQL → Schemas): the query isn't available to the other schemas anymore, including the public one. The schemas of users (e.g. with OAuth) also need the "Access the control panel" and "Access Translations" permissions
 > - Modules using the plugin's PHP API need to be updated: its events, models and services changed (see Removed)
 > - Check the messages without a translation: instead of showing the message, they now fall back to the PHP translation files of the `site` category, to the parent language (e.g. `fr-CA` to `fr`), then to the base language of `APP_FALLBACK_LOCALE` (e.g. `en`), see Changed. The "Source Language" setting is removed
 
@@ -22,7 +22,7 @@
   - Their progress is shown on the page that queued them, and the messages page shows the new translations once they're done (the unsaved changes are kept)
   - Add the "Translate with AI" permission
   - A translation whose HTML differs from the text's isn't saved: without the "Save HTML in translations" permission it keeps the same tags exactly, with it the same kinds of tags without new scripts
-- **Craft's AI assistant and MCP server** can read and save the translations (`translations_overview`, `translations_search` and `translations_save` tools), with the permissions of the user (who needs "Access the control panel"): e.g. "translate the empty French translations of the site category". Saving only fills the empty translations unless asked to replace them, and needs the user's approval
+- **Craft's AI assistant and MCP server** can read and save the translations (`translations_overview`, `translations_search` and `translations_save` tools), with the permissions of the user (who needs "Access the control panel" and "Access Translations"): e.g. "translate the empty French translations of the site category". Saving only fills the empty translations unless asked to replace them, and needs the user's approval
 - The "Parse templates" utility and the "Add missing translations from templates only" setting also find the translations of the Blade templates (e.g. `{{ t('Home', category: 'site') }}`)
 - Add the "Save HTML in translations" permission: the translations with HTML can change the site and the control panel (e.g. the instructions of the fields), so the users without it (except the admins) can't save, paste or import new or changed translations with HTML
 - The "Parse templates" utility parses the chosen categories (all of them by default)
@@ -54,7 +54,7 @@
 - The "Import PHP translations to DB" and "Export DB translations to PHP" utilities are now one "PHP translation files" utility, with Import and Export buttons for the chosen categories and languages (all of them by default)
 - The database translations are read again for each request, task and tick of Octane, and each job of a queue worker, so the translations saved by other processes show without restarting them
 - The PHP translation files are now in the `lang` folder of Craft 6 (e.g. `lang/fr/site.php`), also when a `@translations` alias is set: Craft 6 only reads that folder
-- The PHP import only fills a language without its own file from the file of its parent language (e.g. `lang/fr/site.php` for `fr-CA`) when the parent has no site: otherwise the site falls back to the parent's translations, which keeps them empty and up to date. The parents are tried in Craft's order (e.g. `sr-Latn` before `sr` for `sr-Latn-RS`)
+- The PHP import doesn't fill a language without its own file from the file of its parent language (e.g. `lang/fr/site.php` for `fr-CA`) when the parent is imported too: the site falls back to the parent's translations, which keeps them empty and up to date. The parents are tried in Craft's order (e.g. `sr-Latn` before `sr` for `sr-Latn-RS`)
 - The PHP export doesn't write the messages without a translation in the files anymore, and empties the files of the chosen categories that have no translations left in a language
 - The translations with parameters are always formatted with the ICU syntax, like the other translations of Craft 6: an apostrophe before a placeholder must be doubled (e.g. `l''{site}`), and the placeholder names can only contain letters, numbers and underscores (e.g. `{firstName}`, not `{first-name}`)
 - The console commands are now `php artisan translations-admin:import`, `translations-admin:export` and `translations-admin:delete` (`php craft translations-admin/utilities/*` still works). In production, `delete` asks for confirmation, unless `--force` is passed

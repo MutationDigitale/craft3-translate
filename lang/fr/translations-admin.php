@@ -164,6 +164,7 @@ return [
     '{count, plural, =1{One more is queued.} other{# more are queued.}}' => '{count, plural, =1{Une autre est en attente.} other{# autres sont en attente.}}',
     'The translation with AI is done.' => 'La traduction avec l’IA est terminée.',
     'None of the AI’s translations could be saved: they were empty, or changed the placeholders or the HTML of the texts.' => 'Aucune des traductions de l’IA n’a pu être enregistrée : elles étaient vides, ou changeaient les paramètres ou le HTML des textes.',
+    'The translation with AI failed in {categories}: {error}' => 'La traduction avec l’IA a échoué dans {categories} : {error}',
     'The translation with AI failed: {error}' => 'La traduction avec l’IA a échoué : {error}',
     'The translation with AI failed.' => 'La traduction avec l’IA a échoué.',
     'The site would show the text as it is, without the values.' => 'Le site afficherait le texte tel quel, sans les valeurs.',
