@@ -167,10 +167,12 @@ export const store = createStore({
       commit('setSourceMessages', [...state.sourceMessages, ...addedSourceMessages]);
       commit('setOriginalSourceMessages', [...state.originalSourceMessages, ...clone(addedSourceMessages)]);
     },
+    // Also from the selection, e.g. the messages someone else deleted, found by a save
     removeSourceMessages ({ commit, state }, sourceMessageIds) {
       const removed = new Set(sourceMessageIds);
       commit('setSourceMessages', state.sourceMessages.filter(sourceMessage => !removed.has(sourceMessage.id)));
       commit('setOriginalSourceMessages', state.originalSourceMessages.filter(sourceMessage => !removed.has(sourceMessage.id)));
+      commit('setCheckedSourceMessages', state.checkedSourceMessages.filter(id => !removed.has(id)));
     },
     updateModifiedMessages ({ commit }, newModifiedMessages) {
       commit('setModifiedMessages', newModifiedMessages);
