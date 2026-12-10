@@ -1,5 +1,7 @@
 <template>
-  <div class="elements" :class="{'busy': isLoading || isAdding || isDeleting}">
+  <div class="elements" :class="{'busy': isBusy}" :aria-busy="isBusy ? 'true' : null">
+    <!-- Announced by the screen readers -->
+    <div class="visually-hidden" role="status">{{ isLoading ? t('Loading translations') : '' }}</div>
     <div class="tableview tablepane">
       <table class="data fullwidth translate-table"
              ref="translateTable">
@@ -20,18 +22,30 @@
             <span>{{ language.displayName }}</span>
             <span class="light" v-if="language.nativeName"> – {{ language.nativeName }}</span>
           </th>
-          <th v-if="columns['dateCreated'].checked"
-              class="orderable date-column" :class="[{'ordered': sortProperty === 'dateCreated'}, sortDirection]"
-              :aria-sort="ariaSort('dateCreated')">
-            <button type="button" @click="changeSort('dateCreated')">
-              {{ t('Date Created') }}
+          <th v-for="column in checkedColumns" :key="column.key"
+              class="orderable date-column" :class="[{'ordered': sortProperty === column.key}, sortDirection]"
+              :aria-sort="ariaSort(column.key)">
+            <button type="button" @click="changeSort(column.key)">
+              {{ t(column.name) }}
             </button>
           </th>
+        </tr>
+        <!-- Once the whole page is selected, the results of the other pages can be selected -->
+        <tr v-if="selectionBanner" class="select-all-banner">
+          <td :colspan="columnCount">
+            <span>{{ selectionBanner }}</span>
+            <button v-if="allFilteredSelected" type="button" class="btn small clear-all-btn" @click="clearSelection()">
+              {{ t('Clear selection') }}
+            </button>
+            <button v-else type="button" class="btn small select-all-results-btn" @click="selectAllResults()">
+              {{ selectAllResultsLabel }}
+            </button>
+          </td>
         </tr>
         </thead>
         <tbody>
         <tr v-for="sourceMessage in displayedSourceMessages" v-bind:key="sourceMessage.id"
-            :class="{'sel': checkedSourceMessages.includes(sourceMessage.id)}">
+            :class="{'sel': checkedIds.has(sourceMessage.id)}">
           <td class="checkbox-cell">
             <input :id="'source-message-' + sourceMessage.id"
                    type="checkbox"
@@ -39,7 +53,8 @@
                    :title="t('Select')"
                    :value="sourceMessage.id"
                    :aria-labelledby="'source-message-label-' + sourceMessage.id + ' source-message-key-' + sourceMessage.id"
-                   v-model="checkedSourceMessages">
+                   :checked="checkedIds.has(sourceMessage.id)"
+                   @change="setChecked(sourceMessage.id, $event.target.checked)">
             <label :id="'source-message-label-' + sourceMessage.id"
                    :for="'source-message-' + sourceMessage.id"
                    @click="onSourceMessageCheckboxClick"><span class="visually-hidden">{{ t('Select') }}</span></label>
@@ -48,10 +63,12 @@
           <td>
             <div class="mobile-only cell-label">{{ t('Key') }}</div>
             <pre :id="'source-message-key-' + sourceMessage.id">{{ sourceMessage.message }}</pre>
+            <!-- The message of the templates is broken: fixed there, its translations can still be correct -->
+            <IcuWarning v-if="keyWarnings.has(sourceMessage.id)" class="icu-warning--key">{{ keyWarnings.get(sourceMessage.id) }}</IcuWarning>
           </td>
 
           <td v-for="language in checkedLanguages" v-bind:key="language.id"
-              :class="{'modified': sourceMessage.id in (modifiedMessages[language.id] ?? {})}">
+              :class="{'modified': sourceMessage.id in (modifiedMessages[language.id] ?? {}), 'has-warning': icuWarnings.has(`${sourceMessage.id}-${language.id}`)}">
             <div class="mobile-only cell-label">
               <span>{{ language.displayName }}</span>
               <span class="light" v-if="language.nativeName"> – {{ language.nativeName }}</span>
@@ -63,15 +80,21 @@
                         :aria-labelledby="'language-header-' + language.id + ' source-message-key-' + sourceMessage.id"
                         v-model="sourceMessage.languages[language.id]"
                         @input="change(sourceMessage, language)"
-                        :readonly="!savePermission || language.editable === false"
+                        :readonly="!savePermission || language.editable === false || isLoading"
                         :rows="getNumberOfLines(sourceMessage.languages[language.id])"
+                        :aria-describedby="icuWarnings.has(`${sourceMessage.id}-${language.id}`) ? `icu-warning-${sourceMessage.id}-${language.id}` : null"
                         autocomplete="off"></textarea>
-              <div class="language-label">{{ language.id }}</div>
+              <div class="language-label" aria-hidden="true">{{ language.id }}</div>
             </div>
+            <!-- Its placeholders don't match the message's, or its syntax is invalid: the values wouldn't be shown -->
+            <IcuWarning v-if="icuWarnings.has(`${sourceMessage.id}-${language.id}`)" :id="`icu-warning-${sourceMessage.id}-${language.id}`">
+              {{ icuWarnings.get(`${sourceMessage.id}-${language.id}`) }}
+            </IcuWarning>
           </td>
 
-          <td v-if="columns['dateCreated'].checked">
-            <span class="mobile-only-inline">{{ t('Date Created') }}: </span>{{ sourceMessage.dateCreated }}
+          <td v-for="column in checkedColumns" :key="column.key" class="date-column-cell">
+            <span class="mobile-only-inline">{{ t(column.name) }}: </span>
+            <time :datetime="sourceMessage[column.key]" :title="sourceMessage[column.key] ? `${sourceMessage[column.key]} UTC` : null">{{ formatDbDate(craft, sourceMessage[column.key]) }}</time>
           </td>
         </tr>
         </tbody>
@@ -83,7 +106,10 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useStore } from 'vuex';
-import { isBlank, readLocalStorage, searchable, useCraft } from '../helpers';
+import { formatDbDate, isBlank, readLocalStorage, searchable, useCraft } from '../helpers';
+import { icuProblems, icuProblemText, keyIcuProblemText } from '../icu';
+import { PER_PAGE_OPTIONS } from '../store/TranslationsStore';
+import IcuWarning from './IcuWarning.vue';
 
 const props = defineProps({
   currentCategory: String,
@@ -101,6 +127,9 @@ let loadRequest = 0;
 const isLoading = computed(() => store.state.isLoading);
 const isAdding = computed(() => store.state.isAdding);
 const isDeleting = computed(() => store.state.isDeleting);
+// Loading, adding or deleting. Only a load makes the fields read-only (it replaces the list): an add or a delete keeps the
+// other messages and their changes, so typing isn't dropped meanwhile
+const isBusy = computed(() => isLoading.value || isAdding.value || isDeleting.value);
 const category = computed(() => store.state.category);
 const languages = computed(() => store.state.languages);
 const sourceMessages = computed(() => store.state.sourceMessages);
@@ -111,23 +140,87 @@ const search = computed(() => store.state.search);
 const sortProperty = computed(() => store.state.sortProperty);
 const sortDirection = computed(() => store.state.sortDirection);
 const columns = computed(() => store.state.columns);
+// The date columns that are displayed
+const checkedColumns = computed(() => Object.values(columns.value).filter(column => column.checked));
 const displayedSourceMessages = computed(() => store.getters.displayedSourceMessages);
+const filteredSourceMessages = computed(() => store.state.filteredSourceMessages);
 const checkedSourceMessages = computed({
   get: () => store.state.checkedSourceMessages,
   set: value => store.commit('setCheckedSourceMessages', value),
 });
+// For the rows: looked up in a set, since every row is checked again when the list renders (e.g. on each key typed), and
+// the selection can have every result of the category
+const checkedIds = computed(() => new Set(checkedSourceMessages.value));
+
+function setChecked (id, checked) {
+  if (checked && !checkedIds.value.has(id)) {
+    checkedSourceMessages.value = [...checkedSourceMessages.value, id];
+  } else if (!checked && checkedIds.value.has(id)) {
+    checkedSourceMessages.value = checkedSourceMessages.value.filter(checkedId => checkedId !== id);
+  }
+}
 const checkedLanguages = computed(() => languages.value.filter(lang => lang.checked === true));
 // The saved translations, indexed by source message ID
 const originalSourceMessagesById = computed(() => new Map(store.state.originalSourceMessages.map(sourceMessage => [sourceMessage.id, sourceMessage])));
 
+// The state of the "Select all" checkbox, for the displayed messages (the selection can also have messages of other pages)
 const ariaChecked = computed(() => {
-  if (checkedSourceMessages.value.length === 0) {
+  const displayedChecked = displayedSourceMessages.value.filter(sourceMessage => checkedIds.value.has(sourceMessage.id)).length;
+  if (displayedChecked === 0) {
     return 'false';
   }
-  return displayedSourceMessages.value.every(sourceMessage => checkedSourceMessages.value.includes(sourceMessage.id))
-    ? 'true'
-    : 'mixed';
+  return displayedChecked === displayedSourceMessages.value.length ? 'true' : 'mixed';
 });
+
+const allFilteredSelected = computed(() => filteredSourceMessages.value.length > 0 && checkedSourceMessages.value.length === filteredSourceMessages.value.length);
+// Offered when the whole page is selected and other pages have results
+const selectionBanner = computed(() => {
+  if (ariaChecked.value !== 'true' || filteredSourceMessages.value.length <= displayedSourceMessages.value.length) {
+    return null;
+  }
+  if (allFilteredSelected.value) {
+    return t('All {total, plural, =1{# result is} other{# results are}} selected.', { total: filteredSourceMessages.value.length });
+  }
+  return t('All {count, plural, =1{# result on this page is} other{# results on this page are}} selected.', { count: displayedSourceMessages.value.length });
+});
+const selectAllResultsLabel = computed(() => t('Select all {total, plural, =1{# result} other{# results}}', { total: filteredSourceMessages.value.length }));
+// The checkbox, the key, the languages and the dates
+const columnCount = computed(() => 2 + checkedLanguages.value.length + checkedColumns.value.length);
+
+// The problems of the placeholders of the displayed translations, by "<source message ID>-<language ID>": a text for each
+// field
+const icuWarnings = computed(() => {
+  const warnings = new Map();
+  for (const sourceMessage of displayedSourceMessages.value) {
+    for (const language of checkedLanguages.value) {
+      const problems = icuProblems(sourceMessage.message, sourceMessage.languages[language.id]);
+      if (problems.length > 0) {
+        warnings.set(`${sourceMessage.id}-${language.id}`, problems.map(problem => icuProblemText(t, problem)).join(' '));
+      }
+    }
+  }
+  return warnings;
+});
+
+// The displayed messages with an error, by source message ID
+const keyWarnings = computed(() => {
+  const warnings = new Map();
+  for (const sourceMessage of displayedSourceMessages.value) {
+    const warning = keyIcuProblemText(t, sourceMessage.message ?? '');
+    if (warning) {
+      warnings.set(sourceMessage.id, warning);
+    }
+  }
+  return warnings;
+});
+
+function selectAllResults () {
+  store.commit('setCheckedSourceMessages', filteredSourceMessages.value.map(sourceMessage => sourceMessage.id));
+}
+
+function clearSelection () {
+  store.commit('setCheckedSourceMessages', []);
+}
 
 function changeCategory () {
   store.commit('setLanguages', []);
@@ -173,8 +266,14 @@ function loadSourceMessages () {
 
 function loadColumns () {
   const localStorageColumns = readLocalStorage('admin-translations-columns');
-  if (localStorageColumns) {
-    store.commit('setColumns', localStorageColumns);
+  // Only the choices of the known columns: a column added since (e.g. Date Updated) has its default
+  if (localStorageColumns && typeof localStorageColumns === 'object') {
+    store.commit('setColumns', Object.fromEntries(Object.entries(store.state.columns).map(([key, column]) =>
+      [key, { ...column, checked: typeof localStorageColumns[key]?.checked === 'boolean' ? localStorageColumns[key].checked : column.checked }])));
+  }
+  const localStoragePerPage = readLocalStorage('admin-translations-per-page');
+  if (PER_PAGE_OPTIONS.includes(localStoragePerPage)) {
+    store.commit('setPerPage', localStoragePerPage);
   }
 }
 
@@ -237,19 +336,17 @@ function ariaSort (property) {
 }
 
 function changeSort (property) {
-  if (sortProperty.value !== property) {
-    store.commit('setSortProperty', property);
-    store.commit('setSortDirection', 'asc');
-  } else {
-    store.commit('setSortDirection', sortDirection.value === 'asc' ? 'desc' : 'asc');
-  }
+  const direction = sortProperty.value === property && sortDirection.value === 'asc' ? 'desc' : 'asc';
+  store.commit('setSort', { property, direction });
   store.commit('setPage', 1);
 }
 
-// Selects the displayed messages, or clears the selection
+// Selects the displayed messages (keeping the ones of other pages), or clears the whole selection when some are selected
 function toggleCheckedSourceMessages () {
-  const checked = checkedSourceMessages.value.length === 0 ? displayedSourceMessages.value.map(sourceMessage => sourceMessage.id) : [];
-  store.commit('setCheckedSourceMessages', checked);
+  const displayedIds = displayedSourceMessages.value.map(sourceMessage => sourceMessage.id);
+  const displayed = new Set(displayedIds);
+  const others = checkedSourceMessages.value.filter(id => !displayed.has(id));
+  store.commit('setCheckedSourceMessages', ariaChecked.value === 'false' ? [...others, ...displayedIds] : []);
 }
 
 function getNumberOfLines (str) {
@@ -296,11 +393,11 @@ watch([search, emptyMessages], () => {
   store.commit('setPage', 1);
 });
 watch(languages, filterSourceMessages, { deep: true });
-// The actions only apply to the selected messages that are displayed, not to the ones of other pages or hidden by the search
-// and filters, which the user can't see
-watch(displayedSourceMessages, (displayed) => {
-  const displayedIds = new Set(displayed.map(sourceMessage => sourceMessage.id));
-  const checked = checkedSourceMessages.value.filter(id => displayedIds.has(id));
+// The actions apply to the selected messages of every page (the footer tells how many), but not to the ones hidden by the
+// search and filters, or deleted
+watch(filteredSourceMessages, (filtered) => {
+  const filteredIds = new Set(filtered.map(sourceMessage => sourceMessage.id));
+  const checked = checkedSourceMessages.value.filter(id => filteredIds.has(id));
   if (checked.length < checkedSourceMessages.value.length) {
     store.commit('setCheckedSourceMessages', checked);
   }
@@ -316,6 +413,8 @@ function onTranslationsSaved ({ messages: savedMessages, loadCount }) {
   // Loaded again during the request (e.g. after leaving the category and coming back): the loaded values can be the ones
   // before the save
   const reloaded = loadCount !== store.state.loadCount;
+  // Like the dates of the database (UTC)
+  const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
 
   // Only the sent translations are saved, the ones changed during the request stay modified
   for (const sourceMessage of sourceMessages.value) {
@@ -326,6 +425,8 @@ function onTranslationsSaved ({ messages: savedMessages, loadCount }) {
           sourceMessage.languages[languageId] = savedTranslation;
         }
         originalSourceMessagesById.value.get(sourceMessage.id).languages[languageId] = savedTranslation;
+        sourceMessage.dateUpdated = now;
+        originalSourceMessagesById.value.get(sourceMessage.id).dateUpdated = now;
         change(sourceMessage, { id: languageId });
       }
     }
@@ -367,6 +468,23 @@ table.data.translate-table tr td.modified {
 
 .translate-table .date-column {
   width: 190px;
+}
+
+.select-all-banner td {
+  text-align: center;
+  background-color: $grey050;
+}
+
+.select-all-banner .btn {
+  margin-left: 8px;
+}
+
+table.data.translate-table tr td.has-warning textarea {
+  border-color: var(--warning-color, #{$yellow700});
+}
+
+.icu-warning--key {
+  font-weight: normal;
 }
 
 table.data.translate-table td.checkbox-cell input.checkbox,

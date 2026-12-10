@@ -29,6 +29,14 @@ class DbHelper
     }
 
     /**
+     * Returns whether a translation fits in its column: not longer than a TEXT column on MySQL and MariaDB.
+     */
+    public static function canStoreTranslation(string $translation): bool
+    {
+        return strlen($translation) <= self::MYSQL_TEXT_MAX_BYTES || !Craft::$app->getDb()->getIsMysql();
+    }
+
+    /**
      * Returns a column to compare case and accent sensitively: MySQL and MariaDB compare the strings insensitively.
      */
     public static function caseSensitiveComparisonString(string $column): string

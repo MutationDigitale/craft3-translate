@@ -364,28 +364,157 @@ describe('the translations list', () => {
     expect(displayedKeys(wrapper)).toEqual(['Crème brûlée']);
   });
 
-  it('only keeps the selected messages that are displayed', async () => {
-    const { wrapper } = await mountList(items(50));
+  it('keeps the selection across pages, offers to select every result, and drops the messages a search hides', async () => {
+    const { wrapper, craft } = await mountList(items(60));
     const header = wrapper.find('th.checkbox-cell');
 
     await header.trigger('click');
-    expect(store.state.checkedSourceMessages).toHaveLength(40);
+    expect(store.state.checkedSourceMessages).toHaveLength(50);
     expect(header.attributes('aria-checked')).toBe('true');
+    // The results of the other pages can be selected too
+    expect(wrapper.find('.select-all-banner').exists()).toBe(true);
+    expect(craft.t).toHaveBeenCalledWith('translations-admin', expect.stringContaining('on this page'), { count: 50 });
+    await wrapper.find('.select-all-results-btn').trigger('click');
+    expect(store.state.checkedSourceMessages).toHaveLength(60);
+    expect(craft.t).toHaveBeenCalledWith('translations-admin', expect.stringContaining('selected.'), { total: 60 });
+    await wrapper.find('.clear-all-btn').trigger('click');
+    expect(store.state.checkedSourceMessages).toEqual([]);
+    await header.trigger('click');
+    await wrapper.find('.select-all-results-btn').trigger('click');
 
-    // The selected messages of the first page can't be deleted from the second one
+    // Still selected on the second page
     store.commit('setPage', 2);
     await flushPromises();
-    expect(store.state.checkedSourceMessages).toEqual([]);
-    expect(header.attributes('aria-checked')).toBe('false');
+    expect(store.state.checkedSourceMessages).toHaveLength(60);
+    expect(header.attributes('aria-checked')).toBe('true');
 
-    // Nor once a search hides them
+    // Unchecking "Select all" clears the whole selection, and checking it again selects the page
+    await header.trigger('click');
+    expect(store.state.checkedSourceMessages).toEqual([]);
+    await header.trigger('click');
+    expect(store.state.checkedSourceMessages).toHaveLength(10);
+
+    // Not the ones a search hides
     store.commit('setPage', 1);
     await flushPromises();
+    // None of this page is selected: it's added to the selection of the second page
+    expect(header.attributes('aria-checked')).toBe('false');
     await header.trigger('click');
+    expect(store.state.checkedSourceMessages).toHaveLength(60);
     store.commit('setSearch', 'Item 00');
     await flushPromises();
     expect(checkedIds()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(header.attributes('aria-checked')).toBe('true');
+  });
+
+  it('warns under a translation whose placeholders would not be replaced, while it is typed', async () => {
+    const { wrapper } = await mountList([sourceMessage(1, 'Hello {name}', { en: 'Hello {name}', fr: 'Bonjour {name}' })]);
+    expect(wrapper.find('.icu-warning').exists()).toBe(false);
+
+    const field = textarea(wrapper, 'Hello {name}', 'fr');
+    await input(field, 'Bonjour {nom}');
+
+    const warning = wrapper.find('.icu-warning');
+    expect(warning.text()).toContain('“{nom}” isn’t a placeholder of the message');
+    expect(warning.text()).toContain('The “{name}” placeholder of the message is missing.');
+    expect(field.attributes('aria-describedby')).toBe(warning.attributes('id'));
+
+    // Not formatted with ICU on Craft 5: the apostrophe is shown as it is
+    await input(field, "L'{name}");
+    expect(wrapper.find('.icu-warning').exists()).toBe(false);
+    expect(field.attributes('aria-describedby')).toBeUndefined();
+  });
+
+  it('warns about a message with an error', async () => {
+    const { wrapper } = await mountList([sourceMessage(1, "{n, number} l'{site}"), sourceMessage(2, 'Fine {name}')]);
+
+    expect(wrapper.findAll('.icu-warning--key')).toHaveLength(1);
+    expect(wrapper.find('.icu-warning--key').text()).toContain('This message has an error');
+  });
+
+  it('shows the Date Updated column only when it is chosen, and sorts by it', async () => {
+    const messages = [
+      { ...sourceMessage(1, 'Old'), dateUpdated: '2026-01-02 00:00:00' },
+      { ...sourceMessage(2, 'New'), dateUpdated: '2026-03-01 00:00:00' },
+    ];
+    const { wrapper } = await mountList(messages);
+    const headers = () => wrapper.findAll('thead th.date-column').map(th => th.text().trim());
+
+    expect(headers()).toEqual(['Date Created']);
+    await store.dispatch('updateColumns', { ...store.state.columns, dateUpdated: { ...store.state.columns.dateUpdated, checked: true } });
+    expect(headers()).toEqual(['Date Created', 'Date Updated']);
+    // Sorted by key: New, then Old
+    expect(wrapper.findAll('tbody tr')[0].findAll('time')[1].attributes('datetime')).toBe('2026-03-01 00:00:00');
+
+    await wrapper.findAll('thead th.date-column')[1].find('button').trigger('click');
+    expect(store.state.sortProperty).toBe('dateUpdated');
+    await flushPromises();
+    expect(displayedKeys(wrapper)).toEqual(['Old', 'New']);
+  });
+
+  it('shows the dates in the time zone and language of the user', async () => {
+    const { wrapper, craft } = await mountList([sourceMessage(1, 'Hello', {}, '2026-01-01 03:30:00')]);
+    craft.language = 'fr-CA';
+    craft.timezone = 'America/Toronto';
+    await wrapper.vm.$forceUpdate();
+    await flushPromises();
+
+    const time = wrapper.find('tbody time');
+    expect(time.attributes('datetime')).toBe('2026-01-01 03:30:00');
+    // 03:30 UTC is 22:30 the day before in Toronto
+    expect(time.text()).toContain('31 déc. 2025');
+    expect(time.text()).toContain('22 h 30');
+  });
+
+  it('keeps the Date Updated column hidden with the columns chosen before it existed', async () => {
+    localStorage.setItem('admin-translations-columns', JSON.stringify({ dateCreated: { key: 'dateCreated', name: 'Date Created', checked: false } }));
+    const { wrapper } = await mountList([sourceMessage(1, 'Hello')]);
+
+    expect(store.state.columns.dateCreated.checked).toBe(false);
+    expect(store.state.columns.dateUpdated.checked).toBe(false);
+    expect(wrapper.findAll('thead th.date-column')).toHaveLength(0);
+  });
+
+  it('uses the number of messages per page chosen before', async () => {
+    localStorage.setItem('admin-translations-per-page', '100');
+    await mountList(items(120));
+    expect(store.state.perPage).toBe(100);
+    expect(store.getters.displayedSourceMessages).toHaveLength(100);
+  });
+
+  it('updates the Date Updated of the saved messages', async () => {
+    const { wrapper, emitter } = await mountList([{ ...sourceMessage(1, 'Hello'), dateUpdated: '2026-01-01 00:00:00' }]);
+    await textarea(wrapper, 'Hello', 'fr').setValue('Bonjour');
+
+    emitter.emit('translations-saved', { messages: { fr: { 1: 'Bonjour' } }, loadCount: store.state.loadCount });
+
+    expect(store.state.sourceMessages[0].dateUpdated > '2026-01-01 00:00:00').toBe(true);
+    expect(store.state.sourceMessages[0].dateUpdated).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+  });
+
+  it('keeps the fields editable while messages are added or deleted, but not while loading', async () => {
+    const { wrapper } = await mountList([sourceMessage(1, 'Busy')]);
+    expect(wrapper.find('[role=status]').text()).toBe('');
+
+    store.commit('setIsAdding', true);
+    await wrapper.vm.$nextTick();
+    expect(textarea(wrapper, 'Busy', 'fr').attributes('readonly')).toBeUndefined();
+    expect(wrapper.find('.elements').attributes('aria-busy')).toBe('true');
+    store.commit('setIsAdding', false);
+    store.commit('setIsDeleting', true);
+    await wrapper.vm.$nextTick();
+    expect(textarea(wrapper, 'Busy', 'fr').attributes('readonly')).toBeUndefined();
+    store.commit('setIsDeleting', false);
+
+    // Tells the screen readers when it loads
+    store.commit('setIsLoading', true);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role=status]').text()).toBe('Loading translations');
+    expect(textarea(wrapper, 'Busy', 'fr').attributes('readonly')).toBeDefined();
+    store.commit('setIsLoading', false);
+    await wrapper.vm.$nextTick();
+    expect(textarea(wrapper, 'Busy', 'fr').attributes('readonly')).toBeUndefined();
+    expect(wrapper.find('.elements').attributes('aria-busy')).toBeUndefined();
   });
 
   it('shows the select all checkbox as mixed when only some messages are selected', async () => {

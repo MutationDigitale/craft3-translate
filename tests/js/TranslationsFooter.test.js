@@ -154,7 +154,7 @@ describe('the footer', () => {
   });
 
   it('paginates the messages', async () => {
-    setSourceMessages(items(130));
+    setSourceMessages(items(160));
     const { wrapper } = mountComponent(TranslationsFooter, permissions);
     const pageNumbers = () => wrapper.findAll('.page-number').map(b => b.text());
 
@@ -167,17 +167,17 @@ describe('the footer', () => {
     expect(wrapper.find('.page-number.active').attributes('aria-current')).toBe('page');
 
     // Fewer messages: back to the new last page
-    store.commit('setFilteredSourceMessages', store.state.sourceMessages.slice(0, 50));
+    store.commit('setFilteredSourceMessages', store.state.sourceMessages.slice(0, 60));
     await flushPromises();
     expect(store.state.page).toBe(2);
-    expect(wrapper.find('.page-info').text()).toContain('41-50');
+    expect(wrapper.find('.page-info').text()).toContain('51-60');
   });
 
   it('tells the displayed messages in one translatable text', () => {
-    setSourceMessages(items(45));
+    setSourceMessages(items(55));
     const { craft } = mountComponent(TranslationsFooter, permissions);
 
-    expect(craft.t).toHaveBeenCalledWith('translations-admin', '{first}-{last} of {total, plural, =1{# translation} other{# translations}}', { first: 1, last: 40, total: 45 });
+    expect(craft.t).toHaveBeenCalledWith('translations-admin', '{first}-{last} of {total, plural, =1{# translation} other{# translations}}', { first: 1, last: 50, total: 55 });
   });
 
   it('keeps the selection of another category when a deletion completes after changing category', async () => {
@@ -198,5 +198,29 @@ describe('the footer', () => {
 
     expect(store.state.checkedSourceMessages).toEqual([7]);
     expect(store.state.sourceMessages.map(s => s.id)).toEqual([1, 7]);
+  });
+
+  it('chooses the number of translations per page, remembered by the browser', async () => {
+    setSourceMessages(items(120));
+    store.commit('setPage', 2);
+    const { wrapper } = mountComponent(TranslationsFooter, permissions);
+
+    await wrapper.find('.per-page select').setValue('100');
+
+    expect(store.state.perPage).toBe(100);
+    expect(store.state.page).toBe(1);
+    expect(JSON.parse(localStorage.getItem('admin-translations-per-page'))).toBe(100);
+    expect(wrapper.findAll('.page-number').map(b => b.text())).toEqual(['1', '2']);
+  });
+
+  it('tells how many translations are selected, also on other pages', async () => {
+    setSourceMessages(items(60));
+    const { wrapper, craft } = mountComponent(TranslationsFooter, permissions);
+    expect(wrapper.find('.selection-count').text()).toBe('');
+
+    store.commit('setCheckedSourceMessages', [1, 55]);
+    await flushPromises();
+
+    expect(craft.t).toHaveBeenCalledWith('translations-admin', '{count, plural, =1{# translation selected} other{# translations selected}}', { count: 2 });
   });
 });

@@ -20,6 +20,8 @@ This plugins adds a control panel interface for your clients to edit your static
 
 - GraphQL support to query your translations.
 
+- Tools for Craft's MCP server (Craft 5.12 and later), so AI agents can read and save the translations (see [MCP](#mcp)).
+
 - The control panel interface is available in English and French.
 
 ## Requirements
@@ -116,6 +118,15 @@ php craft translations-admin/utilities/delete   # Delete all database translatio
 ```
 
 The `import`, `export` and `parse` commands handle every category, and every site language for `import` and `export`, unless they're given some with `--category` and `--language` (comma-separated for more than one, e.g. `php craft translations-admin/utilities/export --category=site --language=fr,fr-CA`).
+
+## MCP
+
+With Craft 5.12 and later, Craft's MCP server gets the translations tools of the plugin, with the permissions of the user (who needs **Access the control panel** and **Access Translations**):
+- `translations_overview`: the categories and languages, with the number of empty translations
+- `translations_search`: the messages of a category and their translations (by text, or empty in a language)
+- `translations_save`: saves translations of a category in one language (with the **Save translations** permission and the language's). Only the empty translations are filled, unless the existing ones are replaced. It's marked as destructive, so the MCP clients can ask the user before it runs
+
+E.g. ask an agent connected to the MCP server (or to `php craft mcp/serve --user=<username>`) to "translate the empty French translations of the site category". The earlier versions of Craft don't have the MCP server: the plugin works the same without it.
 
 ## GraphQL
 

@@ -8,10 +8,10 @@ describe('the store', () => {
   it('sorts the keys like localeCompare()', () => {
     setSourceMessages([sourceMessage(1, 'Item 10'), sourceMessage(2, 'Item 2'), sourceMessage(3, 'item 1'), sourceMessage(4, 'Élément')]);
 
-    expect(keys(store.getters.sortedSourceMessages)).toEqual(['Élément', 'item 1', 'Item 10', 'Item 2']);
+    expect(keys(store.state.filteredSourceMessages)).toEqual(['Élément', 'item 1', 'Item 10', 'Item 2']);
 
-    store.commit('setSortDirection', 'desc');
-    expect(keys(store.getters.sortedSourceMessages)).toEqual(['Item 2', 'Item 10', 'item 1', 'Élément']);
+    store.commit('setSort', { property: store.state.sortProperty, direction: 'desc' });
+    expect(keys(store.state.filteredSourceMessages)).toEqual(['Item 2', 'Item 10', 'item 1', 'Élément']);
   });
 
   it('sorts by date', () => {
@@ -20,19 +20,38 @@ describe('the store', () => {
       sourceMessage(2, 'A', {}, '2026-01-01 09:00:00'),
       sourceMessage(3, 'C', {}, '2026-01-01 10:00:00'),
     ]);
-    store.commit('setSortProperty', 'dateCreated');
+    store.commit('setSort', { property: 'dateCreated', direction: 'asc' });
 
-    expect(keys(store.getters.sortedSourceMessages)).toEqual(['A', 'C', 'B']);
+    expect(keys(store.state.filteredSourceMessages)).toEqual(['A', 'C', 'B']);
+  });
+
+  it('keeps the order when a message changes (e.g. its date when it\'s saved), until the list is sorted or filtered again', () => {
+    setSourceMessages([
+      sourceMessage(1, 'A', {}, '2026-01-01 09:00:00'),
+      sourceMessage(2, 'B', {}, '2026-02-01 09:00:00'),
+      sourceMessage(3, 'C', {}, '2026-03-01 09:00:00'),
+    ]);
+    store.commit('setSort', { property: 'dateCreated', direction: 'asc' });
+    expect(keys(store.state.filteredSourceMessages)).toEqual(['A', 'B', 'C']);
+
+    // Saved: stays where it's edited
+    store.state.sourceMessages[0].dateCreated = '2026-04-01 09:00:00';
+    expect(keys(store.state.filteredSourceMessages)).toEqual(['A', 'B', 'C']);
+
+    store.commit('setSort', { property: store.state.sortProperty, direction: 'desc' });
+    expect(keys(store.state.filteredSourceMessages)).toEqual(['A', 'C', 'B']);
+    store.commit('setFilteredSourceMessages', store.state.sourceMessages.slice(1));
+    expect(keys(store.state.filteredSourceMessages)).toEqual(['C', 'B']);
   });
 
   it('displays a page of the sorted messages', () => {
-    setSourceMessages(items(45).reverse());
+    setSourceMessages(items(55).reverse());
 
-    expect(store.getters.displayedSourceMessages).toHaveLength(40);
+    expect(store.getters.displayedSourceMessages).toHaveLength(50);
     expect(store.getters.displayedSourceMessages[0].message).toBe('Item 001');
 
     store.commit('setPage', 2);
-    expect(keys(store.getters.displayedSourceMessages)).toEqual(['Item 041', 'Item 042', 'Item 043', 'Item 044', 'Item 045']);
+    expect(keys(store.getters.displayedSourceMessages)).toEqual(['Item 051', 'Item 052', 'Item 053', 'Item 054', 'Item 055']);
   });
 
   it('removes the removed messages from the selection', async () => {

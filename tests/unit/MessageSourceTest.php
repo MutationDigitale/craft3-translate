@@ -7,6 +7,8 @@ use craft\fields\PlainText;
 use craft\web\View;
 use mutation\translate\models\Settings;
 use mutation\translate\services\DbMessageSource;
+use yii\queue\ExecEvent;
+use yii\queue\Queue;
 
 class MessageSourceTest extends TestCase
 {
@@ -23,6 +25,27 @@ class MessageSourceTest extends TestCase
 
         $this->assertSame('Bonjour', Craft::t('site', 'Hello', [], 'fr-CA'));
         $this->assertSame('Hello', Craft::t('site', 'Hello', [], 'en-US'), 'Untranslated messages fall back to the key');
+    }
+
+    public function testEachQueueJobReadsTheTranslationsAgain(): void
+    {
+        $this->plugin()->messages->addMessage('Hello', 'site', ['fr-CA' => 'Bonjour']);
+        $this->assertSame('Bonjour', Craft::t('site', 'Hello', [], 'fr-CA'));
+        $appSource = Craft::$app->getI18n()->getMessageSource('app');
+
+        // Saved by another process (e.g. in the control panel) while a queue worker runs
+        Craft::$app->getDb()->createCommand()
+            ->update('{{%message}}', ['translation' => 'Salut'], ['id' => $this->sourceMessageIds('Hello')[0], 'language' => 'fr-CA'])
+            ->execute();
+        $this->assertSame('Bonjour', Craft::t('site', 'Hello', [], 'fr-CA'), 'The process keeps the translations it loaded');
+
+        $queue = Craft::$app->getQueue();
+        $this->assertInstanceOf(Queue::class, $queue);
+        $queue->trigger(Queue::EVENT_BEFORE_EXEC, new ExecEvent(['id' => '1', 'attempt' => 1]));
+
+        $this->assertSame('Salut', Craft::t('site', 'Hello', [], 'fr-CA'), 'The next job reads the translations again');
+        $this->assertInstanceOf(DbMessageSource::class, Craft::$app->getI18n()->getMessageSource('site'));
+        $this->assertSame($appSource, Craft::$app->getI18n()->getMessageSource('app'), 'Not the message sources of the other categories');
     }
 
     public function testMissingTranslationsAreAdded(): void

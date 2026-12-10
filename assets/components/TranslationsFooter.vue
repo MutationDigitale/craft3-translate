@@ -35,9 +35,17 @@
       <div class="page-info">
         {{ pageInfo }}
       </div>
+
+      <div class="select small per-page">
+        <select :aria-label="t('Translations per page')" :value="perPage" @change="setPerPage(Number($event.target.value))">
+          <option v-for="option in PER_PAGE_OPTIONS" :key="option" :value="option">{{ option }}</option>
+        </select>
+      </div>
     </div>
   </div>
   <div class="flex">
+    <!-- The selection can have messages of other pages. Always in the page, so the screen readers announce its changes -->
+    <span class="light selection-count" role="status">{{ selectionCount }}</span>
     <button v-show="checkedSourceMessages.length === 0 && copiedMessages.length > 0 && copiedMessagesCategory !== category"
             v-if="addPermission"
             type="button"
@@ -79,6 +87,7 @@
 import { computed, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import { clone, postAction, useCraft } from '../helpers';
+import { PER_PAGE_OPTIONS } from '../store/TranslationsStore';
 
 defineProps({
   addPermission: Boolean,
@@ -101,6 +110,9 @@ const category = computed(() => store.state.category);
 const filteredSourceMessages = computed(() => store.state.filteredSourceMessages);
 const checkedSourceMessages = computed(() => store.state.checkedSourceMessages);
 const displayedSourceMessages = computed(() => store.getters.displayedSourceMessages);
+const selectionCount = computed(() => checkedSourceMessages.value.length > 0
+  ? t('{count, plural, =1{# translation selected} other{# translations selected}}', { count: checkedSourceMessages.value.length })
+  : '');
 
 // The positions of the first and last displayed messages (e.g. 41-80 on the second page)
 const firstDisplayed = computed(() => displayedSourceMessages.value.length > 0 ? (page.value - 1) * perPage.value + 1 : 0);
@@ -131,6 +143,12 @@ watch(lastPage, () => {
 
 function setPage (value) {
   store.commit('setPage', value);
+}
+
+function setPerPage (value) {
+  if (PER_PAGE_OPTIONS.includes(value)) {
+    store.dispatch('updatePerPage', value);
+  }
 }
 
 function deleteMessages () {
@@ -250,6 +268,10 @@ function exportMessages () {
 
 <style lang="scss" scoped>
 @use "craftcms-sass/mixins" as *;
+
+.per-page {
+  margin-left: 8px;
+}
 
 .page-number.active {
   pointer-events: none;

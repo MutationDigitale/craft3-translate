@@ -29,7 +29,10 @@ class PermissionsMigrationTest extends TestCase
         $projectConfig->set('plugins.translations-admin.schemaVersion', '1.3.0');
         $projectConfig->saveModifiedConfigData();
         $projectConfig->writeYamlFiles(true);
-        $projectConfig->forgetLoadedConfig();
+        // Not in Craft 5.6, which reads the YAML files again anyway
+        if (method_exists($projectConfig, 'forgetLoadedConfig')) {
+            $projectConfig->forgetLoadedConfig();
+        }
 
         $this->assertNotFalse((new m261210_000000_update_permissions())->up());
 

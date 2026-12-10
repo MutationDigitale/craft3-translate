@@ -18,6 +18,11 @@
 - Add the `php craft translations-admin/utilities/parse` command, which parses the templates like the utility, e.g. in a deploy script
 - The `import`, `export` and `parse` commands can be given the categories and languages to handle, like the utilities (e.g. `--category=site --language=fr,fr-CA`): all of them by default
 - Saving translations that someone else changed since the page was loaded shows them in a dialog, to keep theirs or save yours, instead of replacing them. The changes to messages someone else deleted meanwhile are dropped, with a notice
+- **Craft's MCP server** (Craft 5.12 and later) can read and save the translations (`translations_overview`, `translations_search` and `translations_save` tools), with the permissions of the user (who needs "Access the control panel" and "Access Translations"): e.g. "translate the empty French translations of the site category". Saving only fills the empty translations unless asked to replace them. Nothing changes with the earlier versions of Craft
+- The messages page warns while a translation is typed when its placeholders wouldn't be replaced (e.g. `{nom}` instead of the message's `{name}`, a missing `}`, or an apostrophe that makes a placeholder a text in a message formatted with ICU): the site would show the text as it is. A message with such an error is also pointed out
+- A **Date Updated** column on the messages page (hidden by default, in the Columns menu): the last change of the message or of one of its translations, sortable
+- Choose 50, 100 or 250 translations per page on the messages page, remembered by the browser
+- Once the whole page is selected, **Select all N results** selects the messages of every page (matching the search and filters) for the actions, copying and exporting. The footer tells how many are selected
 
 ### Changed
 - The "Add translations" and "Delete translations" permissions are now named "Add messages" and "Delete messages"
@@ -29,6 +34,11 @@
 - Saving translations and importing CSV or PHP files write the translations in batches: e.g. saving 5,000 translations takes about 90 ms instead of 1.1 s, and importing them about 160 ms instead of 1.4 s
 - Adding and pasting messages insert their translations in one query instead of two for each language: e.g. pasting 200 messages in a site with two languages takes about 0.7 s instead of 0.9 s
 - The messages page and the exports read the messages in batches: a category of 20,000 messages takes about 25% less memory
+- The dates of the messages page are shown in the time zone and the language of the user, instead of the database's (UTC)
+- The messages page shows 50 translations per page by default, instead of 40
+- The selection of the messages page is kept when the page changes; only the messages hidden by the search and filters (or deleted) leave it
+- A saved translation stays where it is while the list is sorted by date, until it's sorted or filtered again
+- The fields of the messages page are read-only while the category loads, and the screen readers are told it's loading
 
 ### Removed
 - Remove the "Change translations settings" permission: the settings are saved in the project config, so like Craft's settings they're only for admins (and read-only where admin changes are disallowed)
@@ -42,6 +52,7 @@
 - Fix a translation starting with an apostrophe and a line break losing its apostrophe when exported to CSV and imported back: the values starting with a line break now also start with an apostrophe in the CSV export
 - Fix Shift-click on the messages page replacing the selection with the range: it now adds the range to the selection, or removes it when unchecking
 - Fix the "Empty messages" filter and the unsaved changes treating a translation of only non-breaking spaces as empty, unlike the server
+- Fix the queue jobs of a long-running worker (e.g. `php craft queue/listen`) translating with the database translations of when the worker read them: each job reads them again
 
 ## 4.3.0 - 2026-12-01
 

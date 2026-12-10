@@ -7,6 +7,7 @@ use craft\db\Query;
 use craft\helpers\Db;
 use craft\helpers\StringHelper;
 use DateTime;
+use mutation\translate\helpers\DbHelper;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\models\Message;
 use mutation\translate\models\Settings;
@@ -113,6 +114,35 @@ class MessagesService extends Component
     }
 
     /**
+     * Saves translations of a language only where they're still empty: not the ones saved meanwhile by someone else. The
+     * source messages that don't exist anymore are skipped.
+     *
+     * @param array<int, string> $translations Indexed by source message ID
+     * @return int[] The IDs of the saved translations
+     */
+    public function fillEmptyTranslations(string $language, array $translations): array
+    {
+        $rows = [];
+        foreach ($translations as $id => $translation) {
+            $translation = Message::normalizeTranslation($translation);
+            if ($translation !== null) {
+                $rows[] = ['id' => (int)$id, 'language' => $language, 'translation' => $translation];
+            }
+        }
+        if ($rows === []) {
+            return [];
+        }
+
+        $saved = Craft::$app->getDb()->transaction(fn() => $this->fillEmptyRows($rows));
+        if ($saved !== []) {
+            $this->invalidateCaches();
+            $this->trigger(self::EVENT_AFTER_SAVE_MESSAGES, new Event());
+        }
+
+        return array_values(array_unique(array_column($saved, 'id')));
+    }
+
+    /**
      * Adds or updates messages and their translations in a category.
      *
      * @param array $messages A list of `['message' => string, 'languages' => [language => translation]]`
@@ -214,6 +244,17 @@ class MessagesService extends Component
      */
     private function fillEmptyRows(array $rows): array
     {
+        // Not the translations too long for the database: MySQL would cut them when inserting a row (`INSERT IGNORE`), and
+        // report them saved
+        $rows = array_values(array_filter($rows, function(array $row) {
+            if (DbHelper::canStoreTranslation((string)$row['translation'])) {
+                return true;
+            }
+            Craft::warning("Skipped the {$row['language']} translation of the message {$row['id']}: it's too long for the database.", __METHOD__);
+
+            return false;
+        }));
+
         $db = Craft::$app->getDb();
         $saved = [];
         foreach (array_chunk($rows, self::BATCH_SIZE) as $batch) {

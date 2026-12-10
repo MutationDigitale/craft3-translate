@@ -10,6 +10,7 @@ use mutation\translate\models\Message;
 use mutation\translate\models\SourceMessage;
 use yii\base\Component;
 use yii\db\Exception as DbException;
+use yii\db\Expression;
 use yii\db\IntegrityException;
 
 class SourceMessageService extends Component
@@ -21,9 +22,81 @@ class SourceMessageService extends Component
         return array_map(fn($sourceMessage) => [
             'id' => $sourceMessage['id'],
             'dateCreated' => $sourceMessage['dateCreated'],
+            'dateUpdated' => $sourceMessage['dateUpdated'],
             'message' => $sourceMessage['message'],
             'languages' => $sourceMessage['languages'],
         ], $sourceMessages);
+    }
+
+    /**
+     * Returns the number of messages of categories.
+     *
+     * @param string[] $categories
+     * @return array<string, int> By category
+     */
+    public function getMessageCounts(array $categories): array
+    {
+        if ($categories === []) {
+            return [];
+        }
+
+        $counts = (new Query())
+            ->select(['category', 'total' => 'COUNT(*)'])
+            ->from(SourceMessage::tableName())
+            ->where(['category' => $categories])
+            ->groupBy(['category'])
+            ->pairs();
+
+        return array_combine($categories, array_map(fn(string $category) => (int)($counts[$category] ?? 0), $categories));
+    }
+
+    /**
+     * Returns the number of empty translations of the messages, by category and language: the ones without a translation, or
+     * a blank one.
+     *
+     * @param string[] $categories
+     * @param string[] $languages
+     * @return array<string, array<string, int>> By category and language
+     */
+    public function getEmptyCounts(array $categories, array $languages): array
+    {
+        if ($categories === [] || $languages === []) {
+            return [];
+        }
+
+        $totals = $this->getMessageCounts($categories);
+
+        // Not blank like PHP's trim() (e.g. only line breaks): SQL's TRIM() only removes the spaces. The whitespace is removed
+        // rather than trimmed, in every database (not NUL: PostgreSQL texts can't contain it), and the length is compared:
+        // MySQL's collations can consider other characters equal to '' (e.g. a non-breaking space)
+        $params = [];
+        $expression = '[[m.translation]]';
+        foreach ([' ', "\t", "\n", "\r", "\x0B"] as $i => $character) {
+            $expression = "REPLACE($expression, :blank$i, '')";
+            $params[":blank$i"] = $character;
+        }
+        $rows = (new Query())
+            ->select(['s.category', 'm.language', 'count' => 'COUNT(*)'])
+            ->from(['s' => SourceMessage::tableName()])
+            ->innerJoin(['m' => Message::tableName()], '[[m.id]] = [[s.id]]')
+            ->where(['s.category' => $categories, 'm.language' => $languages])
+            ->andWhere(['not', ['m.translation' => null]])
+            ->andWhere(new Expression("LENGTH($expression) > 0", $params))
+            ->groupBy(['s.category', 'm.language'])
+            ->all();
+        $translated = [];
+        foreach ($rows as $row) {
+            $translated[$row['category']][$row['language']] = (int)$row['count'];
+        }
+
+        $counts = [];
+        foreach ($categories as $category) {
+            foreach ($languages as $language) {
+                $counts[$category][$language] = max(0, ($totals[$category] ?? 0) - ($translated[$category][$language] ?? 0));
+            }
+        }
+
+        return $counts;
     }
 
     public function getAllSourceMessages()
@@ -262,12 +335,14 @@ class SourceMessageService extends Component
     /**
      * Returns the source messages with their translations in every site language (an empty string without a translation row).
      *
-     * @return array<int, array{id: int, category: string, message: string, dateCreated: string, languages: array<string, string|null>}>
+     * The date updated is the last change of the message or of one of its translations.
+     *
+     * @return array<int, array{id: int, category: string, message: string, dateCreated: string, dateUpdated: string, languages: array<string, string|null>}>
      */
     private function getSourceMessagesWithTranslations(array $condition = [], bool $allLanguages = false): array
     {
         $query = (new Query())
-            ->select(['s.id', 's.category', 's.message', 's.dateCreated', 'm.language', 'm.translation'])
+            ->select(['s.id', 's.category', 's.message', 's.dateCreated', 's.dateUpdated', 'm.language', 'm.translation', 'translationDateUpdated' => 'm.dateUpdated'])
             ->from(['s' => SourceMessage::tableName()])
             ->leftJoin(['m' => Message::tableName()], 'm.id = s.id')
             ->where($condition)
@@ -284,8 +359,13 @@ class SourceMessageService extends Component
                 'category' => $row['category'],
                 'message' => $row['message'],
                 'dateCreated' => $row['dateCreated'],
+                'dateUpdated' => $row['dateUpdated'],
                 'languages' => $emptyLanguages,
             ];
+            // The dates of the database (Y-m-d H:i:s) compare as strings
+            if ($row['translationDateUpdated'] !== null && $row['translationDateUpdated'] > $sourceMessages[$id]['dateUpdated']) {
+                $sourceMessages[$id]['dateUpdated'] = $row['translationDateUpdated'];
+            }
             if ($row['language'] !== null && ($allLanguages || array_key_exists($row['language'], $emptyLanguages))) {
                 $sourceMessages[$id]['languages'][$row['language']] = $row['translation'];
             }

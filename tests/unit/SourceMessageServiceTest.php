@@ -238,6 +238,29 @@ class SourceMessageServiceTest extends TestCase
         $this->assertIsInt($messages['Translated']['id']);
     }
 
+    public function testTheDateUpdatedIsTheLastChangeOfTheMessageOrOfOneOfItsTranslations(): void
+    {
+        $this->insertRaw('site', 'Without translation rows', [], '2021-01-01 00:00:00');
+        $changed = $this->insertRaw('site', 'Changed translation', ['fr-CA' => 'Avant', 'en-US' => null], '2020-01-01 00:00:00');
+        Craft::$app->getDb()->createCommand()
+            ->update('{{%message}}', ['dateUpdated' => '2024-05-06 07:08:09'], ['id' => $changed, 'language' => 'fr-CA'])
+            ->execute();
+        // A language without a site still changed the message
+        $otherLanguage = $this->insertRaw('site', 'Changed in another language', ['de' => 'Neu'], '2020-01-01 00:00:00');
+        Craft::$app->getDb()->createCommand()
+            ->update('{{%message}}', ['dateUpdated' => '2023-02-03 04:05:06'], ['id' => $otherLanguage])
+            ->execute();
+
+        $messages = array_column($this->plugin()->sourceMessage->getSourceMessagesArrayByCategory('site'), null, 'message');
+
+        $this->assertSame(['id', 'dateCreated', 'dateUpdated', 'message', 'languages'], array_keys($messages['Changed translation']));
+        $this->assertSame('2021-01-01 00:00:00', $messages['Without translation rows']['dateCreated']);
+        $this->assertSame('2021-01-01 00:00:00', $messages['Without translation rows']['dateUpdated']);
+        $this->assertSame('2020-01-01 00:00:00', $messages['Changed translation']['dateCreated']);
+        $this->assertSame('2024-05-06 07:08:09', $messages['Changed translation']['dateUpdated']);
+        $this->assertSame('2023-02-03 04:05:06', $messages['Changed in another language']['dateUpdated']);
+    }
+
     public function testAllSourceMessagesForThePhpFiles(): void
     {
         $this->plugin()->messages->addMessage('Translated', 'site', ['fr-CA' => 'Traduit']);

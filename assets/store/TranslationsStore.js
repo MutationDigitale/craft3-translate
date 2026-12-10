@@ -1,8 +1,27 @@
 import { createStore } from 'vuex';
 import { clone, writeLocalStorage } from '../helpers';
 
+// The choices of the number of messages per page (50 by default)
+export const PER_PAGE_OPTIONS = [50, 100, 250];
+
+export function defaultColumns () {
+  return {
+    dateCreated: { key: 'dateCreated', name: 'Date Created', checked: true },
+    // The last change of the message or of one of its translations
+    dateUpdated: { key: 'dateUpdated', name: 'Date Updated', checked: false },
+  };
+}
+
 // Compares like localeCompare(), but a single collator is much faster in the categories with a lot of messages
 const collator = new Intl.Collator();
+
+// A sorted copy of messages
+function sortSourceMessages (sourceMessages, property, direction) {
+  return [...sourceMessages].sort((a, b) => {
+    const result = collator.compare(String(a[property] ?? ''), String(b[property] ?? ''));
+    return direction === 'asc' ? result : -result;
+  });
+}
 
 export const store = createStore({
   state: {
@@ -11,14 +30,13 @@ export const store = createStore({
     isDeleting: false,
     category: null,
     languages: [],
-    columns: {
-      dateCreated: { key: 'dateCreated', name: 'Date Created', checked: true },
-    },
+    columns: defaultColumns(),
     originalSourceMessages: [],
     sourceMessages: [],
+    // The messages matching the search and filters, in the displayed order
     filteredSourceMessages: [],
     page: 1,
-    perPage: 40,
+    perPage: 50,
     checkedSourceMessages: [],
     modifiedMessages: {},
     // The translations being saved, indexed by language and source message ID (the request isn't complete yet)
@@ -41,20 +59,9 @@ export const store = createStore({
     hasUnsavedChanges: state => Object.entries(state.modifiedMessages).some(([languageId, messages]) =>
       Object.entries(messages).some(([sourceMessageId, translation]) => state.savingMessages[languageId]?.[sourceMessageId] !== translation)
     ),
-    // The messages matching the search and filters, in the displayed order
-    sortedSourceMessages: state => {
-      // Sort a copy, getters must not mutate the state
-      return [...state.filteredSourceMessages]
-        .sort((a, b) => {
-          const valueA = a[state.sortProperty];
-          const valueB = b[state.sortProperty];
-          const result = collator.compare(String(valueA ?? ''), String(valueB ?? ''));
-          return state.sortDirection === 'asc' ? result : -result;
-        });
-    },
-    displayedSourceMessages: (state, getters) => {
+    displayedSourceMessages: state => {
       const from = (state.page - 1) * state.perPage;
-      return getters.sortedSourceMessages.slice(from, from + state.perPage);
+      return state.filteredSourceMessages.slice(from, from + state.perPage);
     }
   },
   mutations: {
@@ -79,8 +86,10 @@ export const store = createStore({
     setSourceMessages (state, value) {
       state.sourceMessages = value;
     },
+    // Sorted when they're filtered or the sort changes, not when a message changes: e.g. a translation saved while the list
+    // is sorted by date stays where it is, rather than moving to another page while it's edited
     setFilteredSourceMessages (state, value) {
-      state.filteredSourceMessages = value;
+      state.filteredSourceMessages = sortSourceMessages(value, state.sortProperty, state.sortDirection);
     },
     setPage (state, value) {
       state.page = value;
@@ -106,11 +115,10 @@ export const store = createStore({
     setEmptyMessages (state, value) {
       state.emptyMessages = value;
     },
-    setSortProperty (state, value) {
-      state.sortProperty = value;
-    },
-    setSortDirection (state, value) {
-      state.sortDirection = value;
+    setSort (state, { property, direction }) {
+      state.sortProperty = property;
+      state.sortDirection = direction;
+      state.filteredSourceMessages = sortSourceMessages(state.filteredSourceMessages, property, direction);
     },
     setColumns (state, value) {
       state.columns = value;
@@ -120,6 +128,12 @@ export const store = createStore({
     updateColumns ({ commit }, columns) {
       writeLocalStorage('admin-translations-columns', columns);
       commit('setColumns', columns);
+    },
+    // The number of messages per page, remembered like the columns
+    updatePerPage ({ commit }, perPage) {
+      writeLocalStorage('admin-translations-per-page', perPage);
+      commit('setPerPage', perPage);
+      commit('setPage', 1);
     },
     updateLanguages ({ commit }, languages) {
       writeLocalStorage('admin-translations-languages', languages);

@@ -75,3 +75,22 @@ export function isBlank (value) {
   }
   return true;
 }
+
+// Formats a date of the database (UTC, e.g. "2026-01-01 10:00:00") in the time zone and language of the user, like the
+// dates of the control panel
+export function formatDbDate (craft, value) {
+  if (!value) {
+    return '';
+  }
+  const date = new Date(String(value).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? '' : 'Z'));
+  if (Number.isNaN(date.getTime())) {
+    return String(value);
+  }
+  const options = { dateStyle: 'medium', timeStyle: 'short' };
+  try {
+    return new Intl.DateTimeFormat(craft.language || undefined, { ...options, timeZone: craft.timezone || undefined }).format(date);
+  } catch {
+    // An unknown language or time zone
+    return new Intl.DateTimeFormat(undefined, options).format(date);
+  }
+}

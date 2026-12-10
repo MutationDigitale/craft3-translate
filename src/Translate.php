@@ -6,6 +6,7 @@ use Craft;
 use craft\base\Model;
 use craft\base\Plugin;
 use craft\elements\User;
+use craft\events\RegisterComponentTypesEvent;
 use craft\events\RegisterGqlQueriesEvent;
 use craft\events\RegisterGqlTypesEvent;
 use craft\events\RegisterUrlRulesEvent;
@@ -14,6 +15,7 @@ use craft\helpers\Gql as GqlHelper;
 use craft\helpers\UrlHelper;
 use craft\i18n\I18N;
 use craft\services\Gql;
+use craft\services\Mcp;
 use craft\services\UserPermissions;
 use craft\web\UrlManager;
 use GraphQL\Type\Definition\Type;
@@ -21,6 +23,7 @@ use mutation\translate\arguments\StaticMessageArguments;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\interfaces\StaticMessageInterface;
+use mutation\translate\mcp\TranslationsCapabilities;
 use mutation\translate\models\Settings;
 use mutation\translate\resolvers\StaticMessageResolver;
 use mutation\translate\services\DbMessageSource;
@@ -32,6 +35,7 @@ use mutation\translate\services\TemplateService;
 use yii\base\Event;
 use yii\i18n\MessageSource;
 use yii\i18n\MissingTranslationEvent;
+use yii\queue\Queue;
 
 /**
  * Class Translate
@@ -106,6 +110,7 @@ class Translate extends Plugin
         $this->initCpUrls();
         $this->initAddMissingTranslations();
         $this->initGraphqlSupport();
+        $this->initMcp();
     }
 
     public function getCpNavItem(): ?array
@@ -177,11 +182,7 @@ class Translate extends Plugin
         $i18n = Craft::$app->getComponents(false)['i18n'];
 
         foreach ($this->settings->getCategories() as $category) {
-            $i18n->translations[$category] = [
-                'class' => DbMessageSource::class,
-                'sourceLanguage' => $this->settings->getSourceLanguage(),
-                'forceTranslation' => true,
-            ];
+            $i18n->translations[$category] = $this->dbMessageSourceConfig();
         }
 
         Craft::$app->setComponents(
@@ -189,6 +190,42 @@ class Translate extends Plugin
                 'i18n' => $i18n,
             ]
         );
+
+        // A queue worker (e.g. `craft queue/listen`) runs the jobs in one process: the translations a job loaded would be the
+        // ones of the next jobs (e.g. their emails), without the translations saved since. Loaded again for each job, like
+        // for a new request.
+        Event::on(Queue::class, Queue::EVENT_BEFORE_EXEC, function() {
+            $this->resetDbMessageSources();
+        });
+    }
+
+    /**
+     * The config of the message source of a category
+     */
+    private function dbMessageSourceConfig(): array
+    {
+        return [
+            'class' => DbMessageSource::class,
+            'sourceLanguage' => $this->settings->getSourceLanguage(),
+            'forceTranslation' => true,
+        ];
+    }
+
+    /**
+     * Forgets the translations the message sources of the categories loaded: they're read from the database again when
+     * they're used.
+     *
+     * @internal
+     */
+    public function resetDbMessageSources(): void
+    {
+        $i18n = Craft::$app->getI18n();
+        foreach ($this->settings->getCategories() as $category) {
+            // Created again from its config when it's used (see I18N::getMessageSource())
+            if (($i18n->translations[$category] ?? null) instanceof DbMessageSource) {
+                $i18n->translations[$category] = $this->dbMessageSourceConfig();
+            }
+        }
     }
 
     private function initPermissions()
@@ -333,6 +370,20 @@ class Translate extends Plugin
                 }
             }
         );
+    }
+
+    /**
+     * The tools of the translations for Craft's MCP server, which Craft 5.12 added: nothing before
+     */
+    private function initMcp(): void
+    {
+        if (!class_exists(Mcp::class)) {
+            return;
+        }
+
+        Event::on(Mcp::class, Mcp::EVENT_REGISTER_CAPABILITY_TYPES, function(RegisterComponentTypesEvent $event) {
+            $event->types[] = TranslationsCapabilities::class;
+        });
     }
 
     private function initGraphqlSupport()
