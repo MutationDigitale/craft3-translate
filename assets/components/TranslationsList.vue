@@ -63,7 +63,7 @@
                         :aria-labelledby="'language-header-' + language.id + ' source-message-key-' + sourceMessage.id"
                         v-model="sourceMessage.languages[language.id]"
                         @input="change(sourceMessage, language)"
-                        :readonly="!savePermission"
+                        :readonly="!savePermission || language.editable === false"
                         :rows="getNumberOfLines(sourceMessage.languages[language.id])"
                         autocomplete="off"></textarea>
               <div class="language-label">{{ language.id }}</div>
@@ -83,7 +83,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useStore } from 'vuex';
-import { readLocalStorage, searchable, useCraft } from '../helpers';
+import { isBlank, readLocalStorage, searchable, useCraft } from '../helpers';
 
 const props = defineProps({
   currentCategory: String,
@@ -195,7 +195,7 @@ function filterSourceMessages () {
   if (emptyMessages.value) {
     // Empty in one of the displayed languages, or in one language (even when its column is hidden)
     const languageIds = emptyMessages.value === true ? checkedLanguages.value.map(language => language.id) : [emptyMessages.value];
-    filtered = filtered.filter(sourceMessage => languageIds.some(id => (sourceMessage.languages[id] ?? '').trim() === ''));
+    filtered = filtered.filter(sourceMessage => languageIds.some(id => isBlank(sourceMessage.languages[id])));
   }
   store.commit('setFilteredSourceMessages', filtered);
 }
@@ -203,7 +203,7 @@ function filterSourceMessages () {
 // Like the server, a blank translation is empty, but the other ones are saved as is (e.g. with a trailing space). The line
 // breaks are compared as \n: the textareas always give them as \n, even when they were saved as \r\n.
 function normalizeStringValue (value) {
-  return (value ?? '').trim() === '' ? '' : value.replace(/\r\n?/g, '\n');
+  return isBlank(value) ? '' : value.replace(/\r\n?/g, '\n');
 }
 
 // Whether a translation is different from the saved one
@@ -259,30 +259,33 @@ function getNumberOfLines (str) {
 // Selects the messages between the last checked one and this one with Shift
 function onSourceMessageCheckboxClick (event) {
   const checkboxes = Array.from(translateTable.value.querySelectorAll('.source-message-checkbox'));
-  const checkedCheckboxes = checkboxes.filter(c => c.checked);
   const checkbox = event.target.closest('label').previousElementSibling;
-  const checkboxIndex = checkboxes.indexOf(checkbox);
-  const firstCheckbox = checkedCheckboxes[0];
+  // The click on the label changes the checkbox after this: the state the range gets
+  const checked = !checkbox.checked;
+  // From the last checkbox clicked without Shift, or else from the first checked one
   let rangeStart = null;
-  if (lastCheckbox !== null && lastCheckbox !== checkbox && checkedCheckboxes.includes(lastCheckbox)) {
+  if (lastCheckbox !== null && lastCheckbox !== checkbox && checkboxes.includes(lastCheckbox)) {
     rangeStart = lastCheckbox;
-  } else if (firstCheckbox !== undefined && firstCheckbox !== checkbox) {
-    rangeStart = firstCheckbox;
+  } else if (checked) {
+    rangeStart = checkboxes.find(c => c.checked && c !== checkbox) ?? null;
   }
-  const rangeStartIndex = checkboxes.indexOf(rangeStart);
-  const min = Math.min(checkboxIndex, rangeStartIndex);
-  const max = Math.max(checkboxIndex, rangeStartIndex);
 
   if (event.shiftKey && rangeStart !== null) {
-    const checked = [];
-    for (let i = min; i <= max; i++) {
-      checked.push(displayedSourceMessages.value[i].id);
-    }
-    checkedSourceMessages.value = checked;
+    const checkboxIndex = checkboxes.indexOf(checkbox);
+    const rangeStartIndex = checkboxes.indexOf(rangeStart);
+    const range = displayedSourceMessages.value
+      .slice(Math.min(checkboxIndex, rangeStartIndex), Math.max(checkboxIndex, rangeStartIndex) + 1)
+      .map(sourceMessage => sourceMessage.id);
+    // After the checkbox handles the same click. The other selected messages are kept (e.g. of another page).
+    setTimeout(() => {
+      const rangeIds = new Set(range);
+      const others = checkedSourceMessages.value.filter(id => !rangeIds.has(id));
+      checkedSourceMessages.value = checked ? [...others, ...range] : others;
+    });
   }
 
   if (!event.shiftKey) {
-    lastCheckbox = !checkbox.checked ? checkbox : null;
+    lastCheckbox = checkbox;
   }
 }
 

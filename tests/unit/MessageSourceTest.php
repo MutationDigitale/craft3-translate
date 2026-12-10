@@ -49,6 +49,24 @@ class MessageSourceTest extends TestCase
         $this->assertSame([], $this->sourceMessageIds('Disabled'));
     }
 
+    public function testMissingMessagesTheDatabaseCantSaveAreShownWithoutBeingAdded(): void
+    {
+        $settings = $this->plugin()->getSettings();
+        $settings->addMissingTranslations = true;
+        $settings->addMissingSiteRequestOnly = false;
+
+        // E.g. a template translating a request param with an invalid character, or `%00` (PostgreSQL would cut it)
+        foreach (["Tri : \xE9", "Search\0term"] as $message) {
+            $this->assertSame($message, Craft::t('site', $message, [], 'fr-CA'));
+        }
+        $this->assertSame(0, $this->countSourceMessages());
+
+        // Too long for a TEXT column of MySQL and MariaDB: added on PostgreSQL only
+        $message = str_repeat('a', 70000);
+        $this->assertSame($message, Craft::t('site', $message, [], 'fr-CA'));
+        $this->assertSame(Craft::$app->getDb()->getIsMysql() ? 0 : 1, $this->countSourceMessages());
+    }
+
     public function testZeroIsAMessage(): void
     {
         $settings = $this->plugin()->getSettings();

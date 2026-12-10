@@ -7,6 +7,9 @@ use craft\helpers\FileHelper;
 use craft\helpers\UrlHelper;
 use craft\web\UploadedFile;
 use mutation\translate\base\Controller;
+use mutation\translate\helpers\HtmlHelper;
+use mutation\translate\helpers\LocaleHelper;
+use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\Translate;
 use yii\base\InvalidArgumentException;
 
@@ -53,7 +56,13 @@ class ImportController extends Controller
         }
 
         try {
-            $result = Translate::getInstance()->import->importCsv($tempPath, $category);
+            // The languages the user can translate (see PermissionHelper::canSaveLanguage())
+            $result = Translate::getInstance()->import->importCsv(
+                $tempPath,
+                $category,
+                PermissionHelper::savableLanguages(LocaleHelper::getSiteLocaleIds()),
+                HtmlHelper::canSaveHtml(),
+            );
         } catch (InvalidArgumentException $e) {
             return $this->asFailure($e->getMessage());
         } finally {

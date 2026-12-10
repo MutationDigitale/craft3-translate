@@ -2,50 +2,60 @@
 
 {% import "_includes/forms" as forms %}
 
+{# All of them are checked by default. Without the "All" option (a single one), it's checked by its value #}
+{% set allCategories = categories|length > 1 ? '*' : categories|column('value') %}
+{% set allLanguages = languages|length > 1 ? '*' : languages|column('value') %}
+
 {% block content %}
-    <h2>{{ "Parse templates" | t('translations-admin') }}</h2>
-    <p>{{ "Parse all site templates to add missing translations" | t('translations-admin') }}</p>
-    <form method="post" accept-charset="UTF-8">
-        {{ actionInput('translations-admin/utilities/missing') }}
-        {{ csrfInput() }}
+    {% if canParse %}
+        <h2>{{ "Parse templates" | t('translations-admin') }}</h2>
+        <p>{{ "Parse the site templates to add the missing messages of the chosen categories." | t('translations-admin') }}</p>
+        <form method="post" accept-charset="UTF-8">
+            {{ actionInput('translations-admin/utilities/missing') }}
+            {{ csrfInput() }}
 
-        <button class="btn submit" type="submit">{{ "Parse" | t('translations-admin') }}</button>
-    </form>
+            {{ forms.checkboxSelectField({
+                label: "Categories" | t('translations-admin'),
+                name: 'categories',
+                options: categories,
+                showAllOption: categories | length > 1,
+                values: allCategories,
+            }) }}
 
-    <hr>
+            <button class="btn submit" type="submit">{{ "Parse" | t('translations-admin') }}</button>
+        </form>
+    {% endif %}
 
-    <h2>{{ "Import PHP translations to DB" | t('translations-admin') }}</h2>
-    <p>{{ "Import all your PHP translations files to your database" | t('translations-admin') }}</p>
-    <form method="post" accept-charset="UTF-8">
-        {{ actionInput('translations-admin/utilities/import') }}
-        {{ csrfInput() }}
+    {% if canParse and canUsePhpFiles %}
+        <hr>
+    {% endif %}
 
-        <button class="btn submit" type="submit">{{ "Import" | t('translations-admin') }}</button>
-    </form>
+    {% if canUsePhpFiles %}
+        <h2>{{ "PHP translation files" | t('translations-admin') }}</h2>
+        <p>{{ "Import fills the empty translations of the database with the PHP translation files. Export replaces the files with the translations of the database." | t('translations-admin') }}</p>
+        <form method="post" accept-charset="UTF-8">
+            {{ csrfInput() }}
 
-    <hr>
+            {{ forms.checkboxSelectField({
+                label: "Categories" | t('translations-admin'),
+                name: 'categories',
+                options: categories,
+                showAllOption: categories | length > 1,
+                values: allCategories,
+            }) }}
 
-    <h2>{{ "Export DB translations to PHP" | t('translations-admin') }}</h2>
-    <p>{{ "Export all your database translations to PHP files" | t('translations-admin') }}</p>
-    <form method="post" accept-charset="UTF-8">
-        {{ actionInput('translations-admin/utilities/export') }}
-        {{ csrfInput() }}
+            {{ forms.checkboxSelectField({
+                label: "Languages" | t('translations-admin'),
+                name: 'languages',
+                options: languages,
+                showAllOption: languages | length > 1,
+                values: allLanguages,
+            }) }}
 
-        <button class="btn submit" type="submit">{{ "Export" | t('translations-admin') }}</button>
-    </form>
-
-    <hr>
-
-    <h2>{{ "Delete all database translations" | t('translations-admin') }}</h2>
-    <p class="warning">{{ "Warning! This action is irreversible!" | t('translations-admin')  }}</p>
-    {# Submitted by Craft once confirmed (Craft.submitForm()) #}
-    <form method="post" accept-charset="UTF-8">
-        {{ csrfInput() }}
-
-        <button class="btn submit formsubmit" type="button"
-                data-action="translations-admin/utilities/delete"
-                data-confirm="{{ "Are you sure you want to delete all database translations? This action is irreversible." | t('translations-admin') }}">
-            {{ "Delete all" | t('translations-admin') }}
-        </button>
-    </form>
+            <div class="buttons">
+                <button class="btn submit" type="submit" name="action" value="translations-admin/utilities/import">{{ "Import" | t('translations-admin') }}</button>
+                <button class="btn" type="submit" name="action" value="translations-admin/utilities/export">{{ "Export" | t('translations-admin') }}</button>
+            </div>
+        </form>
+    {% endif %}
 {% endblock %}

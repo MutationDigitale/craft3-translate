@@ -147,17 +147,19 @@ function deleteMessages () {
 
   postAction(craft, 'translations-admin/messages/delete', { sourceMessageId: sourceMessageIds })
     .then((response) => {
+      // The deleted ones, also when some weren't (e.g. with translations in languages the user can't change)
+      const deletedIds = response.data.deleted ?? (response.data.success ? sourceMessageIds : []);
+      // Not the list and selection of another category, if it was changed during the request
+      if (deletedIds.length > 0 && deleteCategory === category.value) {
+        store.dispatch('removeSourceMessages', deletedIds);
+        // The changes of the deleted messages can't be saved anymore
+        store.dispatch('forgetModifiedMessages', { sourceMessageIds: deletedIds });
+        store.commit('setCheckedSourceMessages', checkedSourceMessages.value.filter(id => !deletedIds.includes(id)));
+      }
       if (response.data.success) {
-        craft.cp.displaySuccess(t('{count, plural, =1{Translation deleted} other{# translations deleted}}', { count: sourceMessageIds.length }));
-        // Not the list and selection of another category, if it was changed during the request
-        if (deleteCategory === category.value) {
-          store.dispatch('removeSourceMessages', sourceMessageIds);
-          // The changes of the deleted messages can't be saved anymore
-          store.dispatch('forgetModifiedMessages', { sourceMessageIds });
-          store.commit('setCheckedSourceMessages', []);
-        }
+        craft.cp.displaySuccess(t('{count, plural, =1{Translation deleted} other{# translations deleted}}', { count: deletedIds.length }));
       } else {
-        craft.cp.displayError(t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
+        craft.cp.displayError(response.data.error || t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
       }
     })
     .catch(() => {
@@ -198,8 +200,13 @@ function pasteMessages () {
         if (pasteCategory === category.value) {
           store.dispatch('addSourceMessages', response.data.sourceMessages);
         }
+        // The translations of the languages the user can't save aren't pasted
+        const skippedLanguages = response.data.skippedLanguages ?? [];
+        if (skippedLanguages.length > 0) {
+          craft.cp.displayNotice(t('The translations in {languages} weren’t pasted: you aren’t allowed to save them.', { languages: skippedLanguages.join(', ') }));
+        }
       } else {
-        craft.cp.displayError(t('Translations not pasted, the messages are already in the category.'));
+        craft.cp.displayError(response.data.error || t('Translations not pasted, the messages are already in the category.'));
       }
       // Pasting them again would give the same result (e.g. when they're all in the category already)
       copiedMessages.value = [];

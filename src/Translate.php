@@ -10,6 +10,7 @@ use craft\events\RegisterGqlQueriesEvent;
 use craft\events\RegisterGqlTypesEvent;
 use craft\events\RegisterUrlRulesEvent;
 use craft\events\RegisterUserPermissionsEvent;
+use craft\helpers\Gql as GqlHelper;
 use craft\helpers\UrlHelper;
 use craft\i18n\I18N;
 use craft\services\Gql;
@@ -17,6 +18,8 @@ use craft\services\UserPermissions;
 use craft\web\UrlManager;
 use GraphQL\Type\Definition\Type;
 use mutation\translate\arguments\StaticMessageArguments;
+use mutation\translate\helpers\LocaleHelper;
+use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\interfaces\StaticMessageInterface;
 use mutation\translate\models\Settings;
 use mutation\translate\resolvers\StaticMessageResolver;
@@ -43,12 +46,30 @@ use yii\i18n\MissingTranslationEvent;
 class Translate extends Plugin
 {
     public const SAVE_TRANSLATIONS_PERMISSION = 'saveTranslations';
+    public const SAVE_HTML_TRANSLATIONS_PERMISSION = 'saveHtmlTranslations';
     public const ADD_TRANSLATIONS_PERMISSION = 'addTranslations';
     public const DELETE_TRANSLATIONS_PERMISSION = 'deleteTranslations';
     public const EXPORT_TRANSLATIONS_PERMISSION = 'exportTranslations';
     public const IMPORT_TRANSLATIONS_PERMISSION = 'importTranslations';
+    public const PARSE_TEMPLATES_PERMISSION = 'parseTranslationsTemplates';
+    public const PHP_TRANSLATION_FILES_PERMISSION = 'translationsPhpFiles';
+
+    /**
+     * @deprecated in 4.4.0. Replaced with "Parse templates" ([[PARSE_TEMPLATES_PERMISSION]]) and "Import and export PHP
+     * translation files" ([[PHP_TRANSLATION_FILES_PERMISSION]]).
+     */
     public const TRANSLATIONS_UTILITIES_PERMISSION = 'translationsUtilities';
+
+    /**
+     * @deprecated in 4.4.0. The settings are only for admins, like Craft's settings.
+     */
     public const CHANGE_TRANSLATIONS_SETTINGS_PERMISSION = 'changeTranslationsSettings';
+
+    /**
+     * Updated by the migrations that change the project config (e.g. the permissions of the user groups), so they change it
+     * once, where the update runs: the other environments get the change with the project config
+     */
+    public string $schemaVersion = '4.4.0';
 
     public bool $hasCpSettings = true;
     public bool $hasReadOnlyCpSettings = true;
@@ -101,18 +122,26 @@ class Translate extends Plugin
             if ($currentUser->can(self::IMPORT_TRANSLATIONS_PERMISSION)) {
                 $item['subnav']['import'] = ['label' => Craft::t('translations-admin', 'Import'), 'url' => 'translations-admin/import-messages'];
             }
-            if ($currentUser->can(self::TRANSLATIONS_UTILITIES_PERMISSION)) {
+            if (self::canUseUtilities($currentUser)) {
                 $item['subnav']['utilities'] = [
                     'label' => Craft::t('translations-admin', 'Utilities'),
                     'url' => 'translations-admin/translations-utilities',
                 ];
             }
-            if ($currentUser->can(self::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION)) {
+            if ($currentUser->admin) {
                 $item['subnav']['settings'] = ['label' => Craft::t('translations-admin', 'Settings'), 'url' => 'translations-admin/plugin-settings'];
             }
         }
 
         return $item;
+    }
+
+    /**
+     * Whether a user can use one of the utilities
+     */
+    public static function canUseUtilities(User $user): bool
+    {
+        return $user->can(self::PARSE_TEMPLATES_PERMISSION) || $user->can(self::PHP_TRANSLATION_FILES_PERMISSION);
     }
 
     protected function createSettingsModel(): ?Model
@@ -168,31 +197,69 @@ class Translate extends Plugin
             UserPermissions::class,
             UserPermissions::EVENT_REGISTER_PERMISSIONS,
             function(RegisterUserPermissionsEvent $event) {
+                // Like Craft's permissions, each one allows its own actions (e.g. the import saves translations without "Save
+                // translations"), in the categories and the languages of the user
                 $event->permissions[] = [
                     'heading' => Craft::t('translations-admin', 'Translations admin'),
                     'permissions' => [
                         self::SAVE_TRANSLATIONS_PERMISSION => [
                             'label' => Craft::t('translations-admin', 'Save translations'),
+                            'info' => Craft::t('translations-admin', 'Edit the translations on the messages page, in the languages the user can translate.'),
+                        ],
+                        self::SAVE_HTML_TRANSLATIONS_PERMISSION => [
+                            'label' => Craft::t('translations-admin', 'Save HTML in translations'),
+                            'info' => Craft::t('translations-admin', 'Without it, new or changed translations with HTML can’t be saved, pasted or imported.'),
+                            'warning' => Craft::t('translations-admin', 'HTML in translations can change the site and the control panel (e.g. the instructions of the fields): only give it to trusted users.'),
                         ],
                         self::ADD_TRANSLATIONS_PERMISSION => [
-                            'label' => Craft::t('translations-admin', 'Add translations'),
+                            'label' => Craft::t('translations-admin', 'Add messages'),
+                            'info' => Craft::t('translations-admin', 'Add messages on the messages page, and paste messages with their translations.'),
                         ],
                         self::DELETE_TRANSLATIONS_PERMISSION => [
-                            'label' => Craft::t('translations-admin', 'Delete translations'),
+                            'label' => Craft::t('translations-admin', 'Delete messages'),
+                            'info' => Craft::t('translations-admin', 'Delete messages and their translations on the messages page.'),
                         ],
                         self::EXPORT_TRANSLATIONS_PERMISSION => [
                             'label' => Craft::t('translations-admin', 'Export translations'),
+                            'info' => Craft::t('translations-admin', 'Download the translations as CSV files.'),
                         ],
                         self::IMPORT_TRANSLATIONS_PERMISSION => [
                             'label' => Craft::t('translations-admin', 'Import translations'),
+                            'info' => Craft::t('translations-admin', 'Import CSV files: adds their messages and replaces the translations.'),
                         ],
-                        self::TRANSLATIONS_UTILITIES_PERMISSION => [
-                            'label' => Craft::t('translations-admin', 'Use translations utilities'),
+                        self::PARSE_TEMPLATES_PERMISSION => [
+                            'label' => Craft::t('translations-admin', 'Parse templates'),
+                            'info' => Craft::t('translations-admin', 'Add the missing messages of the templates, in the utilities.'),
                         ],
-                        self::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION => [
-                            'label' => Craft::t('translations-admin', 'Change translations settings'),
+                        self::PHP_TRANSLATION_FILES_PERMISSION => [
+                            'label' => Craft::t('translations-admin', 'Import and export PHP translation files'),
+                            'info' => Craft::t('translations-admin', 'In the utilities: the import fills the empty translations, the export replaces the PHP files.'),
                         ],
                     ],
+                ];
+
+                // The translations of a language are only saved with its permission, whatever the sites of the language (their
+                // translations are shared)
+                $languagePermissions = [];
+                foreach (LocaleHelper::getSiteLocales() as $locale) {
+                    $languagePermissions[PermissionHelper::languagePermission($locale->id)] = [
+                        'label' => Craft::t('translations-admin', 'Translate “{language}”', ['language' => $locale->getDisplayName(Craft::$app->language)]),
+                    ];
+                }
+                // Like the sections of entries: the messages of a category are only seen and changed with its permission
+                $categoryPermissions = [];
+                foreach ($this->settings->getCategories() as $category) {
+                    $categoryPermissions[PermissionHelper::categoryPermission($category)] = [
+                        'label' => Craft::t('translations-admin', 'Access the “{category}” category', ['category' => $category]),
+                    ];
+                }
+                $event->permissions[] = [
+                    'heading' => Craft::t('translations-admin', 'Translations admin languages'),
+                    'permissions' => $languagePermissions,
+                ];
+                $event->permissions[] = [
+                    'heading' => Craft::t('translations-admin', 'Translations admin categories'),
+                    'permissions' => $categoryPermissions,
                 ];
             }
         );
@@ -270,6 +337,13 @@ class Translate extends Plugin
 
     private function initGraphqlSupport()
     {
+        // The GraphQL schema option of the `staticMessages` query
+        Event::on(
+            Gql::class,
+            Gql::EVENT_REGISTER_GQL_SCHEMA_COMPONENTS,
+            [StaticMessageResolver::class, 'registerSchemaComponent']
+        );
+
         Event::on(
             Gql::class,
             Gql::EVENT_REGISTER_GQL_TYPES,
@@ -282,6 +356,10 @@ class Translate extends Plugin
             Gql::class,
             Gql::EVENT_REGISTER_GQL_QUERIES,
             function(RegisterGqlQueriesEvent $event) {
+                // Only for the schemas with the option, like Craft's queries
+                if (!GqlHelper::canSchema(StaticMessageResolver::SCHEMA_COMPONENT)) {
+                    return;
+                }
                 $event->queries['staticMessages'] =
                     [
                         'type' => Type::listOf(StaticMessageInterface::getType()),

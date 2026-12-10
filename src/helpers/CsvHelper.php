@@ -11,15 +11,10 @@ class CsvHelper
 {
     /**
      * The values starting with one of these characters are run as formulas by spreadsheet apps, also after apostrophes
-     * (e.g. `'=1+1`), so the exported values can be imported back as they were.
+     * (e.g. `'=1+1`), so the exported values can be imported back as they were. The line breaks are included: the CSV reader
+     * gives them as `\n`, so a value starting with an apostrophe and a line break (e.g. `'\nText`) must be escaped too.
      */
-    private const FORMULA_PATTERN = "/^'*[=+\\-@\t\r]/";
-
-    /**
-     * The same characters in an imported value: the CSV reader gives the line breaks as `\n`, so a carriage return escaped by
-     * the export (e.g. `'\r\nText`) is read as `'\nText`.
-     */
-    private const IMPORTED_FORMULA_PATTERN = "/^'*[=+\\-@\t\r\n]/";
+    private const FORMULA_PATTERN = "/^'*[=+\\-@\t\r\n]/";
 
     /**
      * Returns a value to export: an apostrophe is added before the values that would be run as formulas (e.g.
@@ -35,7 +30,7 @@ class CsvHelper
      */
     public static function unescapeFormula(?string $value): ?string
     {
-        return $value !== null && str_starts_with($value, "'") && preg_match(self::IMPORTED_FORMULA_PATTERN, substr($value, 1))
+        return $value !== null && str_starts_with($value, "'") && preg_match(self::FORMULA_PATTERN, substr($value, 1))
             ? substr($value, 1)
             : $value;
     }

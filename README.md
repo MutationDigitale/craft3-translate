@@ -16,7 +16,7 @@ This plugins adds a control panel interface for your clients to edit your static
 
 - Optionally, missing translations are automatically added to the database when a page is visited.
 
-- Ability to parse your twig templates or migrate from your existing PHP translations (and export it back to PHP files).
+- Ability to parse your twig templates or migrate from your existing PHP translations (and export it back to PHP files), for the chosen categories and languages.
 
 - GraphQL support to query your translations.
 
@@ -38,14 +38,26 @@ You can now edit your translations in the control panel `/admin/translations-adm
 
 ## Permissions
 
-Users need the **Access Translations** permission (named after the **Plugin Name** setting) to see the translations. You also have special permissions for the Translations admin plugin:
-- Save translations
-- Add translations
-- Delete translations
-- Export translations
-- Import translations
-- Use translations utilities
-- Change translations settings
+Users need the **Access Translations** permission (named after the **Plugin Name** setting) to see the messages page, the permission of each category they work on (**Access the “site” category**, etc.), and the permission of each language they translate (**Translate “French”**, etc.). Like Craft's permissions, each one allows its own actions without the others (e.g. **Import translations** saves translations without **Save translations**), and the permissions of their groups add up:
+
+| Permission | Allows |
+| --- | --- |
+| Save translations | Editing the translations on the messages page |
+| Save HTML in translations | Saving, pasting and importing new or changed translations with HTML, with the other permissions |
+| Add messages | Adding messages, and copying messages with their translations to paste them in another category |
+| Delete messages | Deleting messages and their translations |
+| Export translations | Downloading CSV files |
+| Import translations | Importing CSV files (adds their messages and replaces the translations) |
+| Parse templates | Adding the missing messages of the templates (utilities) |
+| Import and export PHP translation files | Importing the PHP files to the database, and exporting the database to them (utilities) |
+| Access the “…” category | Seeing and changing the messages of the category, everywhere in the plugin (the messages page, the exports and imports, and the utilities) |
+| Translate “…” | Saving, pasting, importing (CSV or PHP files) and exporting to the PHP files the translations of the language, with the other permissions. The other languages are read-only on the messages page |
+
+The translations of a language are shared by its sites, so the languages have their own permissions rather than Craft's site permissions. The messages with translations in languages a user can't translate can't be deleted by them, and a language without a site (e.g. in the PHP files) needs every site language.
+
+Admins have every permission. The plugin's settings are only for admins, like Craft's settings, and read-only where admin changes are disallowed.
+
+Translations can contain HTML, which can change the site and the control panel (e.g. the instructions of the fields, translated in the `site` category). Only the admins and the users with the **Save HTML in translations** permission can save, paste or import new or changed translations with HTML, so only give it to trusted users.
 
 ## Settings
 
@@ -99,10 +111,15 @@ The files saved by spreadsheet apps can be imported as is: the delimiter (comma,
 ```
 php craft translations-admin/utilities/import   # Import PHP translations to the database
 php craft translations-admin/utilities/export   # Export database translations to PHP files
-php craft translations-admin/utilities/delete   # Delete all database translations
+php craft translations-admin/utilities/parse    # Parse the templates for missing translations
+php craft translations-admin/utilities/delete   # Delete all database translations (asks for confirmation in production, unless --force)
 ```
 
+The `import`, `export` and `parse` commands handle every category, and every site language for `import` and `export`, unless they're given some with `--category` and `--language` (comma-separated for more than one, e.g. `php craft translations-admin/utilities/export --category=site --language=fr,fr-CA`).
+
 ## GraphQL
+
+The `staticMessages` query is available to the GraphQL schemas with **Query for static messages** checked (under the plugin's name, in **Settings → GraphQL → Schemas**), including the public schema. It returns the translations of every category and language, except for the schemas of users (Craft 5.12 and later): only the categories they can access (see [Permissions](#permissions)), and only with the **Access the control panel** and **Access Translations** permissions.
 
 Query static messages this way:
 ```GRAPHQL
@@ -117,7 +134,7 @@ Query static messages this way:
 }
 ```
 
-The languages default to the current language, and the categories to `site`. Only the existing translations are returned, `message` is `null` when a translation is empty.
+The languages default to the current language, and the categories to `site`. Only the categories of the settings and the site languages are returned, and only the existing translations, `message` is `null` when a translation is empty.
 
 When the translations change, every cached GraphQL result is cleared by default. Set **GraphQL cache invalidation** to `staticMessages` to clear only the cached results with a `staticMessages` query (they're tagged `translations-admin:staticMessages`). The missing translations added when the pages are visited, or by the "Parse templates" utility, only clear the cached `staticMessages` results, whatever the setting: they have no translation yet, so the other results don't change.
 

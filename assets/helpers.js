@@ -63,3 +63,15 @@ export function useCraft () {
     t: (message, params = {}) => globals.$craft.t('translations-admin', message, params),
   };
 }
+
+// Whether a translation is blank like for the server (PHP's trim()): not with other spaces (e.g. a non-breaking space,
+// which is a translation)
+const TRIMMED_CHARACTERS = new Set([' ', '\t', '\n', '\r', '\0', '\x0B']);
+export function isBlank (value) {
+  for (const character of value ?? '') {
+    if (!TRIMMED_CHARACTERS.has(character)) {
+      return false;
+    }
+  }
+  return true;
+}

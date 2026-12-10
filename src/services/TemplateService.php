@@ -22,9 +22,10 @@ class TemplateService extends Component
     /**
      * Parses the site templates and adds the missing messages of the configured categories to the database, except the excluded ones.
      *
+     * @param string[]|null $categories The categories parsed, or null for all the categories of the settings
      * @return int The number of messages added
      */
-    public function parseTemplates(): int
+    public function parseTemplates(?array $categories = null): int
     {
         $view = Craft::$app->getView();
         $oldTemplateMode = $view->getTemplateMode();
@@ -53,7 +54,7 @@ class TemplateService extends Component
         }
 
         $settings = Translate::getInstance()->settings;
-        $categories = $settings->getCategories();
+        $categories = $categories === null ? $settings->getCategories() : array_intersect($settings->getCategories(), $categories);
         $sourceMessageService = Translate::getInstance()->sourceMessage;
         $count = 0;
 

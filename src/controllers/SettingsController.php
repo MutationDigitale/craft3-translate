@@ -12,7 +12,8 @@ class SettingsController extends Controller
 {
     public function actionIndex()
     {
-        $this->requirePermission(Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION);
+        // Like Craft's settings: only for admins, read-only where admin changes are disallowed
+        $this->requireAdmin(false);
 
         $settings = Translate::getInstance()->settings;
 
@@ -36,7 +37,7 @@ class SettingsController extends Controller
             throw new ForbiddenHttpException('Administrative changes are disallowed in this environment.');
         }
 
-        $this->requirePermission(Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION);
+        $this->requireAdmin();
         $this->requirePostRequest();
 
         // Only this plugin settings can be saved, regardless of the request params

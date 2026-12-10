@@ -144,6 +144,25 @@ class SourceMessageService extends Component
     }
 
     /**
+     * Returns the translations of source messages, indexed by source message ID and language.
+     *
+     * @param int[] $ids
+     * @return array<int, array<string, string|null>>
+     *
+     * @internal
+     */
+    public function getTranslationsByIds(array $ids): array
+    {
+        $translations = [];
+        // Small enough for PostgreSQL's limit of parameters per query
+        foreach (array_chunk(array_values(array_unique($ids)), 500) as $batch) {
+            $translations += $this->getTranslations(['s.id' => $batch]);
+        }
+
+        return $translations;
+    }
+
+    /**
      * Creates a source message, with a translation row for each site locale (null when it isn't in the languages).
      *
      * Returns null if it couldn't be saved or if it already exists. The database refuses a message already in the category
@@ -157,6 +176,12 @@ class SourceMessageService extends Component
     public function createSourceMessage(string $category, string $message, ?array $languages = null): ?SourceMessage
     {
         if ($category === '' || $message === '') {
+            return null;
+        }
+
+        // E.g. a template translating a request param with an invalid character: the page is still shown
+        if (!DbHelper::canStoreMessage($message)) {
+            Craft::warning('The "' . mb_strimwidth(mb_scrub($message), 0, 80, '…') . "\" message of the \"{$category}\" category wasn't added: it isn't valid UTF-8 text, or is too long for the database.", __METHOD__);
             return null;
         }
 
@@ -215,6 +240,11 @@ class SourceMessageService extends Component
     {
         $created = false;
 
+        // Not looked up either: PostgreSQL refuses the invalid UTF-8 text in a query
+        if (!DbHelper::canStoreMessage($message)) {
+            return null;
+        }
+
         $id = $this->getSourceMessageId($category, $message);
         if ($id !== null) {
             return $id;
@@ -236,17 +266,18 @@ class SourceMessageService extends Component
      */
     private function getSourceMessagesWithTranslations(array $condition = [], bool $allLanguages = false): array
     {
-        $rows = (new Query())
+        $query = (new Query())
             ->select(['s.id', 's.category', 's.message', 's.dateCreated', 'm.language', 'm.translation'])
             ->from(['s' => SourceMessage::tableName()])
             ->leftJoin(['m' => Message::tableName()], 'm.id = s.id')
             ->where($condition)
-            ->orderBy(['s.id' => SORT_ASC])
-            ->all();
+            ->orderBy(['s.id' => SORT_ASC]);
 
         $emptyLanguages = array_fill_keys(LocaleHelper::getSiteLocaleIds(), '');
         $sourceMessages = [];
-        foreach ($rows as $row) {
+        // In batches: all the rows of a large category at once take about twice the memory of the messages they're merged
+        // into. On the same connection, which sees the rows of a transaction.
+        foreach ($query->each(1000) as $row) {
             $id = (int)$row['id'];
             $sourceMessages[$id] ??= [
                 'id' => $id,

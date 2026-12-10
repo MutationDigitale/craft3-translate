@@ -29,6 +29,7 @@ class GraphqlCacheTest extends TestCase
     public function testStaticMessagesResultsAreTagged(): void
     {
         $elements = Craft::$app->getElements();
+        $this->staticMessagesSchema();
         $elements->startCollectingCacheInfo();
         StaticMessageResolver::resolve(null, []);
         [$dependency] = $elements->stopCollectingCacheInfo();
@@ -104,7 +105,7 @@ class GraphqlCacheTest extends TestCase
         $this->plugin()->settings->gqlCacheInvalidation = Settings::GQL_CACHE_INVALIDATION_STATIC_MESSAGES;
         $this->plugin()->messages->addMessage('Cached', 'site', ['fr-CA' => 'Un']);
         $gql = Craft::$app->getGql();
-        $query = fn() => $gql->executeQuery($gql->getPublicSchema(), '{ staticMessages(language: ["fr-CA"], category: ["site"]) { key message } }')['data']['staticMessages'][0]['message'] ?? null;
+        $query = fn() => $gql->executeQuery($this->staticMessagesSchema(), '{ staticMessages(language: ["fr-CA"], category: ["site"]) { key message } }')['data']['staticMessages'][0]['message'] ?? null;
 
         $this->assertSame('Un', $query());
 

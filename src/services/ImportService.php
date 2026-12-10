@@ -5,10 +5,12 @@ namespace mutation\translate\services;
 use Craft;
 use craft\db\Query;
 use mutation\translate\helpers\CsvHelper;
+use mutation\translate\helpers\HtmlHelper;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\TranslationFileHelper;
 use mutation\translate\models\SourceMessage;
 use mutation\translate\Translate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 use PhpOffice\PhpSpreadsheet\Reader\Csv;
 use Throwable;
@@ -17,11 +19,24 @@ use yii\base\InvalidArgumentException;
 
 class ImportService extends Component
 {
-    public function importPhpTranslationsToDatabase(): ?int
+    /**
+     * Imports the PHP translation files (e.g. `translations/fr/site.php`) in the database: their messages are added, and their
+     * translations fill the empty ones (the translations of the database are kept). A language without its own file uses the
+     * one of its language (e.g. `translations/fr/site.php` for `fr-CA`).
+     *
+     * @param string[]|null $categories The categories imported, or null for all the categories of the settings
+     * @param string[]|null $languages The languages imported, or null for all the site languages
+     * @return int|null The number of translations added or updated, or null on an error (logged)
+     */
+    public function importPhpTranslationsToDatabase(?array $categories = null, ?array $languages = null): ?int
     {
         try {
             $locales = LocaleHelper::getSiteLocaleIds();
-            $categories = Translate::getInstance()->settings->getCategories();
+            if ($languages !== null) {
+                $locales = array_values(array_intersect($locales, $languages));
+            }
+            $settingsCategories = Translate::getInstance()->settings->getCategories();
+            $categories = $categories === null ? $settingsCategories : array_values(array_intersect($settingsCategories, $categories));
 
             $count = 0;
             foreach ($categories as $category) {
@@ -75,12 +90,14 @@ class ImportService extends Component
      * Imports a CSV file in a category: the first column is the key, followed by a column for each language, matched by header
      * (see {@see getLanguageHeaders()}). A file without a recognized language column isn't imported.
      *
+     * @param string[]|null $languages The languages imported (e.g. the ones the user can save), or null for all the site languages
+     * @param bool $allowHtml Whether new or changed translations can have HTML (see [[HtmlHelper::canSaveHtml()]])
      * @return array{created: int, added: int, updated: int, ignoredColumns: string[]}
      * @throws InvalidArgumentException if the file can't be read
      *
      * @internal
      */
-    public function importCsv(string $path, string $category): array
+    public function importCsv(string $path, string $category, ?array $languages = null, bool $allowHtml = true): array
     {
         $this->checkCsvFile($path);
 
@@ -103,11 +120,24 @@ class ImportService extends Component
         }
 
         $this->checkUnclosedQuotes($path, (string)$reader->getDelimiter(), $escapeCharacter);
+        $this->checkCutValues($rows);
 
         $headers = array_map(fn($header) => trim((string)$header), array_shift($rows) ?? []);
         $languageNames = $this->getLanguageNames();
 
         $columns = $this->getLanguageColumns($headers, $languageNames);
+        // Only the languages the user can save translations in (the other columns are ignored, and told)
+        if ($languages !== null) {
+            $languageColumns = $columns;
+            $columns = array_filter($columns, fn(string $locale) => in_array($locale, $languages, true));
+
+            // The file has languages, but the user can't save any of them: not the "no language column" error
+            if ($languageColumns !== [] && $columns === []) {
+                throw new InvalidArgumentException(Craft::t('translations-admin', 'You aren’t allowed to save the translations of the languages of this file ({languages}).', [
+                    'languages' => implode(', ', array_unique($languageColumns)),
+                ]));
+            }
+        }
 
         // Not imported by position: the translations would be saved in the wrong languages if the columns aren't in the
         // order of the site languages
@@ -128,7 +158,7 @@ class ImportService extends Component
             $key = $keysWithCarriageReturns[$key] ?? $key;
             $currentTranslations = $translationsWithCarriageReturns[SourceMessage::hash($key)] ?? [];
 
-            $languages = [];
+            $rowLanguages = [];
             foreach ($columns as $index => $language) {
                 // Without the apostrophe the export adds before the values that would be run as formulas
                 $translation = isset($row[$index]) ? CsvHelper::unescapeFormula((string)$row[$index]) : null;
@@ -139,13 +169,38 @@ class ImportService extends Component
                     $translation = $current;
                 }
 
-                $languages[$language] = $translation;
+                $rowLanguages[$language] = $translation;
             }
 
             $messages[] = [
                 'message' => $key,
-                'languages' => $languages,
+                'languages' => $rowLanguages,
             ];
+        }
+
+        // Nothing is imported when a new or changed translation has HTML the user isn't allowed to save. The unchanged ones are
+        // left as is, so a file exported from the category can always be imported again.
+        if (!$allowHtml) {
+            $ids = null;
+            $currentTranslations = null;
+            foreach ($messages as $item) {
+                foreach ($item['languages'] as $language => $translation) {
+                    if (!HtmlHelper::containsHtml($translation)) {
+                        continue;
+                    }
+                    // Loaded only when a translation needs it
+                    $ids ??= Translate::getInstance()->sourceMessage->getSourceMessageIdsByCategory($category);
+                    $currentTranslations ??= Translate::getInstance()->sourceMessage->getTranslationsByCategory($category);
+                    $id = $ids[SourceMessage::hash($item['message'])] ?? null;
+                    if ($id !== null && $translation === ($currentTranslations[$id][$language] ?? null)) {
+                        continue;
+                    }
+                    throw new InvalidArgumentException(Craft::t('translations-admin', 'You aren’t allowed to save HTML in the translations (“{translation}” of “{key}”).', [
+                        'translation' => mb_strimwidth((string)$translation, 0, 80, '…'),
+                        'key' => mb_strimwidth($item['message'], 0, 80, '…'),
+                    ]));
+                }
+            }
         }
 
         $result = Translate::getInstance()->messages->importMessages($category, $messages);
@@ -201,6 +256,27 @@ class ImportService extends Component
      * @param string $delimiter The delimiter detected by the reader
      * @param string $escapeCharacter The escape character of the reader
      */
+    /**
+     * Refuses a file with a value of the most characters a spreadsheet cell can have (32,767): the CSV reader cuts the longer
+     * values, so it may have been cut (e.g. a long translation exported from the database), and importing it would save the
+     * cut value, or add the cut key as a new message.
+     *
+     * @throws InvalidArgumentException
+     */
+    private function checkCutValues(array $rows): void
+    {
+        foreach (array_values($rows) as $index => $row) {
+            foreach ($row as $value) {
+                if (is_string($value) && mb_strlen($value) >= DataType::MAX_STRING_LENGTH) {
+                    throw new InvalidArgumentException(Craft::t('translations-admin', 'A value on row {row} of the file is too long: a CSV file can only be imported with values of less than {max, number} characters. Translate it in the control panel instead.', [
+                        'row' => $index + 1,
+                        'max' => DataType::MAX_STRING_LENGTH,
+                    ]));
+                }
+            }
+        }
+    }
+
     private function checkUnclosedQuotes(string $path, string $delimiter, string $escapeCharacter): void
     {
         $contents = (string)@file_get_contents($path);

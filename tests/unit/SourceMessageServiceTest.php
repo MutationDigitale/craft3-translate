@@ -252,6 +252,7 @@ class SourceMessageServiceTest extends TestCase
 
     public function testGraphqlReturnsTheTranslationRows(): void
     {
+        $this->staticMessagesSchema();
         $this->plugin()->messages->addMessage('Translated', 'site', ['fr-CA' => 'Traduit']);
         $this->plugin()->messages->addMessage('Other category', 'other', ['fr-CA' => 'Autre']);
         $this->insertRaw('site', 'Without translation rows');
@@ -269,6 +270,7 @@ class SourceMessageServiceTest extends TestCase
 
     public function testGraphqlDefaultArguments(): void
     {
+        $this->staticMessagesSchema();
         $this->plugin()->messages->addMessage('Translated', 'site', ['fr-CA' => 'Traduit']);
         $this->plugin()->messages->addMessage('Other category', 'other', ['fr-CA' => 'Autre']);
         $language = Craft::$app->language;
@@ -289,7 +291,7 @@ class SourceMessageServiceTest extends TestCase
         $this->plugin()->messages->addMessage('Translated', 'site', ['fr-CA' => 'Traduit']);
 
         $gql = Craft::$app->getGql();
-        $result = $gql->executeQuery($gql->getPublicSchema(), '{ staticMessages(language: ["fr-CA"], category: ["site"]) { key message language category } }');
+        $result = $gql->executeQuery($this->staticMessagesSchema(), '{ staticMessages(language: ["fr-CA"], category: ["site"]) { key message language category } }');
 
         $this->assertArrayNotHasKey('errors', $result, json_encode($result));
         $this->assertSame([['key' => 'Translated', 'message' => 'Traduit', 'language' => 'fr-CA', 'category' => 'site']], $result['data']['staticMessages']);

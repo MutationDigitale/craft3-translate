@@ -50,6 +50,66 @@ class ConsoleCommandsTest extends TestCase
         $this->assertSame(0, $this->countSourceMessages());
     }
 
+    public function testTheCategoriesAndLanguagesCanBeChosen(): void
+    {
+        $this->plugin()->messages->addMessage('Hello', 'site', ['fr-CA' => 'Bonjour', 'en-US' => 'Hello EN']);
+        $this->plugin()->messages->addMessage('Other', 'other', ['fr-CA' => 'Autre']);
+        $path = Craft::$app->getPath()->getSiteTranslationsPath();
+
+        $export = $this->command();
+        $export->category = ['site'];
+        $export->language = ['fr-CA'];
+        $this->assertSame(ExitCode::OK, $export->runAction('export'));
+        $this->assertSame(['1 translation(s) exported to PHP files.' . PHP_EOL], $export->stdout);
+        $this->assertFileExists("{$path}/fr-CA/site.php");
+        $this->assertFileDoesNotExist("{$path}/fr-CA/other.php");
+        $this->assertFileDoesNotExist("{$path}/en-US/site.php");
+
+        $import = $this->command();
+        $import->category = ['unknown', 'site'];
+        $import->language = ['de'];
+        $this->assertSame(ExitCode::USAGE, $import->runAction('import'));
+        $this->assertSame(['Unknown categories: unknown.' . PHP_EOL, 'Languages without a site: de.' . PHP_EOL], $import->stderr);
+    }
+
+    public function testParse(): void
+    {
+        $parse = $this->command();
+        $parse->category = ['other'];
+        $this->assertSame(ExitCode::OK, $parse->runAction('parse'));
+        $this->assertSame(['2 translation(s) imported.' . PHP_EOL], $parse->stdout);
+        $this->assertSame(0, $this->countSourceMessages(['category' => 'site']));
+
+        $parse = $this->command();
+        $this->assertSame(ExitCode::OK, $parse->runAction('parse'));
+        $this->assertSame(0, $this->countSourceMessages(['category' => 'other']) - 2);
+        $this->assertGreaterThan(0, $this->countSourceMessages(['category' => 'site']));
+    }
+
+    public function testDeleteAsksForAConfirmationInProduction(): void
+    {
+        $this->plugin()->messages->addMessage('Hello', 'site');
+        // Like `--env=production`, `CRAFT_ENVIRONMENT` or `ENVIRONMENT`
+        $env = Craft::$app->env;
+        Craft::$app->env = 'production';
+        try {
+            $delete = $this->command();
+            $delete->interactive = false;
+            // Not without a prompt to confirm it (e.g. in a deploy script)
+            $this->assertSame(ExitCode::USAGE, $delete->runAction('delete'));
+            $this->assertSame(['Pass --force to delete them in production.' . PHP_EOL], $delete->stderr);
+            $this->assertSame(1, $this->countSourceMessages());
+
+            $delete = $this->command();
+            $delete->interactive = false;
+            $delete->force = true;
+            $this->assertSame(ExitCode::OK, $delete->runAction('delete'));
+            $this->assertSame(0, $this->countSourceMessages());
+        } finally {
+            Craft::$app->env = $env;
+        }
+    }
+
     private function command(): UtilitiesController
     {
         $controller = new class('utilities', $this->plugin()) extends UtilitiesController {

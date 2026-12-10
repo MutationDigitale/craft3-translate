@@ -147,10 +147,20 @@ class CsvTest extends TestCase
             // Read as `'\nText` by the CSV reader
             'carriage return and line feed' => ["\r\nText", "'\r\nText"],
             'carriage return' => ["\rText", "'\rText"],
+            'line feed' => ["\nText", "'\nText"],
             'already escaped' => ["'=1+1", "''=1+1"],
             'apostrophe only' => ["'quoted'", "'quoted'"],
             'formula character inside' => ['a=b', 'a=b'],
         ];
+    }
+
+    public function testTheApostropheOfAValueStartingWithAnApostropheAndALineFeedIsKept(): void
+    {
+        $this->plugin()->messages->addMessage('Apostrophe', 'other', ['fr-CA' => "'\nTexte"]);
+
+        $this->import($this->plugin()->export->exportCsv('other'), 'other');
+
+        $this->assertSame("'\nTexte", $this->storedTranslation('Apostrophe', 'fr-CA', 'other'));
     }
 
     public function testModifiedTranslationOfAKeyStartingWithACarriageReturn(): void
@@ -498,6 +508,25 @@ class CsvTest extends TestCase
         $this->assertSame('<a href=\"x\">', $this->storedTranslation('QA link', 'fr-CA'));
         $this->assertSame('fin\"', $this->storedTranslation('QA ends with \\', 'fr-CA'));
         $this->assertSame('ok', $this->storedTranslation('QA after', 'fr-CA'));
+    }
+
+    public function testAFileWithAValueCutByTheCsvReaderIsRefusedInsteadOfSavingItCut(): void
+    {
+        $long = str_repeat('a', 40000);
+        $this->plugin()->messages->addMessage('Policy', 'other', ['fr-CA' => $long]);
+        $csv = $this->plugin()->export->exportCsv('other');
+        $row = array_search('Policy', array_column($this->parse($csv), 0), true) + 1;
+        $count = $this->countSourceMessages();
+
+        // E.g. an export of a translation longer than a spreadsheet cell can be
+        try {
+            $this->import($csv, 'other');
+            $this->fail('The file is refused');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringStartsWith("A value on row {$row} of the file is too long", $e->getMessage());
+        }
+        $this->assertSame($long, $this->storedTranslation('Policy', 'fr-CA', 'other'));
+        $this->assertSame($count, $this->countSourceMessages());
     }
 
     public function testUnreadableFile(): void

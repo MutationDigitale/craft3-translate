@@ -37,8 +37,28 @@ export function createCraft () {
 export function createGarnish () {
   const shortcuts = [];
   const addLayerHandlers = [];
-  return {
+  const garnish = {
     S_KEY: 83,
+    // Like Garnish.Modal: its container is shown on a layer of its own, and onHide is called when it's hidden (e.g. with Esc)
+    Modal: vi.fn(function (container, settings) {
+      this.$container = container;
+      this.$shade = { remove: vi.fn() };
+      this.visible = false;
+      this.show = () => {
+        this.visible = true;
+        container.style.display = '';
+        garnish.uiLayerManager.addLayer(container);
+      };
+      this.hide = () => {
+        if (this.visible) {
+          this.visible = false;
+          container.style.display = 'none';
+          garnish.uiLayerManager.removeLayer();
+          settings.onHide?.();
+        }
+      };
+      this.destroy = vi.fn();
+    }),
     uiLayerManager: {
       layer: 0,
       shortcuts,
@@ -77,6 +97,7 @@ export function createGarnish () {
       },
     },
   };
+  return garnish;
 }
 
 export function mountComponent (component, props = {}) {

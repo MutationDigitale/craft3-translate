@@ -124,12 +124,13 @@ class SourceMessage extends ActiveRecord
     public function afterSave($insert, $changedAttributes)
     {
         if ($insert) {
+            // In one query (e.g. when pasting messages)
+            $rows = [];
             foreach ($this->languages as $language => $translation) {
-                $message = new Message();
-                $message->id = $this->id;
-                $message->language = $language;
-                $message->translation = Message::normalizeTranslation($translation);
-                $message->save();
+                $rows[] = [$this->id, (string)$language, Message::normalizeTranslation($translation)];
+            }
+            if ($rows !== []) {
+                static::getDb()->createCommand()->batchInsert(Message::tableName(), ['id', 'language', 'translation'], $rows)->execute();
             }
         } else {
             foreach ($this->messages as $message) {

@@ -11,6 +11,24 @@ use yii\db\Connection;
 class DbHelper
 {
     /**
+     * The size of a TEXT column of MySQL and MariaDB, the type of the messages and the translations.
+     */
+    public const MYSQL_TEXT_MAX_BYTES = 65535;
+
+    /**
+     * Returns whether the database can store a message as it is: valid UTF-8 (the databases refuse the other text, or cut
+     * it), without a NUL character (PostgreSQL cuts the text there, so the message would be added again on every request,
+     * and MySQL keeps it: refused everywhere, like the same message), and not longer than a TEXT column on MySQL and
+     * MariaDB (PostgreSQL's text has no limit).
+     */
+    public static function canStoreMessage(string $message): bool
+    {
+        return mb_check_encoding($message, 'UTF-8')
+            && !str_contains($message, "\0")
+            && (strlen($message) <= self::MYSQL_TEXT_MAX_BYTES || !Craft::$app->getDb()->getIsMysql());
+    }
+
+    /**
      * Returns a column to compare case and accent sensitively: MySQL and MariaDB compare the strings insensitively.
      */
     public static function caseSensitiveComparisonString(string $column): string

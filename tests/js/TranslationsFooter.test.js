@@ -31,6 +31,38 @@ describe('the footer', () => {
     expect(craft.cp.displaySuccess).toHaveBeenCalled();
   });
 
+  it('removes the deleted messages when some weren\'t deleted, and tells why', async () => {
+    setSourceMessages(items(3));
+    store.commit('setCheckedSourceMessages', [1, 3]);
+    sendActionRequest.mockResolvedValue({ data: { success: false, deleted: [1], error: 'A message wasn’t deleted.' } });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { wrapper, craft } = mountComponent(TranslationsFooter, permissions);
+
+    await button(wrapper, 'Delete').trigger('click');
+    await flushPromises();
+
+    expect(store.state.sourceMessages.map(s => s.id)).toEqual([2, 3]);
+    expect(store.state.checkedSourceMessages).toEqual([3]);
+    expect(craft.cp.displayError).toHaveBeenCalledWith('A message wasn’t deleted.');
+  });
+
+  it('tells which languages weren\'t pasted', async () => {
+    store.commit('setCategory', 'site');
+    setSourceMessages(items(1));
+    store.commit('setCheckedSourceMessages', [1]);
+    sendActionRequest.mockResolvedValue({ data: { success: true, sourceMessages: [sourceMessage(5, 'Item 001')], skippedLanguages: ['en'] } });
+    const { wrapper, craft } = mountComponent(TranslationsFooter, permissions);
+
+    await button(wrapper, 'Copy translations').trigger('click');
+    store.commit('setCheckedSourceMessages', []);
+    store.commit('setCategory', 'other');
+    await flushPromises();
+    await button(wrapper, 'Paste translations').trigger('click');
+    await flushPromises();
+
+    expect(craft.cp.displayNotice).toHaveBeenCalledWith(expect.stringContaining('weren’t pasted'));
+  });
+
   it('copies the saved translations, not the unsaved changes', async () => {
     store.commit('setCategory', 'site');
     setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' }), sourceMessage(2, 'Bye')]);

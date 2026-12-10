@@ -145,6 +145,20 @@ export const store = createStore({
       ]);
       commit('incrementLoadCount');
     },
+    // Translations saved by someone else, kept instead of the unsaved changes: {id, language, translation}
+    acceptTranslations ({ dispatch, state }, translations) {
+      const current = new Map(state.sourceMessages.map(sourceMessage => [sourceMessage.id, sourceMessage]));
+      const originals = new Map(state.originalSourceMessages.map(sourceMessage => [sourceMessage.id, sourceMessage]));
+      for (const { id, language, translation } of translations) {
+        if (current.has(id)) {
+          current.get(id).languages[language] = translation;
+        }
+        if (originals.has(id)) {
+          originals.get(id).languages[language] = translation;
+        }
+        dispatch('forgetModifiedMessages', { sourceMessageIds: [id], languageId: language });
+      }
+    },
     // Unlike updateSourceMessages, the other messages keep their unsaved changes
     addSourceMessages ({ commit, state }, sourceMessages) {
       // Skips the ones already listed, e.g. loaded by a reload of the category that ended before the add request

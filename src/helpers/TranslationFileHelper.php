@@ -6,7 +6,7 @@ use Craft;
 use craft\helpers\FileHelper;
 
 /**
- * The PHP translation files of the "Import PHP translations to DB" and "Export DB translations to PHP" utilities.
+ * The PHP translation files of the "PHP translation files" utility.
  *
  * @internal
  */

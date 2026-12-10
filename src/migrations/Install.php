@@ -45,8 +45,10 @@ class Install extends Migration
             ]
         );
 
+        // Named by Craft, unique with the table prefix: the names of the foreign keys are unique in the database (MySQL) or in
+        // the schema (PostgreSQL, also the indexes), e.g. next to the tables of another install with another prefix
         $this->addForeignKey(
-            'fk_message_source_message',
+            null,
             '{{%message}}',
             'id',
             '{{%source_message}}',
@@ -54,9 +56,9 @@ class Install extends Migration
             'CASCADE',
             'RESTRICT'
         );
-        $this->createIndex('idx_source_message_category', '{{%source_message}}', 'category');
+        $this->createIndex(null, '{{%source_message}}', 'category');
         $this->createIndex(null, '{{%source_message}}', 'messageHash', true);
-        $this->createIndex('idx_message_language', '{{%message}}', 'language');
+        $this->createIndex(null, '{{%message}}', 'language');
     }
 
     /**
@@ -64,9 +66,7 @@ class Install extends Migration
      */
     public function safeDown()
     {
-        if ($this->db->getTableSchema('{{%message}}', true) !== null) {
-            $this->dropForeignKey('fk_message_source_message', '{{%message}}');
-        }
+        // With its foreign key (also the ones named by previous versions)
         $this->dropTableIfExists('{{%message}}');
         $this->dropTableIfExists('{{%source_message}}');
     }

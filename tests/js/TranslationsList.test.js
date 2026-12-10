@@ -1,12 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import TranslationsList from '../../assets/components/TranslationsList.vue';
 import { clone } from '../../assets/helpers';
 import { store } from '../../assets/store/TranslationsStore';
 import { items, languages, mountComponent, sendActionRequest, sourceMessage } from './helpers';
 
-async function mountList (sourceMessages, { savePermission = true } = {}) {
-  sendActionRequest.mockResolvedValue({ data: { languages: structuredClone(languages), sourceMessages } });
+async function mountList (sourceMessages, { savePermission = true, loadedLanguages = languages } = {}) {
+  sendActionRequest.mockResolvedValue({ data: { languages: structuredClone(loadedLanguages), sourceMessages } });
   const mounted = mountComponent(TranslationsList, { currentCategory: 'site', savePermission });
   await flushPromises();
 
@@ -47,6 +47,8 @@ describe('the translations list', () => {
       sourceMessage(2, 'No French', { en: 'No French' }),
       sourceMessage(3, 'No English', { fr: 'Pas anglais' }),
       sourceMessage(4, 'Blank French', { en: 'Blank', fr: '  ' }),
+      // A translation for the server, which only trims the ASCII spaces
+      sourceMessage(5, 'Non-breaking space', { en: 'Space', fr: '\u00a0' }),
     ]);
 
     store.commit('setEmptyMessages', 'fr');
@@ -247,6 +249,36 @@ describe('the translations list', () => {
     const { wrapper } = await mountList(items(1), { savePermission: false });
 
     expect(textarea(wrapper, 'Item 001', 'fr').attributes()).toHaveProperty('readonly');
+  });
+
+  it('makes the translations read-only in the languages the user can\'t translate', async () => {
+    const { wrapper } = await mountList(items(1), { loadedLanguages: languages.map(l => ({ ...l, editable: l.id === 'fr' })) });
+
+    expect(textarea(wrapper, 'Item 001', 'en').attributes()).toHaveProperty('readonly');
+    expect(textarea(wrapper, 'Item 001', 'fr').attributes()).not.toHaveProperty('readonly');
+  });
+
+  it('adds the range to the selection with Shift, or removes it when unchecking', async () => {
+    const { wrapper } = await mountList(items(6));
+    const label = id => wrapper.find(`label[for="source-message-${id}"]`);
+    const click = async (id, shiftKey = false) => {
+      await label(id).trigger('click', { shiftKey });
+      vi.runAllTimers();
+      await flushPromises();
+    };
+    vi.useFakeTimers();
+    try {
+      await click(5);
+      await click(1);
+      await click(3, true);
+      expect([...store.state.checkedSourceMessages].sort()).toEqual([1, 2, 3, 5]);
+
+      // From the last one clicked without Shift
+      await click(2, true);
+      expect([...store.state.checkedSourceMessages].sort()).toEqual([3, 5]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('goes back to the first page when the search, filters, sort or category change', async () => {

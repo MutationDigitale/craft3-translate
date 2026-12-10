@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import SaveTranslations from '../../assets/components/SaveTranslations.vue';
 import { store } from '../../assets/store/TranslationsStore';
-import { mountComponent, sendActionRequest } from './helpers';
+import { mountComponent, sendActionRequest, setSourceMessages, sourceMessage } from './helpers';
 
 async function mountSave (modifiedMessages) {
   const mounted = mountComponent(SaveTranslations);
@@ -19,17 +19,27 @@ describe('the save button', () => {
     const saved = vi.fn();
     emitter.on('translations-saved', saved);
 
-    await wrapper.find('button').trigger('click');
+    await wrapper.find('button.submit').trigger('click');
     await flushPromises();
 
     expect(sendActionRequest).toHaveBeenCalledWith(
       'POST',
       'translations-admin/messages/save',
-      { data: { translations: { fr: { 1: 'Ligne 1\nLigne 2' } } } }
+      { data: { translations: { fr: { 1: 'Ligne 1\nLigne 2' } }, originals: {} } }
     );
     expect(saved).toHaveBeenCalledWith({ messages: { fr: { 1: 'Ligne 1\nLigne 2' } }, loadCount: 0 });
     // The success style of the notifications of Craft
     expect(craft.cp.displaySuccess).toHaveBeenCalledWith('Translations saved');
+  });
+
+  it('shows why the server refused the translations', async () => {
+    sendActionRequest.mockResolvedValue({ data: { success: false, error: 'Not allowed in en.' } });
+    const { wrapper, craft } = await mountSave({ en: { 1: 'x' } });
+
+    await wrapper.find('button.submit').trigger('click');
+    await flushPromises();
+
+    expect(craft.cp.displayError).toHaveBeenCalledWith('Not allowed in en.');
   });
 
   it('saves with the Ctrl+S shortcut of Craft, but not with Shift', async () => {
@@ -75,7 +85,7 @@ describe('the save button', () => {
     const { wrapper } = await mountSave({ fr: { 1: 'x' } });
 
     expect(store.getters.hasUnsavedChanges).toBe(true);
-    await wrapper.find('button').trigger('click');
+    await wrapper.find('button.submit').trigger('click');
     expect(store.getters.hasUnsavedChanges).toBe(false);
     expect(store.getters.isModified, 'Still modified until the response').toBe(true);
 
@@ -104,11 +114,115 @@ describe('the save button', () => {
     sendActionRequest.mockRejectedValue(new Error('Network Error'));
     const { wrapper, craft } = await mountSave({ fr: { 1: 'x' } });
 
-    await wrapper.find('button').trigger('click');
+    await wrapper.find('button.submit').trigger('click');
     await flushPromises();
 
     expect(craft.cp.displayError).toHaveBeenCalledWith('Translations not saved');
     expect(store.state.modifiedMessages).toEqual({ fr: { 1: 'x' } });
-    expect(wrapper.find('button').element.disabled).toBe(false);
+    expect(wrapper.find('button.submit').element.disabled).toBe(false);
+  });
+
+  it('does not replace a translation someone else changed meanwhile: theirs is kept, or replaced by the user\'s', async () => {
+    setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' }), sourceMessage(2, 'Bye', { fr: '' })]);
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }], deleted: [] } });
+    const { wrapper, craft, garnish, emitter } = await mountSave({ fr: { 1: 'Allô', 2: 'Au revoir' } });
+    const saved = vi.fn();
+    emitter.on('translations-saved', saved);
+
+    await wrapper.find('button.submit').trigger('click');
+    await flushPromises();
+
+    // The values the changes were made from
+    expect(sendActionRequest).toHaveBeenLastCalledWith('POST', 'translations-admin/messages/save', {
+      data: { translations: { fr: { 1: 'Allô', 2: 'Au revoir' } }, originals: { fr: { 1: 'Bonjour', 2: '' } } },
+    });
+    // Only the other one is saved
+    expect(saved).toHaveBeenCalledWith({ messages: { fr: { 2: 'Au revoir' } }, loadCount: 0 });
+    expect(craft.cp.displaySuccess).toHaveBeenCalledWith('Translations saved');
+    expect(document.querySelector('.conflict-theirs').textContent).toBe('Salut');
+    expect(document.querySelector('.conflict-yours').textContent).toBe('Allô');
+    expect(document.querySelector('.conflicts-modal').style.display).toBe('');
+
+    // Ctrl+S doesn't save under the modal
+    garnish.uiLayerManager.press({ keyCode: 83, ctrl: true });
+    expect(sendActionRequest).toHaveBeenCalledTimes(1);
+
+    // Saved again, replacing theirs
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [], deleted: [] } });
+    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Allô' } });
+    document.querySelector('.overwrite-btn').click();
+    await flushPromises();
+    expect(sendActionRequest).toHaveBeenLastCalledWith('POST', 'translations-admin/messages/save', {
+      data: { translations: { fr: { 1: 'Allô' } }, originals: { fr: { 1: 'Bonjour' } }, overwrite: true },
+    });
+    expect(document.querySelector('.conflicts-modal').style.display).toBe('none');
+    expect(document.querySelector('.conflict-theirs')).toBeNull();
+  });
+
+  it('shows the translation "Save mine" saves: the one changed again during the save', async () => {
+    setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' })]);
+    let answer;
+    sendActionRequest.mockReturnValueOnce(new Promise((resolve) => {
+      answer = resolve;
+    }));
+    const { wrapper } = await mountSave({ fr: { 1: 'Allô' } });
+
+    await wrapper.find('button.submit').trigger('click');
+    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Allô toi' } });
+    answer({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }] } });
+    await flushPromises();
+
+    expect(document.querySelector('.conflict-yours').textContent).toBe('Allô toi');
+  });
+
+  it('keeps their translation, without the change', async () => {
+    setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' })]);
+    store.state.sourceMessages[0].languages.fr = 'Allô';
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }] } });
+    const { wrapper, craft } = await mountSave({ fr: { 1: 'Allô' } });
+
+    await wrapper.find('button.submit').trigger('click');
+    await flushPromises();
+    expect(craft.cp.displaySuccess).not.toHaveBeenCalled();
+
+    document.querySelector('.keep-theirs-btn').click();
+    await flushPromises();
+    expect(store.state.sourceMessages[0].languages.fr).toBe('Salut');
+    expect(store.state.originalSourceMessages[0].languages.fr).toBe('Salut');
+    expect(store.state.modifiedMessages).toEqual({});
+    expect(document.querySelector('.conflicts-modal').style.display).toBe('none');
+  });
+
+  it('keeps the changes when the dialog is closed (e.g. with Esc)', async () => {
+    setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' })]);
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }] } });
+    const { wrapper, garnish } = await mountSave({ fr: { 1: 'Allô' } });
+
+    await wrapper.find('button.submit').trigger('click');
+    await flushPromises();
+    garnish.Modal.mock.instances[0].hide();
+    await flushPromises();
+
+    expect(store.state.modifiedMessages).toEqual({ fr: { 1: 'Allô' } });
+    expect(document.querySelector('.conflict-theirs')).toBeNull();
+    // The page's layer again: Ctrl+S saves
+    garnish.uiLayerManager.press({ keyCode: 83, ctrl: true });
+    expect(sendActionRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells which changes were not saved because someone else deleted their messages', async () => {
+    setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' }), sourceMessage(2, 'Bye', { fr: '' })]);
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [], deleted: [2] } });
+    const { wrapper, craft, emitter } = await mountSave({ fr: { 1: 'Allô', 2: 'Au revoir' } });
+    const saved = vi.fn();
+    emitter.on('translations-saved', saved);
+
+    await wrapper.find('button.submit').trigger('click');
+    await flushPromises();
+
+    expect(saved).toHaveBeenCalledWith({ messages: { fr: { 1: 'Allô' } }, loadCount: 0 });
+    expect(craft.cp.displayError).toHaveBeenCalledWith(expect.stringContaining('deleted by someone else'));
+    expect(store.state.sourceMessages.map(sourceMessage => sourceMessage.id)).toEqual([1]);
+    expect(store.state.modifiedMessages).toEqual({ fr: { 1: 'Allô' } });
   });
 });

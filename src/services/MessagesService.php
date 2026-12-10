@@ -24,6 +24,11 @@ class MessagesService extends Component
     public const EVENT_AFTER_SAVE_MESSAGES = 'afterSaveMessages';
     public const EVENT_AFTER_DELETE_MESSAGES = 'afterDeleteMessages';
 
+    /**
+     * The rows written per query: small enough for PostgreSQL's limit of parameters per query.
+     */
+    private const BATCH_SIZE = 500;
+
     public function addMessage($message, $category, $languages = null)
     {
         // Null if it already exists or couldn't be saved
@@ -94,9 +99,10 @@ class MessagesService extends Component
             $success = false;
         }
 
+        // In batches: one query per translation takes about 0.2 ms each
         Craft::$app->getDb()->transaction(function() use ($existingRows) {
-            foreach ($existingRows as $row) {
-                Db::upsert(Message::tableName(), $row, ['translation' => $row['translation']]);
+            foreach (array_chunk(array_values($existingRows), self::BATCH_SIZE) as $batch) {
+                $this->upsertTranslations($batch);
             }
         });
 
@@ -168,6 +174,7 @@ class MessagesService extends Component
             }
         }
 
+        $rows = [];
         foreach (array_intersect_key($messagesByHash, $ids) as $hash => $item) {
             $id = $ids[$hash];
 
@@ -183,19 +190,101 @@ class MessagesService extends Component
                     continue;
                 }
 
-                Db::upsert(Message::tableName(), [
-                    'id' => $id,
-                    'language' => $language,
-                    'translation' => $translation,
-                ], [
-                    'translation' => $translation,
-                ]);
-
+                $rows[] = ['id' => $id, 'language' => $language, 'translation' => $translation];
                 $counts[$currentTranslation === null ? 'added' : 'updated']++;
             }
         }
 
+        if ($overwrite) {
+            foreach (array_chunk($rows, self::BATCH_SIZE) as $batch) {
+                $this->upsertTranslations($batch);
+            }
+        } else {
+            // Only the translations still empty: not the ones saved meanwhile (all of them were counted as added, see above)
+            $counts['added'] -= count($rows) - count($this->fillEmptyRows($rows));
+        }
+
         return $counts;
+    }
+
+    /**
+     * Saves translation rows (`id`, `language`, `translation`) only where they're still empty, in the current transaction:
+     * the rows are locked until it ends, so a translation saved meanwhile is either read here or waits. Returns the saved
+     * rows.
+     */
+    private function fillEmptyRows(array $rows): array
+    {
+        $db = Craft::$app->getDb();
+        $saved = [];
+        foreach (array_chunk($rows, self::BATCH_SIZE) as $batch) {
+            $command = (new Query())
+                ->select(['id', 'language', 'translation'])
+                ->from(Message::tableName())
+                ->where(['id' => array_values(array_unique(array_column($batch, 'id')))])
+                ->andWhere(['language' => array_values(array_unique(array_column($batch, 'language')))])
+                ->createCommand($db);
+            $current = [];
+            foreach ($db->createCommand($command->getSql() . ' FOR UPDATE', $command->params)->queryAll() as $row) {
+                $current[(int)$row['id']][$row['language']] = $row['translation'];
+            }
+
+            $updates = [];
+            $inserts = [];
+            foreach ($batch as $row) {
+                if (!array_key_exists($row['language'], $current[$row['id']] ?? [])) {
+                    $inserts[] = $row;
+                } elseif (Message::normalizeTranslation($current[$row['id']][$row['language']]) === null) {
+                    $updates[] = $row;
+                }
+            }
+            $this->upsertTranslations($updates);
+            $saved = [...$saved, ...$updates];
+
+            // Without a row yet (e.g. a site added since): only for the messages that still exist, and not over a row added
+            // meanwhile
+            if ($inserts !== []) {
+                $existingIds = array_flip(array_map('intval', (new Query())
+                    ->select(['id'])
+                    ->from(SourceMessage::tableName())
+                    ->where(['id' => array_values(array_unique(array_column($inserts, 'id')))])
+                    ->column()));
+                $now = Db::prepareDateForDb(new DateTime());
+                foreach ($inserts as $row) {
+                    if (!isset($existingIds[$row['id']])) {
+                        continue;
+                    }
+                    $inserted = $this->batchInsertSkippingDuplicates(Message::tableName(), ['id', 'language', 'translation', 'dateCreated', 'dateUpdated', 'uid'], [
+                        [$row['id'], $row['language'], $row['translation'], $now, $now, StringHelper::UUID()],
+                    ]);
+                    if ($inserted > 0) {
+                        $saved[] = $row;
+                    }
+                }
+            }
+        }
+
+        return $saved;
+    }
+
+    /**
+     * Inserts or updates translation rows (`id`, `language`, `translation`) in one query, like `Db::upsert()` for each row:
+     * the new rows get their dates and a uid, the updated ones their `dateUpdated`.
+     */
+    private function upsertTranslations(array $rows): void
+    {
+        if ($rows === []) {
+            return;
+        }
+
+        $db = Craft::$app->getDb();
+        $now = Db::prepareDateForDb(new DateTime());
+        $values = array_map(fn(array $row) => [$row['id'], $row['language'], $row['translation'], $now, $now, StringHelper::UUID()], $rows);
+        $params = [];
+        $sql = $db->getQueryBuilder()->batchInsert(Message::tableName(), ['id', 'language', 'translation', 'dateCreated', 'dateUpdated', 'uid'], $values, $params);
+        $sql .= $db->getIsPgsql()
+            ? ' ON CONFLICT ([[id]], [[language]]) DO UPDATE SET [[translation]] = EXCLUDED.[[translation]], [[dateUpdated]] = EXCLUDED.[[dateUpdated]]'
+            : ' ON DUPLICATE KEY UPDATE [[translation]] = VALUES([[translation]]), [[dateUpdated]] = VALUES([[dateUpdated]])';
+        $db->createCommand($sql, $params)->execute();
     }
 
     /**
@@ -338,13 +427,14 @@ class MessagesService extends Component
     /**
      * Inserts rows, skipping the ones that would duplicate a unique key.
      */
-    private function batchInsertSkippingDuplicates(string $table, array $columns, array $rows): void
+    private function batchInsertSkippingDuplicates(string $table, array $columns, array $rows): int
     {
         $db = Craft::$app->getDb();
         $params = [];
         $sql = $db->getQueryBuilder()->batchInsert($table, $columns, $rows, $params);
         $sql .= $db->getIsPgsql() ? ' ON CONFLICT DO NOTHING' : ' ON DUPLICATE KEY UPDATE [[id]] = [[id]]';
-        $db->createCommand($sql, $params)->execute();
+
+        return $db->createCommand($sql, $params)->execute();
     }
 
     public function deleteMessages($sourceMessageIds)

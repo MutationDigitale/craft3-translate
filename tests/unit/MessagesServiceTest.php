@@ -241,6 +241,28 @@ class MessagesServiceTest extends TestCase
         $this->assertSame(['created' => 0, 'added' => 1, 'updated' => 0], $result);
     }
 
+    public function testImportFillOnlyKeepsTheTranslationsSavedAfterItReadThem(): void
+    {
+        $id = $this->insertFromOtherRequest('site', 'Saved meanwhile', ['fr-CA' => null, 'en-US' => null]);
+
+        // E.g. saved in the control panel during a long import
+        $result = $this->importWhileAnotherRequestAdds(function() use ($id) {
+            $db = Craft::$app->getDb();
+            $otherRequest = new \yii\db\Connection(['dsn' => $db->dsn, 'username' => $db->username, 'password' => $db->password, 'tablePrefix' => $db->tablePrefix, 'charset' => $db->charset]);
+            try {
+                $otherRequest->createCommand()->update('{{%message}}', ['translation' => 'Enregistré'], ['id' => $id, 'language' => 'fr-CA'])->execute();
+            } finally {
+                $otherRequest->close();
+            }
+        }, [
+            ['message' => 'Saved meanwhile', 'languages' => ['fr-CA' => 'Importé', 'en-US' => 'Imported']],
+        ], false);
+
+        $this->assertSame('Enregistré', $this->storedTranslation('Saved meanwhile', 'fr-CA'));
+        $this->assertSame('Imported', $this->storedTranslation('Saved meanwhile', 'en-US'));
+        $this->assertSame(['created' => 0, 'added' => 1, 'updated' => 0], $result);
+    }
+
     public function testDeprecatedSaveMessages(): void
     {
         $messages = $this->plugin()->messages;

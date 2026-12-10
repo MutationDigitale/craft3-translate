@@ -14,12 +14,25 @@ use yii\base\Component;
 
 class ExportService extends Component
 {
-    public function exportDatabaseTranslationsToPhp(): ?int
+    /**
+     * Exports the translations of the database to the PHP translation files (e.g. `translations/fr/site.php`).
+     *
+     * @param string[]|null $categories The categories exported, or null for all the categories of the settings
+     * @param string[]|null $languages The languages exported, or null for all the site languages
+     * @return int|null The number of translations exported, or null on an error (logged)
+     */
+    public function exportDatabaseTranslationsToPhp(?array $categories = null, ?array $languages = null): ?int
     {
         try {
             $sourceMessages = Translate::getInstance()->sourceMessage->getAllSourceMessages();
             $settingsCategories = Translate::getInstance()->settings->getCategories();
+            if ($categories !== null) {
+                $settingsCategories = array_values(array_intersect($settingsCategories, $categories));
+            }
             $siteLocaleIds = LocaleHelper::getSiteLocaleIds();
+            if ($languages !== null) {
+                $siteLocaleIds = array_values(array_intersect($siteLocaleIds, $languages));
+            }
             $skippedCategories = [];
             $count = 0;
             foreach ($sourceMessages as $language => $categories) {

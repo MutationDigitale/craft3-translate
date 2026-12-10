@@ -10,10 +10,13 @@ use craft\helpers\ProjectConfig as ProjectConfigHelper;
 use craft\web\UrlManager;
 use craft\web\View;
 use mutation\translate\base\Controller;
+use mutation\translate\helpers\LocaleHelper;
+use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\models\Settings;
 use mutation\translate\tests\_support\ImportControllerWithFile;
 use mutation\translate\Translate;
 use yii\base\Event;
+use yii\base\InvalidRouteException;
 use yii\web\BadRequestHttpException;
 use yii\web\ForbiddenHttpException;
 use yii\web\NotFoundHttpException;
@@ -118,17 +121,18 @@ class ControllersTest extends TestCase
         $legacy = $this->insertRaw('legacy', 'Legacy category', ['fr-CA' => 'Ancienne catégorie']);
 
         $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]);
-        $this->assertSame(['success' => true, 'messages' => []], $this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$allowed => 'Permis']]])->data);
+        $this->assertSame(['success' => true, 'messages' => [], 'conflicts' => [], 'deleted' => []], $this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$allowed => 'Permis']]])->data);
         $this->assertSame('Permis', $this->storedTranslation('Allowed', 'fr-CA'));
 
         $data = $this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$allowed => 'Encore', $legacy => 'Modifié']]])->data;
-        $this->assertSame(['success' => false, 'messages' => []], $data);
+        $this->assertSame(['success' => false, 'messages' => [], 'conflicts' => [], 'deleted' => []], $data);
         $this->assertSame('Encore', $this->storedTranslation('Allowed', 'fr-CA'));
         $this->assertSame('Ancienne catégorie', $this->storedTranslation('Legacy category', 'fr-CA', 'legacy'));
 
-        // A message deleted in the meantime (e.g. by another user) is ignored, so it doesn't make every following save fail
+        // A message deleted in the meantime (e.g. by another user) is ignored, so it doesn't make every following save fail.
+        // It's returned, so the page tells its changes weren't saved
         $this->assertSame(
-            ['success' => true, 'messages' => []],
+            ['success' => true, 'messages' => [], 'conflicts' => [], 'deleted' => [999999]],
             $this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$allowed => 'Toujours', 999999 => 'Supprimé'], 'en-US' => [999999 => 'Deleted']]])->data
         );
         $this->assertSame('Toujours', $this->storedTranslation('Allowed', 'fr-CA'));
@@ -138,18 +142,71 @@ class ControllersTest extends TestCase
         $this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$allowed => 'Sans accès']]]);
     }
 
+    public function testSaveReturnsTheTranslationsChangedBySomeoneElseAsConflicts(): void
+    {
+        $id = $this->plugin()->messages->addMessage('Home', 'site')->id;
+        $this->plugin()->messages->saveTranslations(['fr-CA' => [$id => 'Accueil'], 'en-US' => [$id => 'Home']]);
+        // Changed since the page was loaded
+        $this->plugin()->messages->saveTranslations(['fr-CA' => [$id => 'Page d’accueil']]);
+        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]);
+
+        $data = $this->runAction('translations-admin/messages/save', [
+            'translations' => ['fr-CA' => [$id => 'Maison'], 'en-US' => [$id => 'House']],
+            'originals' => ['fr-CA' => [$id => 'Accueil'], 'en-US' => [$id => 'Home']],
+        ])->data;
+        $this->assertTrue($data['success']);
+        $this->assertSame([['id' => $id, 'language' => 'fr-CA', 'translation' => 'Page d’accueil']], $data['conflicts']);
+        $this->assertSame('Page d’accueil', $this->storedTranslation('Home', 'fr-CA'));
+        $this->assertSame('House', $this->storedTranslation('Home', 'en-US'), 'The other translations are saved');
+
+        $data = $this->runAction('translations-admin/messages/save', [
+            'translations' => ['fr-CA' => [$id => 'Maison']],
+            'originals' => ['fr-CA' => [$id => 'Accueil']],
+            'overwrite' => true,
+        ])->data;
+        $this->assertSame([], $data['conflicts']);
+        $this->assertSame('Maison', $this->storedTranslation('Home', 'fr-CA'));
+
+        // Changed by someone else to the same translation, or without the originals (e.g. a module or an older page)
+        $this->plugin()->messages->saveTranslations(['fr-CA' => [$id => 'Foyer']]);
+        $this->assertSame([], $this->runAction('translations-admin/messages/save', [
+            'translations' => ['fr-CA' => [$id => 'Foyer']],
+            'originals' => ['fr-CA' => [$id => 'Maison']],
+        ])->data['conflicts']);
+        $this->assertSame([], $this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$id => 'Logis']]])->data['conflicts']);
+        $this->assertSame('Logis', $this->storedTranslation('Home', 'fr-CA'));
+    }
+
+    public function testSaveComparesTheTranslationsAsTheyAreSaved(): void
+    {
+        $id = $this->plugin()->messages->addMessage('Home', 'site')->id;
+        $this->plugin()->messages->saveTranslations(['fr-CA' => [$id => "Ligne 1\r\nLigne 2"]]);
+        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]);
+
+        // A blank translation is saved as empty, and the fields give the line breaks as \n
+        $this->runAction('translations-admin/messages/save', ['translations' => ['en-US' => [$id => '  ']], 'originals' => ['en-US' => [$id => '']]]);
+        $data = $this->runAction('translations-admin/messages/save', [
+            'translations' => ['fr-CA' => [$id => 'Accueil'], 'en-US' => [$id => 'Home']],
+            'originals' => ['fr-CA' => [$id => "Ligne 1\nLigne 2"], 'en-US' => [$id => '  ']],
+        ])->data;
+
+        $this->assertSame([], $data['conflicts']);
+        $this->assertSame('Accueil', $this->storedTranslation('Home', 'fr-CA'));
+        $this->assertSame('Home', $this->storedTranslation('Home', 'en-US'));
+    }
+
     public function testDeleteOnlyRemovesMessagesOfTheConfiguredCategories(): void
     {
         $allowed = $this->plugin()->messages->addMessage('Allowed', 'site')->id;
         $legacy = $this->insertRaw('legacy', 'Legacy category');
 
         $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::DELETE_TRANSLATIONS_PERMISSION]);
-        $this->assertSame(['success' => false], $this->runAction('translations-admin/messages/delete', ['sourceMessageId' => [$allowed, $legacy]])->data);
+        $this->assertSame(['success' => false, 'deleted' => [$allowed], 'error' => null], $this->runAction('translations-admin/messages/delete', ['sourceMessageId' => [$allowed, $legacy]])->data);
         $this->assertSame([], $this->sourceMessageIds('Allowed'));
         $this->assertSame([$legacy], $this->sourceMessageIds('Legacy category', 'legacy'));
 
         // Like the save action, a message deleted in the meantime (e.g. by another user) isn't a failure
-        $this->assertSame(['success' => true], $this->runAction('translations-admin/messages/delete', ['sourceMessageId' => [$allowed, 999999, 'abc']])->data);
+        $this->assertSame(['success' => true, 'deleted' => [], 'error' => null], $this->runAction('translations-admin/messages/delete', ['sourceMessageId' => [$allowed, 999999, 'abc']])->data);
 
         $this->loginAs([Translate::DELETE_TRANSLATIONS_PERMISSION]);
         $this->expectException(ForbiddenHttpException::class);
@@ -171,6 +228,8 @@ class ControllersTest extends TestCase
         $categories = $settings->categories;
         $settings->categories = ['site', 'forms/contact'];
         try {
+            // With the permission of the new category
+            $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::EXPORT_TRANSLATIONS_PERMISSION]);
             // The tests share the response: only set if there's none
             Craft::$app->getResponse()->getHeaders()->remove('content-disposition');
             $response = $this->runAction('translations-admin/export/export', ['category' => 'forms/contact']);
@@ -201,7 +260,7 @@ class ControllersTest extends TestCase
         $data = $this->runAction('translations-admin/messages/add-multiple', ['category' => 'other', 'sourceMessages' => [
             ['message' => 'Existing', 'languages' => ['fr-CA' => 'Remplacé ?']],
         ]])->data;
-        $this->assertSame(['success' => false, 'sourceMessages' => []], $data);
+        $this->assertSame(['success' => false, 'sourceMessages' => [], 'skippedLanguages' => []], $data);
         $this->assertSame('Existant', $this->storedTranslation('Existing', 'fr-CA', 'other'), 'The existing translations are kept');
 
         // The control panel tells how many were skipped
@@ -255,7 +314,7 @@ class ControllersTest extends TestCase
 
     public function testUtilities(): void
     {
-        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::TRANSLATIONS_UTILITIES_PERMISSION]);
+        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION]);
 
         $this->runAction('translations-admin/utilities/missing');
         $this->assertSame('9 translation(s) imported.', $this->flash('success'));
@@ -293,11 +352,18 @@ class ControllersTest extends TestCase
         $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION]);
         $this->assertSame(['translations'], array_keys($this->plugin()->getCpNavItem()['subnav']));
 
-        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::EXPORT_TRANSLATIONS_PERMISSION, Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION]);
-        $this->assertSame(['translations', 'export', 'settings'], array_keys($this->plugin()->getCpNavItem()['subnav']));
+        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::EXPORT_TRANSLATIONS_PERMISSION]);
+        $this->assertSame(['translations', 'export'], array_keys($this->plugin()->getCpNavItem()['subnav']));
 
-        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::IMPORT_TRANSLATIONS_PERMISSION, Translate::TRANSLATIONS_UTILITIES_PERMISSION]);
+        // Either utility permission shows the utilities
+        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::IMPORT_TRANSLATIONS_PERMISSION, Translate::PARSE_TEMPLATES_PERMISSION]);
         $this->assertSame(['translations', 'import', 'utilities'], array_keys($this->plugin()->getCpNavItem()['subnav']));
+        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION]);
+        $this->assertSame(['translations', 'utilities'], array_keys($this->plugin()->getCpNavItem()['subnav']));
+
+        // The settings are only for admins, like Craft's settings
+        $this->loginAsAdmin();
+        $this->assertSame(['translations', 'export', 'import', 'utilities', 'settings'], array_keys($this->plugin()->getCpNavItem()['subnav']));
     }
 
     public function testCategoryUrls(): void
@@ -332,7 +398,7 @@ class ControllersTest extends TestCase
 
     public function testSettingsPageShowsTheErrors(): void
     {
-        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION]);
+        $this->loginAsAdmin();
         $this->runAction('translations-admin/settings/save', [
             'settings' => ['pluginName' => ' ', 'categories' => [['category' => 'site']]],
         ]);
@@ -360,7 +426,7 @@ class ControllersTest extends TestCase
 
     public function testSettingsErrorsInFrench(): void
     {
-        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION]);
+        $this->loginAsAdmin();
         $language = Craft::$app->language;
         Craft::$app->language = 'fr-CA';
 
@@ -380,7 +446,7 @@ class ControllersTest extends TestCase
 
     public function testSettingsCanOnlyChangeThisPlugin(): void
     {
-        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION]);
+        $this->loginAsAdmin();
 
         $this->runAction('translations-admin/settings/save', [
             'pluginHandle' => 'another-plugin',
@@ -393,7 +459,7 @@ class ControllersTest extends TestCase
 
     public function testSourceLanguageCanBeThePrimarySiteLanguage(): void
     {
-        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION]);
+        $this->loginAsAdmin();
 
         $this->runAction('translations-admin/settings/save', [
             'settings' => ['pluginName' => 'Translations', 'sourceLanguage' => '', 'categories' => [['category' => 'site']]],
@@ -418,7 +484,7 @@ class ControllersTest extends TestCase
 
     public function testPluginNameIsRequired(): void
     {
-        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION]);
+        $this->loginAsAdmin();
         $storedName = Craft::$app->getProjectConfig()->get('plugins.translations-admin.settings.pluginName');
 
         $this->assertNull($this->runAction('translations-admin/settings/save', [
@@ -430,7 +496,7 @@ class ControllersTest extends TestCase
 
     public function testSettingsAreReadOnlyWithoutAdminChanges(): void
     {
-        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION]);
+        $this->loginAsAdmin();
         Craft::$app->getConfig()->getGeneral()->allowAdminChanges = false;
 
         try {
@@ -441,18 +507,31 @@ class ControllersTest extends TestCase
         }
     }
 
-    public function testDeleteAllRequiresTheUtilitiesPermission(): void
+    public function testTheSettingsAreOnlyForAdmins(): void
+    {
+        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]);
+        try {
+            $this->runAction('translations-admin/settings/save', ['settings' => ['pluginName' => 'Renamed']]);
+            $this->fail('The settings are saved');
+        } catch (ForbiddenHttpException) {
+        }
+        $this->assertSame('Translations', $this->plugin()->getSettings()->pluginName);
+
+        $this->expectException(ForbiddenHttpException::class);
+        $this->runAction('translations-admin/settings/index', [], 'GET');
+    }
+
+    public function testTheDeleteAllUtilityIsRemoved(): void
     {
         $this->plugin()->messages->addMessage('Hello', 'site');
+        $this->loginAsAdmin();
 
-        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::TRANSLATIONS_UTILITIES_PERMISSION]);
-        $this->runAction('translations-admin/utilities/delete');
-        $this->assertSame(0, $this->countSourceMessages());
-
-        $this->plugin()->messages->addMessage('Hello', 'site');
-        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::DELETE_TRANSLATIONS_PERMISSION]);
-        $this->expectException(ForbiddenHttpException::class);
-        $this->runAction('translations-admin/utilities/delete');
+        try {
+            $this->runAction('translations-admin/utilities/delete');
+            $this->fail('The action exists');
+        } catch (InvalidRouteException) {
+        }
+        $this->assertSame(1, $this->countSourceMessages());
     }
 
     public function testEveryActionRequiresThePluginAccess(): void
@@ -463,8 +542,8 @@ class ControllersTest extends TestCase
         foreach ([
             [Translate::EXPORT_TRANSLATIONS_PERMISSION, 'translations-admin/export/export', ['category' => 'site']],
             [Translate::IMPORT_TRANSLATIONS_PERMISSION, 'translations-admin/import/import', ['category' => 'site']],
-            [Translate::TRANSLATIONS_UTILITIES_PERMISSION, 'translations-admin/utilities/delete', []],
-            [Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION, 'translations-admin/settings/save', ['settings' => ['pluginName' => 'Renamed']]],
+            [Translate::PARSE_TEMPLATES_PERMISSION, 'translations-admin/utilities/missing', []],
+            [Translate::PHP_TRANSLATION_FILES_PERMISSION, 'translations-admin/utilities/import', []],
         ] as [$permission, $route, $params]) {
             $this->loginAs([$permission]);
             try {
@@ -502,14 +581,14 @@ class ControllersTest extends TestCase
             'en-US' => [$id => 'Hello!'],
         ]])->data;
 
-        $this->assertSame(['success' => false, 'messages' => []], $data);
+        $this->assertSame(['success' => false, 'messages' => [], 'conflicts' => [], 'deleted' => []], $data);
         $this->assertNull($this->storedTranslation('Hello', 'fr-CA'));
         $this->assertSame('Hello!', $this->storedTranslation('Hello', 'en-US'), 'The valid translations are still saved');
     }
 
     public function testCategoriesAreNormalized(): void
     {
-        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION]);
+        $this->loginAsAdmin();
 
         // Blank and duplicate categories are ignored, and the spaces around them are removed
         $this->runAction('translations-admin/settings/save', [
@@ -530,7 +609,7 @@ class ControllersTest extends TestCase
 
     public function testCategoriesCanHaveSlashes(): void
     {
-        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::CHANGE_TRANSLATIONS_SETTINGS_PERMISSION]);
+        $this->loginAsAdmin();
 
         // Like the previous versions. The PHP translation files of the categories stay in the translations folder (see
         // PhpFilesTest)
@@ -542,12 +621,257 @@ class ControllersTest extends TestCase
         $this->assertContains(['category' => 'forms/contact'], ProjectConfigHelper::unpackAssociativeArrays((array)Craft::$app->getProjectConfig()->get('plugins.translations-admin.settings.categories')));
     }
 
-    private function loginAs(array $permissions): void
+    public function testTheMessagesOfACategoryNeedItsPermission(): void
+    {
+        $site = $this->plugin()->messages->addMessage('Site message', 'site')->id;
+        $other = $this->plugin()->messages->addMessage('Other message', 'other')->id;
+        $this->loginAs([
+            Controller::ACCESS_PLUGIN_PERMISSION,
+            Translate::SAVE_TRANSLATIONS_PERMISSION,
+            Translate::DELETE_TRANSLATIONS_PERMISSION,
+            Translate::EXPORT_TRANSLATIONS_PERMISSION,
+            PermissionHelper::categoryPermission('site'),
+            PermissionHelper::languagePermission('fr-CA'),
+        ], false);
+
+        // Saved and deleted only in the categories of the user
+        $data = $this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$site => 'Site', $other => 'Autre']]])->data;
+        $this->assertFalse($data['success']);
+        $this->assertSame('Site', $this->storedTranslation('Site message', 'fr-CA'));
+        $this->assertNull($this->storedTranslation('Other message', 'fr-CA', 'other'));
+        $this->runAction('translations-admin/messages/delete', ['sourceMessageId' => [$other]]);
+        $this->assertSame([$other], $this->sourceMessageIds('Other message', 'other'));
+
+        // The category pages only list the user's categories
+        Craft::$app->getView()->setTemplateMode('cp');
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $response = Craft::$app->runAction('translations-admin/export/index');
+        $this->assertSame(['site'], array_column($response->getBehavior('template')->variables['categories'], 'value'));
+
+        foreach ([
+            ['translations-admin/messages/get-translations', ['category' => 'other'], 'GET'],
+            ['translations-admin/export/export', ['category' => 'other'], 'POST'],
+            ['translations-admin/messages/add', ['category' => 'other', 'message' => 'x'], 'POST'],
+        ] as [$route, $params, $method]) {
+            try {
+                $this->runAction($route, $params, $method);
+                $this->fail("{$route} gives the category");
+            } catch (ForbiddenHttpException) {
+            }
+        }
+
+        $this->expectException(ForbiddenHttpException::class);
+        Craft::$app->runAction('translations-admin/messages/index', ['category' => 'other']);
+    }
+
+    public function testTheMessagesPageNeedsACategory(): void
+    {
+        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION], false);
+        Craft::$app->getView()->setTemplateMode('cp');
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+
+        $this->expectException(ForbiddenHttpException::class);
+        Craft::$app->runAction('translations-admin/messages/index');
+    }
+
+    public function testTheTranslationsOfALanguageNeedItsPermission(): void
+    {
+        $id = $this->plugin()->messages->addMessage('Hello', 'site', ['en-US' => 'Hello EN'])->id;
+        $this->loginAs([
+            Controller::ACCESS_PLUGIN_PERMISSION,
+            Translate::SAVE_TRANSLATIONS_PERMISSION,
+            Translate::ADD_TRANSLATIONS_PERMISSION,
+            Translate::DELETE_TRANSLATIONS_PERMISSION,
+            PermissionHelper::categoryPermission('site'),
+            PermissionHelper::languagePermission('fr-CA'),
+        ], false);
+
+        $languages = $this->runAction('translations-admin/messages/get-translations', ['category' => 'site'], 'GET')->data['languages'];
+        $this->assertSame(['en-US' => false, 'fr-CA' => true], array_column($languages, 'editable', 'id'));
+
+        // Nothing saved when a language isn't the user's
+        $data = $this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$id => 'Bonjour'], 'en-US' => [$id => 'Hi']]])->data;
+        $this->assertFalse($data['success']);
+        $this->assertSame('Translations not saved: you aren’t allowed to save the translations in en-US.', $data['error']);
+        $this->assertNull($this->storedTranslation('Hello', 'fr-CA'));
+        $this->assertTrue($this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$id => 'Bonjour']]])->data['success']);
+
+        // Pasted without the other languages, which are told
+        $data = $this->runAction('translations-admin/messages/add-multiple', ['category' => 'site', 'sourceMessages' => [
+            ['message' => 'Pasted', 'languages' => ['fr-CA' => 'Collé', 'en-US' => 'Pasted EN']],
+        ]])->data;
+        $this->assertSame(['en-US'], $data['skippedLanguages']);
+        $this->assertSame('Collé', $this->storedTranslation('Pasted', 'fr-CA'));
+        $this->assertNull($this->storedTranslation('Pasted', 'en-US'));
+
+        // Not deleted with translations in the other languages
+        $data = $this->runAction('translations-admin/messages/delete', ['sourceMessageId' => [$id, $this->sourceMessageIds('Pasted')[0]]])->data;
+        $this->assertFalse($data['success']);
+        $this->assertSame([], $this->sourceMessageIds('Pasted'), 'The other one is deleted');
+        $this->assertSame([$id], $this->sourceMessageIds('Hello'));
+        $this->assertSame('A message wasn’t deleted: it has translations in languages you aren’t allowed to change.', $data['error']);
+    }
+
+    public function testTheCsvImportOnlyImportsTheLanguagesOfTheUser(): void
+    {
+        $file = Craft::$app->getPath()->getTempPath() . '/permissions.csv';
+        $this->plugin()->controllerMap['import'] = ['class' => ImportControllerWithFile::class, 'filePath' => $file, 'fileName' => 'permissions.csv'];
+        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::IMPORT_TRANSLATIONS_PERMISSION, PermissionHelper::categoryPermission('site'), PermissionHelper::languagePermission('fr-CA')], false);
+
+        try {
+            file_put_contents($file, "Key,en-US,fr-CA\nHello,Hello EN,Bonjour\n");
+            $this->runAction('translations-admin/import/import', ['category' => 'site']);
+            $this->assertStringContainsString('Ignored columns: en-US.', $this->flash('success'));
+            $this->assertSame('Bonjour', $this->storedTranslation('Hello', 'fr-CA'));
+            $this->assertNull($this->storedTranslation('Hello', 'en-US'));
+
+            file_put_contents($file, "Key,en-US\nHello,Hello EN\n");
+            $this->runAction('translations-admin/import/import', ['category' => 'site']);
+            $this->assertSame('You aren’t allowed to save the translations of the languages of this file (en-US).', $this->flash('error'));
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testHtmlNeedsItsPermission(): void
+    {
+        $id = $this->plugin()->messages->addMessage('Link', 'site', ['en-US' => '<a href="/">Link</a>'])->id;
+        $file = Craft::$app->getPath()->getTempPath() . '/html.csv';
+        $this->plugin()->controllerMap['import'] = ['class' => ImportControllerWithFile::class, 'filePath' => $file, 'fileName' => 'html.csv'];
+        $base = [
+            Controller::ACCESS_PLUGIN_PERMISSION,
+            Translate::SAVE_TRANSLATIONS_PERMISSION,
+            Translate::ADD_TRANSLATIONS_PERMISSION,
+            Translate::IMPORT_TRANSLATIONS_PERMISSION,
+        ];
+        $this->loginAs($base);
+
+        try {
+            // Not saved, pasted or imported when new or changed
+            $data = $this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$id => '<b>Lien</b>']]])->data;
+            $this->assertSame('Translations not saved: you aren’t allowed to save HTML in the translations (“<b>Lien</b>”).', $data['error']);
+            $this->assertNull($this->storedTranslation('Link', 'fr-CA'));
+
+            $data = $this->runAction('translations-admin/messages/add-multiple', ['category' => 'site', 'sourceMessages' => [['message' => 'New', 'languages' => ['fr-CA' => '<img src=x onerror=alert(1)>']]]])->data;
+            $this->assertFalse($data['success']);
+            $this->assertSame([], $this->sourceMessageIds('New'));
+
+            file_put_contents($file, "Key,fr-CA\nLink,<i>Lien</i>\n");
+            $this->runAction('translations-admin/import/import', ['category' => 'site']);
+            $this->assertStringStartsWith('You aren’t allowed to save HTML in the translations', $this->flash('error'));
+            $this->assertNull($this->storedTranslation('Link', 'fr-CA'));
+
+            // The HTML already saved (e.g. by an admin) can be sent again, and a file exported from the category imported again
+            $this->assertTrue($this->runAction('translations-admin/messages/save', ['translations' => ['en-US' => [$id => '<a href="/">Link</a>']]])->data['success']);
+            file_put_contents($file, "Key,en-US\nLink,<a href=\"/\">Link</a>\n");
+            $this->runAction('translations-admin/import/import', ['category' => 'site']);
+            $this->assertNotNull($this->flash('success'));
+
+            // With the permission
+            $this->loginAs([...$base, Translate::SAVE_HTML_TRANSLATIONS_PERMISSION]);
+            $this->assertTrue($this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$id => '<b>Lien</b>']]])->data['success']);
+            $this->assertSame('<b>Lien</b>', $this->storedTranslation('Link', 'fr-CA'));
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testTheUtilitiesHandleTheChosenCategoriesAndLanguages(): void
+    {
+        $this->plugin()->messages->addMessage('Hello', 'site', ['fr-CA' => 'Bonjour', 'en-US' => 'Hello EN']);
+        $this->plugin()->messages->addMessage('Other', 'other', ['fr-CA' => 'Autre']);
+        $path = Craft::$app->getPath()->getSiteTranslationsPath();
+        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION, Translate::PARSE_TEMPLATES_PERMISSION]);
+
+        $this->runAction('translations-admin/utilities/export', ['categories' => ['site'], 'languages' => ['fr-CA']]);
+        $this->assertSame('1 translation(s) exported to PHP files.', $this->flash('success'));
+        $this->assertFileExists("{$path}/fr-CA/site.php");
+        $this->assertFileDoesNotExist("{$path}/fr-CA/other.php");
+        $this->assertFileDoesNotExist("{$path}/en-US/site.php");
+
+        // All of them selected
+        $this->runAction('translations-admin/utilities/export', ['categories' => '*', 'languages' => '*']);
+        $this->assertFileExists("{$path}/fr-CA/other.php");
+
+        $this->runAction('translations-admin/utilities/export', ['categories' => '', 'languages' => '*']);
+        $this->assertSame('Choose at least one category and one language.', $this->flash('error'));
+
+        $siteMessages = $this->countSourceMessages(['category' => 'site']);
+        $this->runAction('translations-admin/utilities/missing', ['categories' => ['other']]);
+        $this->assertSame('2 translation(s) imported.', $this->flash('success'));
+        $this->assertSame($siteMessages, $this->countSourceMessages(['category' => 'site']), 'Not the messages of the other categories');
+
+        // Only the languages the user can save: the export replaces the files the site falls back to
+        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION, PermissionHelper::categoryPermission('site'), PermissionHelper::languagePermission('fr-CA')], false);
+        $this->runAction('translations-admin/utilities/export', ['languages' => ['en-US', 'fr-CA']]);
+        $this->assertSame('You aren’t allowed to save the translations of some of these languages.', $this->flash('error'));
+
+        $this->expectException(BadRequestHttpException::class);
+        $this->runAction('translations-admin/utilities/import', ['categories' => ['other']]);
+    }
+
+    public function testTheUtilitiesCheckEveryOptionByDefault(): void
+    {
+        $view = Craft::$app->getView();
+        $view->setTemplateMode('cp');
+        $checked = function(string $html, string $name): array {
+            preg_match_all('/<input type="checkbox"[^>]*name="' . preg_quote($name, '/') . '"[^>]*>/', $html, $matches);
+            return array_map(fn($input) => str_contains($input, ' checked'), $matches[0]);
+        };
+        $this->loginAsAdmin();
+
+        // Without the "All" option
+        $html = $view->renderTemplate('translations-admin/utilities', [
+            'categories' => [['label' => 'site', 'value' => 'site']],
+            'languages' => [['label' => 'French', 'value' => 'fr-CA']],
+            'canParse' => true,
+            'canUsePhpFiles' => true,
+            'title' => 'Utilities',
+        ]);
+        $this->assertSame([true, true], $checked($html, 'categories[]'));
+        $this->assertSame([true], $checked($html, 'languages[]'));
+
+        // With it
+        $html = $view->renderTemplate('translations-admin/utilities', [
+            'categories' => [['label' => 'site', 'value' => 'site'], ['label' => 'other', 'value' => 'other']],
+            'languages' => [['label' => 'French', 'value' => 'fr-CA'], ['label' => 'English', 'value' => 'en-US']],
+            'canParse' => true,
+            'canUsePhpFiles' => true,
+            'title' => 'Utilities',
+        ]);
+        $this->assertSame([true, true], $checked($html, 'categories'), 'The "All" options');
+    }
+
+    private function loginAsAdmin(): void
+    {
+        $user = User::find()->username('admin-user')->status(null)->one();
+        if (!$user) {
+            $user = new User(['username' => 'admin-user', 'email' => 'admin-user@example.com', 'admin' => true]);
+            $this->assertTrue(Craft::$app->getElements()->saveElement($user, false));
+        }
+
+        Craft::$app->getUser()->setIdentity($user);
+    }
+
+    private function loginAs(array $permissions, bool $allCategoriesAndLanguages = true): void
     {
         // The plugin access is nested under the control panel access, it is ignored without it
         if (in_array(Controller::ACCESS_PLUGIN_PERMISSION, $permissions, true)) {
             $permissions[] = 'accessCp';
+            // Like the update gives them to the users with the plugin access
+            if ($allCategoriesAndLanguages) {
+                foreach ($this->plugin()->settings->getCategories() as $category) {
+                    $permissions[] = PermissionHelper::categoryPermission($category);
+                }
+                foreach (LocaleHelper::getSiteLocaleIds() as $language) {
+                    $permissions[] = PermissionHelper::languagePermission($language);
+                }
+            }
         }
+        $permissions = array_values(array_unique(array_map('strtolower', $permissions)));
+        sort($permissions);
+        // The permissions of the current settings (e.g. a category added by the test): Craft keeps the registered ones
+        Craft::$app->set('userPermissions', \craft\services\UserPermissions::class);
 
         $username = 'user-' . md5(implode(',', $permissions));
         $user = User::find()->username($username)->status(null)->one();
