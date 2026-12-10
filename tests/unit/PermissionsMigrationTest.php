@@ -24,9 +24,12 @@ class PermissionsMigrationTest extends TestCase
         // As saved by the previous versions: Craft doesn't save the permissions that aren't registered anymore
         Craft::$app->getProjectConfig()->set("users.groups.{$group->uid}.permissions", ['accesscp', 'accessplugin-translations-admin', 'changetranslationssettings', 'translationsutilities']);
 
-        // Like an update from the previous versions
+        // Like an update from the previous versions, whose YAML files the migration reads
         $projectConfig = Craft::$app->getProjectConfig();
-        $projectConfig->set('plugins.translations-admin.schemaVersion', '1.0.0');
+        $projectConfig->set('plugins.translations-admin.schemaVersion', '1.3.0');
+        $projectConfig->saveModifiedConfigData();
+        $projectConfig->writeYamlFiles(true);
+        $projectConfig->forgetLoadedConfig();
 
         $this->assertNotFalse((new m261210_000000_update_permissions())->up());
 

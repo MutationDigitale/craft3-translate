@@ -4,12 +4,26 @@ namespace mutation\translate\tests\unit;
 
 use Craft;
 use mutation\translate\migrations\Install;
+use mutation\translate\Translate;
+use ReflectionClass;
 
 /**
  * Uninstalling the plugin and installing it again.
  */
 class InstallTest extends TestCase
 {
+    /**
+     * Craft reads the schema version of composer.json, not the plugin's: a different one is never saved, so Craft
+     * wouldn't know the migrations ran (e.g. the permission migrations of 4.4.0 and 5.0.0 check it)
+     */
+    public function testComposerHasTheSchemaVersionOfThePlugin(): void
+    {
+        $composer = json_decode(file_get_contents(dirname(__DIR__, 2) . '/composer.json'), true);
+
+        $this->assertSame((new ReflectionClass(Translate::class))->getProperty('schemaVersion')->getDefaultValue(), $composer['extra']['schemaVersion']);
+        $this->assertSame($composer['extra']['schemaVersion'], $this->plugin()->schemaVersion);
+    }
+
     public function testUninstallAndInstallAgain(): void
     {
         $this->plugin()->messages->addMessage('Hello', 'site', ['fr-CA' => 'Bonjour']);
