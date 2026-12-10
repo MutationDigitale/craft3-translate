@@ -7,7 +7,7 @@
 >
 > - Move the config file from `config/translations-admin.php` to `config/craft/translations-admin.php`: the old file isn't read anymore
 > - Give the new "Save HTML in translations" permission to the users (other than admins) who need to save translations with HTML
-> - Check the new category and language permissions ("Access the “site” category", "Translate “French”", etc.): the update gives every category and site language to the users and groups with access to the plugin, but a category added to the settings or a site language added later is only for the admins until it's given
+> - Check the new category and language permissions ("Access the “site” category", "Translate “French”", etc.): the update gives every category and site language to the users and groups with access to the plugin, but a category added to the settings or a site language added later is only for the admins until it's given. When updating from 4.4.0 (Craft 5), which has the same permissions, the users and groups keep the ones they have
 > - Check **Query for static messages** in the GraphQL schemas that query `staticMessages` (Settings → GraphQL → Schemas): the query isn't available to the other schemas anymore, including the public one. The schemas of users (e.g. with OAuth) also need the "Access the control panel" and "Access Translations" permissions
 > - Modules using the plugin's PHP API need to be updated: its events, models and services changed (see Removed)
 > - Check the messages without a translation: instead of showing the message, they now fall back to the PHP translation files of the `site` category, to the parent language (e.g. `fr-CA` to `fr`), then to the base language of `APP_FALLBACK_LOCALE` (e.g. `en`), see Changed. The "Source Language" setting is removed

@@ -78,15 +78,10 @@ class StaticMessagesQuery extends Query
         // Saved with the cached GraphQL result. Always added, so changing the setting doesn't leave stale results.
         app(ElementCaches::class)->collectCacheTags([self::CACHE_TAG]);
 
-        // Only the categories of the settings and the site languages, before they're queried: the lists can be of any length
-        $categories = array_values(array_intersect(
-            Translate::getInstance()->getSettings()->getCategories(),
-            array_map('strval', (array) ($args['category'] ?? 'site')),
-        ));
-        $languages = array_values(array_intersect(
-            LocaleHelper::getSiteLocaleIds(),
-            array_map('strval', (array) ($args['language'] ?? str_replace('_', '-', app()->getLocale()))),
-        ));
+        // Only the categories of the settings and the site languages, before they're queried: the lists can be of any length.
+        // In any case, like MySQL compared them before (e.g. `fr-ca` for `fr-CA`).
+        $categories = self::matching(Translate::getInstance()->getSettings()->getCategories(), (array) ($args['category'] ?? 'site'));
+        $languages = self::matching(LocaleHelper::getSiteLocaleIds(), (array) ($args['language'] ?? str_replace('_', '-', app()->getLocale())));
 
         // A schema of a user (e.g. OAuth): only the categories they can access (see the category permissions),
         // when they can still access the control panel
@@ -117,5 +112,18 @@ class StaticMessagesQuery extends Query
             ],
             'description' => 'This is the interface implemented by static messages.',
         ]));
+    }
+
+    /**
+     * The known values matching the given ones, ignoring case
+     *
+     * @param  string[]  $known
+     * @return string[]
+     */
+    private static function matching(array $known, array $values): array
+    {
+        $wanted = array_flip(array_map(fn ($value) => mb_strtolower((string) $value), $values));
+
+        return array_values(array_filter($known, fn (string $value) => isset($wanted[mb_strtolower($value)])));
     }
 }

@@ -106,3 +106,9 @@ it('ignores the categories and languages that aren’t translated', function () 
     expect(array_column($result['data']['unknown'], 'key'))->toBe(['Home'])
         ->and($result['data']['onlyUnknown'])->toBe([]);
 });
+
+it('ignores the case of the categories and languages', function () {
+    $result = gqlQueryWithScope([StaticMessagesQuery::SCHEMA_COMPONENT.':read'], '{ staticMessages(language: "FR", category: "SITE") { key } }');
+
+    expect(array_column($result['data']['staticMessages'], 'key'))->toBe(['Home']);
+});

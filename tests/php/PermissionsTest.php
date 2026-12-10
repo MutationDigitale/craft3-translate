@@ -89,6 +89,8 @@ it('updates the permissions of the users and groups when updating from Craft 5',
     // Not in the YAML files of the test app
     $projectConfig->writeYamlAutomatically(false);
     $projectConfig->set(ProjectConfig::PATH_PLUGINS.'.translations-admin.schemaVersion', '1.0.0');
+    // Installed by a Craft 5 version before 4.4.0
+    DB::table(Table::PLUGINS)->where('handle', 'translations-admin')->update(['schemaVersion' => '1.3.0']);
 
     $withAccess = userWith([ONLY_SOME_CATEGORIES, ONLY_SOME_LANGUAGES]);
     $withoutAccess = userWith([ONLY_SOME_CATEGORIES, ONLY_SOME_LANGUAGES]);
@@ -129,9 +131,31 @@ it('updates the permissions of the users and groups when updating from Craft 5',
         ->and($groupPermissions($editors))->not->toContain('translationscategory:site');
 
     // Not again once updated (e.g. on the other environments, which get the groups with the project config)
-    $projectConfig->set(ProjectConfig::PATH_PLUGINS.'.translations-admin.schemaVersion', '5.0.0');
+    $projectConfig->set(ProjectConfig::PATH_PLUGINS.'.translations-admin.schemaVersion', '4.4.0');
     app(UserPermissions::class)->saveGroupPermissions($translators->id, ['accessCp', Translate::ACCESS_PLUGIN_PERMISSION]);
     $migration->up();
 
     expect($groupPermissions($translators))->not->toContain('translationscategory:site');
+});
+
+it('keeps the permissions of the users and groups when updating from 4.4.0, which has the same permissions', function () {
+    $projectConfig = app(ProjectConfig::class);
+    $projectConfig->writeYamlAutomatically(false);
+    $projectConfig->set(ProjectConfig::PATH_PLUGINS.'.translations-admin.schemaVersion', '4.4.0');
+    DB::table(Table::PLUGINS)->where('handle', 'translations-admin')->update(['schemaVersion' => '4.4.0']);
+
+    // Only given some categories and languages on 4.4.0
+    $user = userWith([ONLY_SOME_CATEGORIES, ONLY_SOME_LANGUAGES, PermissionHelper::categoryPermission('site'), PermissionHelper::languagePermission('fr')]);
+    $translators = new UserGroup(['name' => 'Translators', 'handle' => 'translators']);
+    app(UserGroups::class)->saveGroup($translators);
+    app(UserPermissions::class)->saveGroupPermissions($translators->id, ['accessCp', Translate::ACCESS_PLUGIN_PERMISSION, PermissionHelper::categoryPermission('site')]);
+
+    $migration = require dirname(__DIR__, 2).'/database/migrations/m261207_000000_update_permissions.php';
+    $migration->setOutput(new OutputStyle(new ArrayInput([]), new BufferedOutput));
+    $migration->up();
+
+    expect(PermissionHelper::accessibleCategories(['site', 'emails'], $user->fresh()))->toBe(['site'])
+        ->and(PermissionHelper::savableLanguages(['en-US', 'fr', 'fr-CA'], $user->fresh()))->toBe(['fr'])
+        ->and(array_map(Str::lower(...), $projectConfig->get(ProjectConfig::PATH_USER_GROUPS.".$translators->uid.permissions")))
+        ->not->toContain('translationscategory:emails');
 });

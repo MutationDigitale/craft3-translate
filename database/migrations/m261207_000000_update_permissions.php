@@ -16,14 +16,26 @@ use mutation\translate\Translate;
  * - Gives the categories and the site languages to the users and user groups with access to the plugin: each one now has
  *   its own permission, like the sections of entries (the Craft 5 versions gave all of them)
  * - Replaces "Use translations utilities" with "Parse templates" and "Import and export PHP translation files"
+ *
+ * Not after 4.4.0 of the Craft 5 versions, which has the same permissions and updated them: the users and groups keep the
+ * categories and languages they were given since.
  */
 return new class extends Migration
 {
     /** The "Use translations utilities" permission of the Craft 5 versions */
     private const UTILITIES_PERMISSION = 'translationsUtilities';
 
+    /** The version of the Craft 5 plugin with the permissions of this one */
+    private const PERMISSIONS_SCHEMA_VERSION = '4.4.0';
+
     public function up(): void
     {
+        // The schema version installed in this environment, before this update
+        $installed = DB::table(Table::PLUGINS)->where('handle', 'translations-admin')->value('schemaVersion');
+        if ($installed !== null && version_compare($installed, self::PERMISSIONS_SCHEMA_VERSION, '>=')) {
+            return;
+        }
+
         // The permissions given with another one, by its name
         $grants = [
             Translate::ACCESS_PLUGIN_PERMISSION => [
@@ -89,7 +101,7 @@ return new class extends Migration
     {
         $projectConfig = app(ProjectConfig::class);
         $schemaVersion = $projectConfig->get(ProjectConfig::PATH_PLUGINS.'.translations-admin.schemaVersion', true);
-        if ($schemaVersion === null || version_compare($schemaVersion, '5.0.0', '>=')) {
+        if ($schemaVersion === null || version_compare($schemaVersion, self::PERMISSIONS_SCHEMA_VERSION, '>=')) {
             return;
         }
 
