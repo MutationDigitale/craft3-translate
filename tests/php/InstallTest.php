@@ -8,6 +8,15 @@ use mutation\translate\Translate;
 
 use function CraftCms\Cms\t;
 
+// Craft can read the schema version of composer.json instead of the plugin's: a different one wouldn't be saved, so the
+// migrations checking it (e.g. the permissions one) wouldn't know they ran
+it('has the schema version of the plugin in composer.json', function () {
+    $composer = json_decode(file_get_contents(dirname(__DIR__, 2).'/composer.json'), true);
+
+    expect($composer['extra']['schemaVersion'])
+        ->toBe((new ReflectionClass(Translate::class))->getProperty('schemaVersion')->getDefaultValue());
+});
+
 /**
  * Uninstalling the plugin's tables and installing them again. Its DDL ends the transaction of the test on MySQL: the next test
  * installs Craft again.
