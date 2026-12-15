@@ -174,10 +174,12 @@ function deleteMessages () {
         store.dispatch('forgetModifiedMessages', { sourceMessageIds: deletedIds });
         store.commit('setCheckedSourceMessages', checkedSourceMessages.value.filter(id => !deletedIds.includes(id)));
       }
-      if (response.data.success) {
+      // Also the ones deleted when others weren't
+      if (deletedIds.length > 0) {
         craft.cp.displaySuccess(t('{count, plural, =1{Translation deleted} other{# translations deleted}}', { count: deletedIds.length }));
-      } else {
-        craft.cp.displayError(response.data.error || t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
+      }
+      if (!response.data.success) {
+        craft.cp.displayError(response.data.error || t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length - deletedIds.length }));
       }
     })
     .catch(() => {

@@ -15,7 +15,8 @@ use mutation\translate\Translate;
 class HtmlHelper
 {
     /**
-     * Returns whether a translation contains HTML markup (a tag, a comment or a processing instruction).
+     * Returns whether a translation contains HTML markup (a tag, a comment or a processing instruction), or a Markdown link
+     * to a script.
      *
      * With the ICU syntax, a `<` followed by an argument, the end of a branch or a quote can also become a tag once
      * formatted (e.g. `{count, plural, other{<}}img …>` or `<{tag}>`), so these count as HTML too.
@@ -28,7 +29,20 @@ class HtmlHelper
 
         $pattern = str_contains($translation, '{') ? '/<[a-zA-Z\/!?{}\']/' : '/<[a-zA-Z\/!?]/';
 
-        return preg_match($pattern, $translation) === 1;
+        return preg_match($pattern, $translation) === 1 || self::containsScriptLink($translation);
+    }
+
+    /**
+     * Returns whether a translation has a Markdown link to a script (e.g. `[Docs](javascript:…)`): the instructions of the
+     * fields are Markdown, whose links keep their URL. Like the browsers, the entities are decoded and the spaces ignored
+     * (e.g. `java&#x73;cript:`).
+     */
+    private static function containsScriptLink(string $translation): bool
+    {
+        $decoded = html_entity_decode($translation, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $compact = strtolower((string)preg_replace('/[\s\x00-\x1F<]+/u', '', $decoded));
+
+        return preg_match('/\][(:](javascript|vbscript|data):/', $compact) === 1;
     }
 
     /**

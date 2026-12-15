@@ -44,6 +44,8 @@ describe('the footer', () => {
     expect(store.state.sourceMessages.map(s => s.id)).toEqual([2, 3]);
     expect(store.state.checkedSourceMessages).toEqual([3]);
     expect(craft.cp.displayError).toHaveBeenCalledWith('A message wasn’t deleted.');
+    // Also the one deleted
+    expect(craft.t).toHaveBeenCalledWith('translations-admin', '{count, plural, =1{Translation deleted} other{# translations deleted}}', { count: 1 });
   });
 
   it('tells which languages weren\'t pasted', async () => {

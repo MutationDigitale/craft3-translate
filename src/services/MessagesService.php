@@ -121,8 +121,6 @@ class MessagesService extends Component
      */
     public function importMessages(string $category, array $messages, bool $overwrite = true): array
     {
-        $sourceMessageService = Translate::getInstance()->sourceMessage;
-
         // When a message is in the list more than once (e.g. twice in a CSV file), its last translations win
         $messagesByHash = [];
         foreach ($messages as $item) {
@@ -234,13 +232,11 @@ class MessagesService extends Component
      */
     private function insertSourceMessages(string $category, array $newMessages, array $siteLocaleIds, array &$counts): array
     {
-        // Small enough for PostgreSQL's limit of parameters per query
-        $batchSize = 500;
         $now = Db::prepareDateForDb(new DateTime());
 
         // Each row gets its own uid, to know which rows the import inserted
         $uids = [];
-        foreach (array_chunk($newMessages, $batchSize, true) as $batch) {
+        foreach (array_chunk($newMessages, self::BATCH_SIZE, true) as $batch) {
             $rows = [];
             foreach ($batch as $hash => $item) {
                 $uids[$hash] = StringHelper::UUID();
@@ -277,7 +273,7 @@ class MessagesService extends Component
             }
         }
 
-        foreach (array_chunk($rows, $batchSize) as $batch) {
+        foreach (array_chunk($rows, self::BATCH_SIZE) as $batch) {
             Db::batchInsert(Message::tableName(), ['id', 'language', 'translation'], $batch);
         }
 
@@ -299,7 +295,7 @@ class MessagesService extends Component
 
         $ids = [];
 
-        foreach (array_chunk($messages, 500, true) as $batch) {
+        foreach (array_chunk($messages, self::BATCH_SIZE, true) as $batch) {
             $hashes = [];
             foreach ($batch as $hash => $item) {
                 $hashes[SourceMessage::messageHash($category, $item['message'])] = $hash;
@@ -333,7 +329,7 @@ class MessagesService extends Component
     {
         $translations = [];
 
-        foreach (array_chunk($sourceMessageIds, 500) as $batch) {
+        foreach (array_chunk($sourceMessageIds, self::BATCH_SIZE) as $batch) {
             $rows = $this->queryCommittedRows((new Query())
                 ->select(['id', 'language', 'translation'])
                 ->from(Message::tableName())

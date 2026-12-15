@@ -738,6 +738,13 @@ class ControllersTest extends TestCase
             $this->assertSame('Translations not saved: you aren’t allowed to save HTML in the translations (“<b>Lien</b>”).', $data['error']);
             $this->assertNull($this->storedTranslation('Link', 'fr-CA'));
 
+            // Also a Markdown link to a script (e.g. in the instructions of a field), however it's written
+            foreach (['[Docs](javascript:alert(1))', '[Docs]( JaVa&#x73;cript:alert(1))', "[docs]: java\tscript:alert(1)", '[Docs](data:text/html,x)'] as $link) {
+                $this->assertFalse($this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$id => $link]]])->data['success'], $link);
+            }
+            $this->assertTrue($this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$id => '[Docs](https://example.com) (data: yes)']]])->data['success']);
+            $this->assertTrue($this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$id => null]]])->data['success']);
+
             $data = $this->runAction('translations-admin/messages/add-multiple', ['category' => 'site', 'sourceMessages' => [['message' => 'New', 'languages' => ['fr-CA' => '<img src=x onerror=alert(1)>']]]])->data;
             $this->assertFalse($data['success']);
             $this->assertSame([], $this->sourceMessageIds('New'));
