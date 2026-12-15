@@ -56,15 +56,17 @@ class SourceMessageService extends Component
      *
      * @param string[] $categories
      * @param string[] $languages
+     * @param array<string, int>|null $totals The numbers of messages of the categories, when they're already known (see
+     * getMessageCounts())
      * @return array<string, array<string, int>> By category and language
      */
-    public function getEmptyCounts(array $categories, array $languages): array
+    public function getEmptyCounts(array $categories, array $languages, ?array $totals = null): array
     {
         if ($categories === [] || $languages === []) {
             return [];
         }
 
-        $totals = $this->getMessageCounts($categories);
+        $totals ??= $this->getMessageCounts($categories);
 
         // Not blank like PHP's trim() (e.g. only line breaks): SQL's TRIM() only removes the spaces. The whitespace is removed
         // rather than trimmed, in every database (not NUL: PostgreSQL texts can't contain it), and the length is compared:

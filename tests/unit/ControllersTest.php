@@ -16,7 +16,6 @@ use mutation\translate\models\Settings;
 use mutation\translate\tests\_support\ImportControllerWithFile;
 use mutation\translate\Translate;
 use yii\base\Event;
-use yii\base\InvalidRouteException;
 use yii\web\BadRequestHttpException;
 use yii\web\ForbiddenHttpException;
 use yii\web\NotFoundHttpException;
@@ -519,19 +518,6 @@ class ControllersTest extends TestCase
 
         $this->expectException(ForbiddenHttpException::class);
         $this->runAction('translations-admin/settings/index', [], 'GET');
-    }
-
-    public function testTheDeleteAllUtilityIsRemoved(): void
-    {
-        $this->plugin()->messages->addMessage('Hello', 'site');
-        $this->loginAsAdmin();
-
-        try {
-            $this->runAction('translations-admin/utilities/delete');
-            $this->fail('The action exists');
-        } catch (InvalidRouteException) {
-        }
-        $this->assertSame(1, $this->countSourceMessages());
     }
 
     public function testEveryActionRequiresThePluginAccess(): void

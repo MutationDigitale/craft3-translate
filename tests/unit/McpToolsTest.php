@@ -3,7 +3,6 @@
 namespace mutation\translate\tests\unit;
 
 use Craft;
-use craft\db\Command;
 use craft\elements\User;
 use craft\mcp\attributes\RequiresPermission;
 use craft\mcp\McpActor;
@@ -128,35 +127,6 @@ class McpToolsTest extends TestCase
         $this->assertSame('Contactez-nous', $this->storedTranslation('Contact', 'fr-CA'));
     }
 
-    public function testSaveDoesntReplaceATranslationSavedMeanwhile(): void
-    {
-        $this->plugin()->messages->addMessage('Home', 'site');
-        $id = $this->sourceMessageIds('Home')[0];
-        $tools = $this->tools($this->user([Translate::SAVE_TRANSLATIONS_PERMISSION]));
-        // Saved right before the save of the tool (e.g. in the control panel)
-        $savedMeanwhile = false;
-        McpTestCommand::$beforeQuery = function(string $sql) use ($id, &$savedMeanwhile) {
-            if (!$savedMeanwhile && str_contains(strtolower($sql), 'for update')) {
-                $savedMeanwhile = true;
-                $this->insertFromOtherRequestTranslation($id, 'fr-CA', 'Accueil (humain)');
-            }
-        };
-        $db = Craft::$app->getDb();
-        $commandClass = $db->commandClass;
-        $db->commandClass = McpTestCommand::class;
-        try {
-            $result = $tools->save('site', 'fr-CA', [['id' => $id, 'translation' => 'Accueil'], ['message' => 'Home', 'translation' => '']]);
-        } finally {
-            $db->commandClass = $commandClass;
-            McpTestCommand::$beforeQuery = null;
-        }
-
-        $this->assertTrue($savedMeanwhile);
-        $this->assertSame(0, $result['saved']);
-        $this->assertContains('Already translated (set overwrite to replace it).', array_column($result['skipped'], 'reason'));
-        $this->assertSame('Accueil (humain)', $this->storedTranslation('Home', 'fr-CA'));
-    }
-
     public function testSaveDoesntSaveAMessageOfAnotherCategory(): void
     {
         $this->plugin()->messages->addMessage('Hello', 'other');
@@ -203,19 +173,6 @@ class McpToolsTest extends TestCase
         $withHtml = $this->tools($this->user([Translate::SAVE_TRANSLATIONS_PERMISSION, Translate::SAVE_HTML_TRANSLATIONS_PERMISSION]));
         $this->assertSame(1, $withHtml->save('site', 'fr-CA', [['message' => '<b>Home</b>', 'translation' => '<b>Accueil</b>']])['saved']);
         $this->assertSame('<b>Accueil</b>', $this->storedTranslation('<b>Home</b>', 'fr-CA'));
-    }
-
-    public function testSaveSkipsTheTranslationsTooLongForTheDatabase(): void
-    {
-        if (!$this->isMysql()) {
-            $this->markTestSkipped('PostgreSQL texts have no limit.');
-        }
-        $this->plugin()->messages->addMessage('Home', 'site');
-
-        $result = $this->tools($this->user([Translate::SAVE_TRANSLATIONS_PERMISSION]))->save('site', 'fr-CA', [['message' => 'Home', 'translation' => str_repeat('a', 65536)]], true);
-
-        $this->assertSame(0, $result['saved']);
-        $this->assertSame('Too long for the database.', $result['skipped'][0]['reason']);
     }
 
     public function testTheToolsRequireThePluginAccessAndSaveTranslationsToSave(): void
@@ -269,56 +226,5 @@ class McpToolsTest extends TestCase
         }
 
         return $user;
-    }
-
-    /**
-     * Saves a translation from another database connection, like another request.
-     */
-    private function insertFromOtherRequestTranslation(int $id, string $language, string $translation): void
-    {
-        $db = Craft::$app->getDb();
-        $otherRequest = new \yii\db\Connection([
-            'dsn' => $db->dsn,
-            'username' => $db->username,
-            'password' => $db->password,
-            'tablePrefix' => $db->tablePrefix,
-            'charset' => $db->charset,
-        ]);
-        try {
-            $updated = $otherRequest->createCommand()
-                ->update('{{%message}}', ['translation' => $translation], ['id' => $id, 'language' => $language])
-                ->execute();
-            if ($updated > 0) {
-                return;
-            }
-            $otherRequest->createCommand()->insert('{{%message}}', [
-                'id' => $id,
-                'language' => $language,
-                'translation' => $translation,
-                'dateCreated' => '2020-01-01 00:00:00',
-                'dateUpdated' => '2020-01-01 00:00:00',
-                'uid' => \craft\helpers\StringHelper::UUID(),
-            ])->execute();
-        } finally {
-            $otherRequest->close();
-        }
-    }
-}
-
-/**
- * Runs a callback before its queries, to change the database meanwhile.
- */
-class McpTestCommand extends Command
-{
-    /** @var callable|null */
-    public static $beforeQuery = null;
-
-    protected function queryInternal($method, $fetchMode = null)
-    {
-        if (self::$beforeQuery !== null) {
-            (self::$beforeQuery)($this->getRawSql());
-        }
-
-        return parent::queryInternal($method, $fetchMode);
     }
 }

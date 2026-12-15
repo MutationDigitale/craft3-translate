@@ -10,7 +10,6 @@ use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\TranslationFileHelper;
 use mutation\translate\models\SourceMessage;
 use mutation\translate\Translate;
-use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 use PhpOffice\PhpSpreadsheet\Reader\Csv;
 use Throwable;
@@ -120,7 +119,6 @@ class ImportService extends Component
         }
 
         $this->checkUnclosedQuotes($path, (string)$reader->getDelimiter(), $escapeCharacter);
-        $this->checkCutValues($rows);
 
         $headers = array_map(fn($header) => trim((string)$header), array_shift($rows) ?? []);
         $languageNames = $this->getLanguageNames();
@@ -238,11 +236,6 @@ class ImportService extends Component
      */
     private function getEscapeCharacter(string $path): string
     {
-        // PHP 9 drops the escape character of the CSV functions
-        if (PHP_VERSION_ID >= 90000) {
-            return '';
-        }
-
         $start = (string)@file_get_contents($path, false, null, 0, 3);
         $hasBom = str_starts_with($start, "\xEF\xBB\xBF") || str_starts_with($start, "\xFF\xFE") || str_starts_with($start, "\xFE\xFF");
 
@@ -256,27 +249,6 @@ class ImportService extends Component
      * @param string $delimiter The delimiter detected by the reader
      * @param string $escapeCharacter The escape character of the reader
      */
-    /**
-     * Refuses a file with a value of the most characters a spreadsheet cell can have (32,767): the CSV reader cuts the longer
-     * values, so it may have been cut (e.g. a long translation exported from the database), and importing it would save the
-     * cut value, or add the cut key as a new message.
-     *
-     * @throws InvalidArgumentException
-     */
-    private function checkCutValues(array $rows): void
-    {
-        foreach (array_values($rows) as $index => $row) {
-            foreach ($row as $value) {
-                if (is_string($value) && mb_strlen($value) >= DataType::MAX_STRING_LENGTH) {
-                    throw new InvalidArgumentException(Craft::t('translations-admin', 'A value on row {row} of the file is too long: a CSV file can only be imported with values of less than {max, number} characters. Translate it in the control panel instead.', [
-                        'row' => $index + 1,
-                        'max' => DataType::MAX_STRING_LENGTH,
-                    ]));
-                }
-            }
-        }
-    }
-
     private function checkUnclosedQuotes(string $path, string $delimiter, string $escapeCharacter): void
     {
         $contents = (string)@file_get_contents($path);

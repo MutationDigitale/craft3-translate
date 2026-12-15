@@ -121,7 +121,7 @@ abstract class Controller extends \craft\web\Controller
             return [];
         }
 
-        if (!self::isStringList($categories) || array_diff($categories, $accessible) !== []) {
+        if (!is_array($categories) || $categories === [] || array_diff($categories, $accessible) !== []) {
             throw new BadRequestHttpException(Craft::t('translations-admin', 'Invalid category.'));
         }
 
@@ -147,28 +147,10 @@ abstract class Controller extends \craft\web\Controller
         }
 
         $siteLocaleIds = LocaleHelper::getSiteLocaleIds();
-        if (!self::isStringList($languages) || array_diff($languages, $siteLocaleIds) !== []) {
+        if (!is_array($languages) || $languages === [] || array_diff($languages, $siteLocaleIds) !== []) {
             throw new BadRequestHttpException('Invalid languages.');
         }
 
         return array_values(array_intersect($siteLocaleIds, $languages));
-    }
-
-    /**
-     * Returns whether a request param is a non-empty list of strings (e.g. not `categories[0][]=…`, which `array_diff()` can't
-     * compare).
-     */
-    protected static function isStringList(mixed $value): bool
-    {
-        if (!is_array($value) || $value === []) {
-            return false;
-        }
-        foreach ($value as $item) {
-            if (!is_string($item)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

@@ -510,25 +510,6 @@ class CsvTest extends TestCase
         $this->assertSame('ok', $this->storedTranslation('QA after', 'fr-CA'));
     }
 
-    public function testAFileWithAValueCutByTheCsvReaderIsRefusedInsteadOfSavingItCut(): void
-    {
-        $long = str_repeat('a', 40000);
-        $this->plugin()->messages->addMessage('Policy', 'other', ['fr-CA' => $long]);
-        $csv = $this->plugin()->export->exportCsv('other');
-        $row = array_search('Policy', array_column($this->parse($csv), 0), true) + 1;
-        $count = $this->countSourceMessages();
-
-        // E.g. an export of a translation longer than a spreadsheet cell can be
-        try {
-            $this->import($csv, 'other');
-            $this->fail('The file is refused');
-        } catch (InvalidArgumentException $e) {
-            $this->assertStringStartsWith("A value on row {$row} of the file is too long", $e->getMessage());
-        }
-        $this->assertSame($long, $this->storedTranslation('Policy', 'fr-CA', 'other'));
-        $this->assertSame($count, $this->countSourceMessages());
-    }
-
     public function testUnreadableFile(): void
     {
         $this->expectException(InvalidArgumentException::class);

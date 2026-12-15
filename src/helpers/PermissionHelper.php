@@ -36,25 +36,13 @@ class PermissionHelper
 
     /**
      * Returns whether the user (the current one by default) can save the translations of a language: with its permission.
-     * A language without a site (e.g. of the PHP translation files) is only for the users who can translate every site
-     * language. The permission of the action (e.g. "Save translations") is checked separately.
+     * The permission of the action (e.g. "Save translations") is checked separately.
      */
     public static function canSaveLanguage(string $language, ?User $user = null): bool
     {
         $user ??= Craft::$app->getUser()->getIdentity();
-        if ($user === null) {
-            return false;
-        }
 
-        $siteLanguages = array_map([self::class, 'normalizeLanguage'], LocaleHelper::getSiteLocaleIds());
-        $languages = in_array(self::normalizeLanguage($language), $siteLanguages, true) ? [$language] : $siteLanguages;
-        foreach ($languages as $siteLanguage) {
-            if (!$user->can(self::languagePermission($siteLanguage))) {
-                return false;
-            }
-        }
-
-        return true;
+        return $user !== null && $user->can(self::languagePermission($language));
     }
 
     /**

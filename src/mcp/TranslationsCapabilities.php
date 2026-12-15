@@ -9,7 +9,6 @@ use Mcp\Capability\Attribute\Schema;
 use Mcp\Exception\ToolCallException;
 use Mcp\Schema\ToolAnnotations;
 use mutation\translate\base\Controller;
-use mutation\translate\helpers\DbHelper;
 use mutation\translate\helpers\HtmlHelper;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\PermissionHelper;
@@ -64,8 +63,8 @@ class TranslationsCapabilities
     {
         $user = $this->actor->user();
         $categories = $this->categories();
-        $emptyCounts = Translate::getInstance()->sourceMessage->getEmptyCounts($categories, LocaleHelper::getSiteLocaleIds());
         $messageCounts = Translate::getInstance()->sourceMessage->getMessageCounts($categories);
+        $emptyCounts = Translate::getInstance()->sourceMessage->getEmptyCounts($categories, LocaleHelper::getSiteLocaleIds(), $messageCounts);
 
         return [
             'categories' => array_map(fn(string $category) => [
@@ -208,11 +207,6 @@ class TranslationsCapabilities
 
                 continue;
             }
-            if (!DbHelper::canStoreTranslation($translation)) {
-                $skip('Too long for the database.');
-
-                continue;
-            }
             // Like the control panel, the HTML that's already saved can be sent again
             if (!$canSaveHtml && HtmlHelper::containsHtml($translation) && $translation !== $current) {
                 $skip('You aren’t allowed to save HTML in the translations.');
@@ -222,17 +216,7 @@ class TranslationsCapabilities
             $toSave[(int) $sourceMessage['id']] = $translation;
         }
 
-        if ($toSave !== [] && !$overwrite) {
-            // Not the translations saved meanwhile by someone else
-            $saved = array_flip(Translate::getInstance()->messages->fillEmptyTranslations($language, $toSave));
-            foreach ($toSave as $id => $translation) {
-                // An empty translation is still empty
-                if (!isset($saved[$id]) && Message::normalizeTranslation($translation) !== null) {
-                    $skipped[] = ['id' => $id, 'message' => $byId[$id]['message'] ?? null, 'reason' => 'Already translated (set overwrite to replace it).'];
-                    unset($toSave[$id]);
-                }
-            }
-        } elseif ($toSave !== []) {
+        if ($toSave !== []) {
             Translate::getInstance()->messages->saveTranslations([$language => $toSave]);
         }
 

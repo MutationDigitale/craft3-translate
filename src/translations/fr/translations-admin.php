@@ -69,7 +69,6 @@ return [
     'The file isn’t a CSV file. Save it as CSV in your spreadsheet app (e.g. “CSV UTF-8” in Excel).' => 'Le fichier n’est pas un fichier CSV. Enregistrez-le en CSV dans votre tableur (p. ex. « CSV UTF-8 » dans Excel).',
     'The first row must be the headers: the key, then a column for each language. It should follow the same format as the exported CSV from the export section.' => 'La première ligne doit contenir les en-têtes : la clé, puis une colonne pour chaque langue. Le fichier doit avoir le même format que les CSV de la section Exporter.',
     'The language columns can be named:' => 'Les colonnes des langues peuvent être nommées :',
-    'A value on row {row} of the file is too long: a CSV file can only be imported with values of less than {max, number} characters. Translate it in the control panel instead.' => 'Une valeur de la ligne {row} du fichier est trop longue : un fichier CSV ne peut être importé qu’avec des valeurs de moins de {max, number} caractères. Traduisez-la plutôt dans le panneau de contrôle.',
     'The quote on line {line} of the file isn’t closed. The values with quotes must be enclosed in quotes, with their quotes doubled (e.g. "Say ""hello""").' => 'Le guillemet de la ligne {line} du fichier n’est pas fermé. Les valeurs qui contiennent des guillemets doivent être entre guillemets, avec leurs guillemets doublés (p. ex. "Dis ""bonjour""").',
     'This message already exists in the category.' => 'Ce message existe déjà dans la catégorie.',
     'Translation added' => 'Traduction ajoutée',
