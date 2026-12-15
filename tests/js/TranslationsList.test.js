@@ -352,6 +352,15 @@ describe('the translations list', () => {
     expect(page()).toBe(1);
   });
 
+  it('searches the translations of a message without a key (e.g. from an older version), instead of always showing it', async () => {
+    const { wrapper } = await mountList([sourceMessage(1, null, { fr: 'Bonjour' }), sourceMessage(2, null, { fr: 'Salut' })]);
+
+    store.commit('setSearch', 'bonjour');
+    await flushPromises();
+
+    expect(wrapper.findAll('tbody tr')).toHaveLength(1);
+  });
+
   it('ignores the case in the search, which also looks in the translations', async () => {
     const { wrapper } = await mountList([
       sourceMessage(1, 'Element key'),
@@ -554,13 +563,51 @@ describe('the translations list', () => {
     expect(store.state.modifiedMessages).toEqual({});
   });
 
+  it('only shows the response of the last refresh, whatever the order of the responses', async () => {
+    const { wrapper } = await mountList(items(1));
+    const answers = [];
+    sendActionRequest.mockImplementation(() => new Promise((resolve) => {
+      answers.push(translation => resolve({ data: { languages: structuredClone(languages), sourceMessages: [sourceMessage(1, 'Item 001', { fr: translation })] } }));
+    }));
+
+    // E.g. two translations with AI done one after the other
+    store.commit('requestRefresh');
+    await flushPromises();
+    store.commit('requestRefresh');
+    await flushPromises();
+    answers[1]('Newer');
+    await flushPromises();
+    answers[0]('Older');
+    await flushPromises();
+
+    expect(textarea(wrapper, 'Item 001', 'fr').element.value).toBe('Newer');
+  });
+
+  it('refreshes the translations once they\'re loaded, when asked during the load', async () => {
+    let answerLoad;
+    sendActionRequest.mockReturnValueOnce(new Promise((resolve) => {
+      answerLoad = resolve;
+    }));
+    const { wrapper } = mountComponent(TranslationsList, { currentCategory: 'site', savePermission: true });
+    await flushPromises();
+
+    // E.g. a translation with AI done during the load, which can have the translations from before
+    store.commit('requestRefresh');
+    await flushPromises();
+    sendActionRequest.mockResolvedValue({ data: { languages: structuredClone(languages), sourceMessages: [sourceMessage(1, 'Item 001', { fr: 'Traduit' })] } });
+    answerLoad({ data: { languages: structuredClone(languages), sourceMessages: items(1) } });
+    await flushPromises();
+
+    expect(textarea(wrapper, 'Item 001', 'fr').element.value).toBe('Traduit');
+  });
+
   it('keeps the fields editable while messages are added or deleted, but not while loading', async () => {
     const { wrapper } = await mountList([sourceMessage(1, 'Busy')]);
 
     store.commit('setIsAdding', true);
     await wrapper.vm.$nextTick();
     expect(textarea(wrapper, 'Busy', 'fr').attributes('readonly')).toBeUndefined();
-    expect(wrapper.find('.translations-list').attributes('aria-busy')).toBe('true');
+    expect(wrapper.find('.translations-list__scroller').attributes('aria-busy')).toBe('true');
     store.commit('setIsAdding', false);
     store.commit('setIsDeleting', true);
     await wrapper.vm.$nextTick();
@@ -593,7 +640,7 @@ describe('the translations list', () => {
     store.commit('setIsLoading', true);
     await wrapper.vm.$nextTick();
     expect(wrapper.find('[role=status]').text()).toBe('Loading translations');
-    expect(wrapper.find('.translations-list').attributes('aria-busy')).toBe('true');
+    expect(wrapper.find('.translations-list__scroller').attributes('aria-busy')).toBe('true');
     expect(textarea(wrapper, 'Busy', 'fr').attributes('readonly')).toBeDefined();
 
     store.commit('setIsLoading', false);

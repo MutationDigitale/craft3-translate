@@ -169,10 +169,12 @@ function deleteMessages () {
     .then((response) => {
       // The ones deleted, also when some weren't (e.g. with translations in languages the user can't change)
       const deletedIds = response.data.deleted ?? (response.data.success ? sourceMessageIds : []);
-      if (response.data.success) {
+      // Also the ones deleted when others weren't
+      if (deletedIds.length > 0) {
         showSuccess(t('{count, plural, =1{Translation deleted} other{# translations deleted}}', { count: deletedIds.length }));
-      } else {
-        showError(response.data.error || t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
+      }
+      if (!response.data.success) {
+        showError(response.data.error || t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length - deletedIds.length }));
       }
       // Not once the page is left (the store is the next page's)
       if (deletedIds.length > 0 && isMounted()) {

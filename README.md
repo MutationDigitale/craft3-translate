@@ -47,7 +47,7 @@ Users need the **Access Translations** permission (named after the **Plugin Name
 | Permission | Allows |
 | --- | --- |
 | Save translations | Editing the translations on the messages page and with the AI assistant tools |
-| Save HTML in translations | Saving, pasting and importing new or changed translations with HTML, with the other permissions. Without it, the translations with AI keep the exact HTML of the texts |
+| Save HTML in translations | Saving, pasting and importing (from CSV files) new or changed translations with HTML, with the other permissions. Without it, the translations with AI keep the exact HTML of the texts |
 | Add messages | Adding messages, and copying messages with their translations to paste them in another category |
 | Delete messages | Deleting messages and their translations |
 | Export translations | Downloading CSV files |
@@ -62,7 +62,7 @@ The translations of a language are shared by its sites, so the languages have th
 
 Admins have every permission. The plugin's settings are only for admins, like Craft's settings, and read-only where admin changes are disallowed.
 
-Translations can contain HTML, which can change the site and the control panel (e.g. the instructions of the fields, translated in the `site` category). Only the admins and the users with the **Save HTML in translations** permission can save, paste or import new or changed translations with HTML, so only give it to trusted users.
+Translations can contain HTML, which can change the site and the control panel (e.g. the instructions of the fields, translated in the `site` category). Only the admins and the users with the **Save HTML in translations** permission can save, paste or import new or changed translations with HTML, so only give it to trusted users. The PHP translation files are imported as they are: they're written by the developers.
 
 ## Settings
 

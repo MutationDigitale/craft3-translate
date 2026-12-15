@@ -44,7 +44,8 @@ trait ChoosesCategoriesAndLanguages
      */
     private function chosenValues(string $option, array $known, Closure $error): array|false|null
     {
-        $values = $this->option($option);
+        // Also separated by commas, like the Craft 5 commands (e.g. `--language=fr,fr-CA`)
+        $values = array_values(array_filter(array_map('trim', explode(',', implode(',', $this->option($option)))), fn (string $value) => $value !== ''));
         if ($values === []) {
             return null;
         }

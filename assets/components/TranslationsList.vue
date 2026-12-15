@@ -1,6 +1,6 @@
 <template>
-  <div class="translations-list" :class="{'translations-list--busy': isLoading}" :aria-busy="isBusy ? 'true' : null">
-    <!-- Announced by the screen readers -->
+  <div class="translations-list" :class="{'translations-list--busy': isLoading}">
+    <!-- Announced by the screen readers: not in the busy table, whose changes they can ignore -->
     <div class="sr-only" role="status">{{ isLoading ? t('Loading translations') : '' }}</div>
     <div v-if="isLoading && sourceMessages.length === 0" class="translations-list__state">
       <craft-spinner></craft-spinner>
@@ -11,7 +11,7 @@
     </div>
     <craft-empty v-else-if="!isLoading && displayedSourceMessages.length === 0"
                  :label="sourceMessages.length === 0 ? t('No translations yet.') : t('No translations match the search and filters.')"></craft-empty>
-    <div v-else class="translations-list__scroller">
+    <div v-else class="translations-list__scroller" :aria-busy="isBusy ? 'true' : null">
       <table class="cp-table cp-table--editable translate-table" ref="translateTable" :style="tableStyle">
         <thead>
         <tr>
@@ -146,12 +146,16 @@ const store = useStore();
 const translateTable = ref(null);
 const selectAllCheckbox = ref(null);
 let lastCheckbox = null;
-// Identifies the last load, the responses of the previous ones are ignored (e.g. after changing category)
+// Identifies the last load, the responses of the previous ones are ignored (e.g. after Try again, or once the page is left)
 let loadRequest = 0;
 // What the empty translations fall back to on the site (e.g. the translation of the parent language), by source message ID
 // and language: shown as their placeholder
 const fallbacks = ref({});
 let fallbacksRequest = 0;
+// The last refresh: only its response is used
+let refreshRequest = 0;
+// A refresh asked during a load: done once it's loaded (the load can have the translations from before)
+let refreshAfterLoad = false;
 // The last load failed: the list isn't the category's
 const loadFailed = ref(false);
 
@@ -295,6 +299,10 @@ function loadSourceMessages () {
     .finally(() => {
       if (request === loadRequest) {
         store.commit('setIsLoading', false);
+        if (refreshAfterLoad && !loadFailed.value) {
+          refreshAfterLoad = false;
+          refreshSourceMessages();
+        }
       }
     });
 }
@@ -320,12 +328,17 @@ function setFallbacks (value) {
 // The translations loaded again, without the loading state: the fields can still be edited, and keep their changes (e.g.
 // once a translation with AI is done)
 function refreshSourceMessages () {
-  const request = loadRequest;
+  if (isLoading.value) {
+    refreshAfterLoad = true;
+    return;
+  }
+  const request = ++refreshRequest;
+  const load = loadRequest;
   const lastSave = store.state.lastSave;
   getAction('translations-admin/messages/get-translations', { category: category.value })
     .then((response) => {
-      // Not after another load (it has the latest translations), or once the page is left
-      if (request !== loadRequest || isLoading.value) {
+      // Not after another refresh or load (they have the latest translations), or once the page is left
+      if (request !== refreshRequest || load !== loadRequest || isLoading.value) {
         return;
       }
       // Saved meanwhile: the response can have the translations from before the save, loaded again
@@ -337,8 +350,8 @@ function refreshSourceMessages () {
       setFallbacks(response.data.fallbacks);
     })
     .catch((error) => {
-      // Like the response: not after another load, or once the page is left
-      if (request !== loadRequest || isLoading.value) {
+      // Like the response: not after another refresh or load, or once the page is left
+      if (request !== refreshRequest || load !== loadRequest || isLoading.value) {
         return;
       }
       showError(requestError(error, t('Translations could not be loaded')));
@@ -380,7 +393,7 @@ function filterSourceMessages ({ keepShown = false } = {}) {
   const shownIds = keepShown ? new Set(store.state.filteredSourceMessages.map(sourceMessage => sourceMessage.id)) : null;
   const searched = searchable(search.value).trim();
   let filtered = sourceMessages.value.filter((sourceMessage) => {
-    if (searched === '' || sourceMessage.message == null) {
+    if (searched === '') {
       return true;
     }
     for (const language of checkedLanguages.value) {

@@ -18,6 +18,8 @@ class ParseTemplatesCommand extends Command
 
     protected $description = 'Parses the site templates and adds their missing messages to the database.';
 
+    protected $aliases = ['translations-admin/utilities/parse'];
+
     public function handle(TemplateService $template): int
     {
         $categories = $this->chosenCategories();

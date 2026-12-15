@@ -70,6 +70,8 @@ describe('the footer', () => {
     await flushPromises();
 
     expect(showError).toHaveBeenCalledWith('A message wasn’t deleted');
+    // Also the one deleted
+    expect(t).toHaveBeenCalledWith('{count, plural, =1{Translation deleted} other{# translations deleted}}', { count: 1 }, 'translations-admin');
     expect(store.state.sourceMessages.map(s => s.id)).toEqual([2, 3]);
     expect(store.state.checkedSourceMessages).toEqual([3]);
   });

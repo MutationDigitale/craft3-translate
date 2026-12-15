@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\File;
 use mutation\translate\console\commands\DeleteCommand;
 use mutation\translate\console\commands\ExportCommand;
 use mutation\translate\console\commands\ImportCommand;
+use mutation\translate\console\commands\ParseTemplatesCommand;
 use mutation\translate\models\SourceMessage;
 use mutation\translate\Translate;
 
@@ -82,13 +83,14 @@ it('asks before deleting all the translations in production, unless forced', fun
 
 it('runs the commands of the previous versions with `php craft`', function (string $name, string $class) {
     $console = new CraftConsole($this->app, $this->app['events'], 'test');
-    $console->resolveCommands([ImportCommand::class, ExportCommand::class, DeleteCommand::class]);
+    $console->resolveCommands([ImportCommand::class, ExportCommand::class, DeleteCommand::class, ParseTemplatesCommand::class]);
 
     expect($console->find($name))->toBeInstanceOf($class);
 })->with([
     ['translations-admin/utilities/import', ImportCommand::class],
     ['translations-admin/utilities/export', ExportCommand::class],
     ['translations-admin/utilities/delete', DeleteCommand::class],
+    ['translations-admin/utilities/parse', ParseTemplatesCommand::class],
     ['translations-admin:import', ImportCommand::class],
 ]);
 
@@ -111,7 +113,8 @@ it('only exports and imports the chosen categories and languages', function (str
         $this->artisan($export)->expectsOutputToContain('3 translation(s) exported to PHP files.')->assertSuccessful();
 
         Translate::getInstance()->messages->deleteAllMessages();
-        $this->artisan("{$import} --category=site --language=fr-CA --language=fr")
+        // Separated by commas, like the commands of the previous versions
+        $this->artisan("{$import} --category=site --language=fr-CA,fr")
             ->expectsOutputToContain('2 translation(s) imported to the database.')
             ->assertSuccessful();
         $id = Translate::getInstance()->sourceMessage->getSourceMessageId('site', 'Home');
