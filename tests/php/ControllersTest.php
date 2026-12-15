@@ -778,7 +778,6 @@ it('refuses invalid categories and languages in the PHP files utility', function
     $this->postJson(actionUrl('utilities/import'), $params)->assertStatus(400);
 })->with([
     'an unknown category' => [['categories' => ['notconfigured']]],
-    'not a list of categories' => [['categories' => [['site']]]],
     'an unknown language' => [['languages' => ['de']]],
     'no language' => [['languages' => []]],
 ]);
@@ -842,15 +841,6 @@ it('only shows the categories the user can access in the utilities', function ()
             ->where('languages.0.editable', false)
             ->where('languages.1.value', 'fr')
             ->where('languages.1.editable', true));
-});
-
-it('doesn’t have the Delete all translations utility anymore', function () {
-    addMessage('Hello');
-    $this->actingAs(User::factory()->admin()->create());
-
-    $this->postJson(actionUrl('utilities/delete'))->assertNotFound();
-
-    expect(controllersCountSourceMessages())->toBe(1);
 });
 
 // The category permissions, on the messages page

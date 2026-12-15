@@ -29,8 +29,8 @@ class ExportService
     public function exportDatabaseTranslationsToPhp(?array $categories = null, ?array $languages = null): ?int
     {
         try {
-            $sourceMessages = $this->sourceMessages->getAllSourceMessages();
             $settingsCategories = $categories === null ? $this->settings->getCategories() : array_intersect($this->settings->getCategories(), $categories);
+            $sourceMessages = $this->sourceMessages->getAllSourceMessages(array_values($settingsCategories));
             $siteLocaleIds = $languages === null ? LocaleHelper::getSiteLocaleIds() : array_intersect(LocaleHelper::getSiteLocaleIds(), $languages);
             $count = 0;
             // Each chosen category and language, also the ones without translations anymore (e.g. after deleting the

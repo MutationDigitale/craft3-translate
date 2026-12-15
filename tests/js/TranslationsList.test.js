@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { showError, t } from '@craftcms/cp';
+import { t } from '@craftcms/cp';
 import { flushPromises } from '@vue/test-utils';
 import TranslationsList from '../../assets/components/TranslationsList.vue';
 import { clone } from '../../assets/helpers';
@@ -45,16 +45,12 @@ describe('the translations list', () => {
     expect(textarea(wrapper, 'Hello', 'fr').attributes('readonly')).toBeUndefined();
   });
 
-  it('keeps the filter the page starts with (e.g. from the widget), but not after a change of category', async () => {
+  it('keeps the filter the page starts with (e.g. from the widget)', async () => {
     store.commit('setEmptyMessages', 'fr');
     const { wrapper } = await mountList([sourceMessage(1, 'Translated', { fr: 'Traduit' }), sourceMessage(2, 'Empty')]);
 
     expect(store.state.emptyMessages).toBe('fr');
     expect(displayedKeys(wrapper)).toEqual(['Empty']);
-
-    store.commit('setCategory', 'emails');
-    await flushPromises();
-    expect(store.state.emptyMessages).toBe(false);
   });
 
   it('warns under a message with a syntax error that it is fixed in the templates', async () => {
@@ -83,7 +79,7 @@ describe('the translations list', () => {
     expect(textarea(wrapper, 'hello', 'en').attributes('placeholder')).toBeUndefined();
 
     sendActionRequest.mockResolvedValue({ data: { fallbacks: [] } });
-    store.commit('setLastSave', { messages: { en: { 1: 'Hi' } }, loadCount: store.state.loadCount });
+    store.commit('setLastSave', { messages: { en: { 1: 'Hi' } } });
     await flushPromises();
 
     expect(sendActionRequest).toHaveBeenLastCalledWith('GET', 'translations-admin/messages/get-fallbacks', expect.objectContaining({ params: { category: 'site' } }));
@@ -222,7 +218,7 @@ describe('the translations list', () => {
     const { wrapper } = await mountList([{ ...sourceMessage(1, 'Hello'), dateUpdated: '2026-01-01 00:00:00' }]);
     await textarea(wrapper, 'Hello', 'fr').setValue('Bonjour');
 
-    store.commit('setLastSave', { messages: { fr: { 1: 'Bonjour' } }, loadCount: store.state.loadCount });
+    store.commit('setLastSave', { messages: { fr: { 1: 'Bonjour' } } });
 
     expect(store.state.sourceMessages[0].dateUpdated > '2026-01-01 00:00:00').toBe(true);
     expect(store.state.sourceMessages[0].dateUpdated).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
@@ -234,42 +230,6 @@ describe('the translations list', () => {
     expect(sendActionRequest).toHaveBeenCalledWith('GET', 'translations-admin/messages/get-translations', { params: { category: 'site' } });
     expect(displayedKeys(wrapper)).toEqual(['Item 001', 'Item 002', 'Item 003']);
     expect(textarea(wrapper, 'Item 002', 'fr').element.value).toBe('Élément 2');
-  });
-
-  it('only shows the messages of the last category chosen, whatever the order of the responses', async () => {
-    const { wrapper } = await mountList(items(1));
-    // The loads of two quick category changes, answered when the test resolves them
-    const responses = {};
-    sendActionRequest.mockImplementation((method, action, { params }) => new Promise(resolve => {
-      responses[params.category] = sourceMessages => resolve({ data: { languages: structuredClone(languages), sourceMessages } });
-    }));
-    store.commit('setCategory', 'other');
-    await flushPromises();
-    store.commit('setCategory', 'emails');
-    await flushPromises();
-
-    // The previous category answers first: ignored, still loading
-    responses.other([sourceMessage(10, 'Other message')]);
-    await flushPromises();
-    expect(displayedKeys(wrapper)).toEqual([]);
-    expect(store.state.isLoading).toBe(true);
-
-    responses.emails([sourceMessage(20, 'Email message')]);
-    await flushPromises();
-    expect(displayedKeys(wrapper)).toEqual(['Email message']);
-    expect(store.state.isLoading).toBe(false);
-
-    // Also when it answers last
-    store.commit('setCategory', 'other');
-    await flushPromises();
-    store.commit('setCategory', 'emails');
-    await flushPromises();
-    responses.emails([sourceMessage(20, 'Email message')]);
-    await flushPromises();
-    responses.other([sourceMessage(10, 'Other message')]);
-    await flushPromises();
-    expect(displayedKeys(wrapper)).toEqual(['Email message']);
-    expect(store.state.isLoading).toBe(false);
   });
 
   it('detects the changes made without typing (e.g. pasted with the mouse or corrected by the spell checker)', async () => {
@@ -301,7 +261,7 @@ describe('the translations list', () => {
     const sent = clone(store.state.modifiedMessages);
     await textarea(wrapper, 'Item 001', 'fr').setValue('Sent, then changed');
 
-    store.commit('setLastSave', { messages: sent, loadCount: store.state.loadCount });
+    store.commit('setLastSave', { messages: sent });
 
     expect(store.state.originalSourceMessages[0].languages.fr).toBe('Sent');
     expect(store.state.modifiedMessages).toEqual({ fr: { 1: 'Sent, then changed' } });
@@ -312,40 +272,16 @@ describe('the translations list', () => {
     await textarea(wrapper, 'Item 003', 'fr').setValue('Trois');
     await store.dispatch('removeSourceMessages', [1]);
 
-    store.commit('setLastSave', { messages: { fr: { 3: 'Trois' } }, loadCount: store.state.loadCount });
+    store.commit('setLastSave', { messages: { fr: { 3: 'Trois' } } });
 
     expect(store.state.originalSourceMessages.find(s => s.id === 3).languages.fr).toBe('Trois');
     expect(store.state.modifiedMessages).toEqual({});
   });
 
-  it('shows the saved translations when the category was loaded again before the save was complete', async () => {
-    const { wrapper } = await mountList(items(2));
-    const loadCount = store.state.loadCount;
-    await textarea(wrapper, 'Item 001', 'fr').setValue('Saved');
-    await textarea(wrapper, 'Item 002', 'fr').setValue('Saved too');
-    const sent = clone(store.state.modifiedMessages);
-
-    // Left and back: loaded with the values before the save
-    sendActionRequest.mockResolvedValue({ data: { languages: structuredClone(languages), sourceMessages: items(2) } });
-    store.commit('setCategory', 'other');
-    store.commit('setCategory', 'site');
-    await flushPromises();
-    // Changed after the load
-    await textarea(wrapper, 'Item 002', 'fr').setValue('Changed after');
-
-    store.commit('setLastSave', { messages: sent, loadCount });
-    await flushPromises();
-
-    expect(textarea(wrapper, 'Item 001', 'fr').element.value).toBe('Saved');
-    expect(textarea(wrapper, 'Item 002', 'fr').element.value, 'The change made after the load is kept').toBe('Changed after');
-    expect(store.state.modifiedMessages).toEqual({ fr: { 2: 'Changed after' } });
-  });
-
   it('keeps the messages added or pasted while the category was loading', async () => {
-    const { wrapper } = await mountList(items(1));
     let respond;
     sendActionRequest.mockReturnValue(new Promise(resolve => { respond = resolve; }));
-    store.commit('setCategory', 'other');
+    const { wrapper } = mountComponent(TranslationsList, { currentCategory: 'site', savePermission: true });
     await flushPromises();
 
     // Added before the response, which doesn't have it (the request was handled before the message was added)
@@ -396,7 +332,7 @@ describe('the translations list', () => {
     expect(textarea(wrapper, 'Item 001', 'fr').attributes()).toHaveProperty('readonly');
   });
 
-  it('goes back to the first page when the search, filters, sort or category change', async () => {
+  it('goes back to the first page when the search, filters or sort change', async () => {
     const { wrapper } = await mountList(items(100));
     const page = () => store.state.page;
 
@@ -413,11 +349,6 @@ describe('the translations list', () => {
 
     store.commit('setPage', 2);
     await wrapper.find('th.orderable button').trigger('click');
-    expect(page()).toBe(1);
-
-    store.commit('setPage', 2);
-    store.commit('setCategory', 'other');
-    await flushPromises();
     expect(page()).toBe(1);
   });
 
@@ -612,7 +543,7 @@ describe('the translations list', () => {
     store.commit('requestRefresh');
     await flushPromises();
     // The save completes first
-    store.commit('setLastSave', { messages: sent, loadCount: store.state.loadCount });
+    store.commit('setLastSave', { messages: sent });
     // Then the stale response arrives, and the refresh is made again
     sendActionRequest.mockResolvedValue({ data: { languages: structuredClone(languages), sourceMessages: [sourceMessage(1, 'Item 001', { fr: 'Saved' })] } });
     answerStale({ data: { languages: structuredClone(languages), sourceMessages: items(1) } });
@@ -621,24 +552,6 @@ describe('the translations list', () => {
     expect(textarea(wrapper, 'Item 001', 'fr').element.value).toBe('Saved');
     expect(store.state.originalSourceMessages[0].languages.fr).toBe('Saved');
     expect(store.state.modifiedMessages).toEqual({});
-  });
-
-  it('doesn\'t show the error of a refresh of the previous category', async () => {
-    await mountList(items(1));
-    let fail;
-    sendActionRequest.mockReturnValueOnce(new Promise((resolve, reject) => {
-      fail = reject;
-    }));
-    store.commit('requestRefresh');
-    await flushPromises();
-
-    sendActionRequest.mockResolvedValue({ data: { languages: structuredClone(languages), sourceMessages: [] } });
-    store.commit('setCategory', 'emails');
-    await flushPromises();
-    fail(new Error('Network Error'));
-    await flushPromises();
-
-    expect(showError).not.toHaveBeenCalled();
   });
 
   it('keeps the fields editable while messages are added or deleted, but not while loading', async () => {

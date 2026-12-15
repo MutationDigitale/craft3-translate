@@ -263,21 +263,6 @@ function clearSelection () {
   store.commit('setCheckedSourceMessages', []);
 }
 
-function changeCategory (newCategory, oldCategory) {
-  store.commit('setLanguages', []);
-  store.dispatch('updateSourceMessages', []);
-  store.commit('setFilteredSourceMessages', []);
-  // Not the first load: the page can start with a filter (e.g. the empty translations of a language, from the widget)
-  if (oldCategory) {
-    store.commit('setEmptyMessages', false);
-  }
-  store.commit('setCheckedSourceMessages', []);
-  store.commit('setPage', 1);
-  store.dispatch('updateModifiedMessages', {});
-  loadSourceMessages();
-  loadColumns();
-}
-
 function loadSourceMessages () {
   const request = ++loadRequest;
   // The fallbacks are loaded with the translations
@@ -336,12 +321,11 @@ function setFallbacks (value) {
 // once a translation with AI is done)
 function refreshSourceMessages () {
   const request = loadRequest;
-  const refreshedCategory = category.value;
   const lastSave = store.state.lastSave;
-  getAction('translations-admin/messages/get-translations', { category: refreshedCategory })
+  getAction('translations-admin/messages/get-translations', { category: category.value })
     .then((response) => {
-      // Not after another load (it has the latest translations), or for another category
-      if (request !== loadRequest || refreshedCategory !== category.value || isLoading.value) {
+      // Not after another load (it has the latest translations), or once the page is left
+      if (request !== loadRequest || isLoading.value) {
         return;
       }
       // Saved meanwhile: the response can have the translations from before the save, loaded again
@@ -353,8 +337,8 @@ function refreshSourceMessages () {
       setFallbacks(response.data.fallbacks);
     })
     .catch((error) => {
-      // Like the response: not after another load, or for another category
-      if (request !== loadRequest || refreshedCategory !== category.value || isLoading.value) {
+      // Like the response: not after another load, or once the page is left
+      if (request !== loadRequest || isLoading.value) {
         return;
       }
       showError(requestError(error, t('Translations could not be loaded')));
@@ -366,10 +350,9 @@ watch(() => store.state.refreshRequest, refreshSourceMessages);
 // After a save: a saved translation can be the fallback of another language (e.g. French for French (Canada))
 function loadFallbacks () {
   const request = ++fallbacksRequest;
-  const loadedCategory = category.value;
-  getAction('translations-admin/messages/get-fallbacks', { category: loadedCategory })
+  getAction('translations-admin/messages/get-fallbacks', { category: category.value })
     .then((response) => {
-      if (request === fallbacksRequest && loadedCategory === category.value) {
+      if (request === fallbacksRequest) {
         setFallbacks(response.data.fallbacks);
       }
     })
@@ -576,7 +559,6 @@ watch(filteredSourceMessages, (filtered) => {
   }
 });
 watch(ariaChecked, () => nextTick(syncSelectAllCheckbox));
-watch(category, changeCategory);
 // Back to the top of the list, like the pagination of the element indexes
 watch(page, () => {
   // Not while typing a search or choosing a filter: the page goes back to the first one, and the field would move
@@ -586,11 +568,8 @@ watch(page, () => {
   translateTable.value?.closest('.translations-list')?.scrollIntoView?.({ block: 'start' });
 });
 
-// The saved translations and the number of loads when they were sent
-function onTranslationsSaved ({ messages: savedMessages, loadCount }) {
-  // Loaded again during the request (e.g. after leaving the category and coming back): the loaded values can be the ones
-  // before the save
-  const reloaded = loadCount !== store.state.loadCount;
+// The saved translations
+function onTranslationsSaved ({ messages: savedMessages }) {
   // Like the dates of the database (UTC)
   const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
 
@@ -599,9 +578,6 @@ function onTranslationsSaved ({ messages: savedMessages, loadCount }) {
     for (const languageId in savedMessages) {
       if (sourceMessage.id in savedMessages[languageId]) {
         const savedTranslation = savedMessages[languageId][sourceMessage.id];
-        if (reloaded && !(sourceMessage.id in (modifiedMessages.value[languageId] ?? {}))) {
-          sourceMessage.languages[languageId] = savedTranslation;
-        }
         originalSourceMessagesById.value.get(sourceMessage.id).languages[languageId] = savedTranslation;
         sourceMessage.dateUpdated = now;
         originalSourceMessagesById.value.get(sourceMessage.id).dateUpdated = now;
@@ -620,8 +596,10 @@ onBeforeUnmount(() => {
   fallbacksRequest++;
 });
 
-// After the watchers: the change of category loads the messages
+// The page is created again for another category (Inertia visits without preserveState)
 store.commit('setCategory', props.currentCategory);
+loadSourceMessages();
+loadColumns();
 </script>
 
 <style scoped>

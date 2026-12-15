@@ -27,9 +27,6 @@ abstract class Controller
 {
     use RespondsWithFlash;
 
-    /** How long the owner of a translation with AI is kept, to show its progress (see aiJobs()) */
-    private const int AI_JOB_OWNER_DAYS = 7;
-
     public function __construct(
         protected readonly Settings $settings,
     ) {}
@@ -112,28 +109,7 @@ abstract class Controller
      */
     protected function getCategoriesParam(Request $request, string $name = 'categories'): array
     {
-        $accessible = $this->accessibleCategories();
-        if (! $request->has($name)) {
-            return $accessible;
-        }
-        $categories = $request->input($name);
-
-        abort_if(
-            ! self::isStringList($categories) || array_diff($categories, $accessible) !== [],
-            400,
-            t('Invalid category.', category: 'translations-admin'),
-        );
-
-        return array_values(array_intersect($accessible, $categories));
-    }
-
-    /**
-     * Returns whether a request param is a non-empty list of strings (e.g. not `categories[0][]=…`, which `array_diff()`
-     * can't compare).
-     */
-    protected static function isStringList(mixed $value): bool
-    {
-        return is_array($value) && $value !== [] && array_all($value, fn ($item) => is_string($item));
+        return $this->listParam($request, $name, $this->accessibleCategories(), t('Invalid category.', category: 'translations-admin'));
     }
 
     /**
@@ -144,19 +120,25 @@ abstract class Controller
      */
     protected function getLanguagesParam(Request $request, string $name = 'languages'): array
     {
-        $siteLocaleIds = LocaleHelper::getSiteLocaleIds();
+        return $this->listParam($request, $name, LocaleHelper::getSiteLocaleIds(), 'Invalid languages.');
+    }
+
+    /**
+     * Returns the values of a request param (a list of known values), in the order of the known values. Without the param,
+     * all of them.
+     *
+     * @param  string[]  $known
+     * @return string[]
+     */
+    private function listParam(Request $request, string $name, array $known, string $error): array
+    {
         if (! $request->has($name)) {
-            return $siteLocaleIds;
+            return $known;
         }
-        $languages = $request->input($name);
+        $values = $request->input($name);
+        abort_if(! is_array($values) || $values === [] || array_diff($values, $known) !== [], 400, $error);
 
-        abort_if(
-            ! self::isStringList($languages) || array_diff($languages, $siteLocaleIds) !== [],
-            400,
-            'Invalid languages.',
-        );
-
-        return array_values(array_intersect($siteLocaleIds, $languages));
+        return array_values(array_intersect($known, $values));
     }
 
     /**
@@ -236,7 +218,7 @@ abstract class Controller
             return null;
         }
         // Its progress is only shown to the user who queued it (see aiJobs())
-        Cache::put(self::aiJobOwnerKey($uid), currentUser()?->getCraftUserId(), now()->addDays(self::AI_JOB_OWNER_DAYS));
+        Cache::put(self::aiJobOwnerKey($uid), currentUser()?->getCraftUserId(), now()->addDays(TranslateWithAiJob::TRACKING_DAYS));
 
         return $uid;
     }

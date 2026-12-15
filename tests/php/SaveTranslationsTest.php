@@ -132,7 +132,7 @@ it('only saves the messages of the categories of the settings', function () {
     $legacy = addMessage('Legacy category', ['fr' => 'Ancienne catégorie'], 'legacy');
     $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
-    saveTranslations(['fr' => [$allowed => 'Permis']])->assertExactJson(['success' => true, 'messages' => [], 'conflicts' => [], 'deleted' => []]);
+    saveTranslations(['fr' => [$allowed => 'Permis']])->assertExactJson(['success' => true, 'conflicts' => [], 'deleted' => []]);
     expect(translation($allowed, 'fr'))->toBe('Permis');
 
     saveTranslations(['fr' => [$allowed => 'Encore', $legacy => 'Modifié']])->assertJson(['success' => false]);

@@ -46,9 +46,7 @@ export const store = createStore({
     modifiedMessages: {},
     // The translations being saved, indexed by language and source message ID (the request isn't complete yet)
     savingMessages: {},
-    // Incremented each time the messages of a category are loaded
-    loadCount: 0,
-    // The last saved translations, and the number of loads when they were sent (see TranslationsList)
+    // The last saved translations (see TranslationsList)
     lastSave: null,
     // Incremented to load the translations again without losing the changes (e.g. once a translation with AI is done)
     refreshRequest: 0,
@@ -117,9 +115,6 @@ export const store = createStore({
     requestRefresh (state) {
       state.refreshRequest++;
     },
-    incrementLoadCount (state) {
-      state.loadCount++;
-    },
     setSearch (state, value) {
       state.search = value;
     },
@@ -155,8 +150,8 @@ export const store = createStore({
       commit('setSourceMessages', newSourceMessages);
       commit('setOriginalSourceMessages', clone(newSourceMessages));
     },
-    // The messages of a category, once loaded. The messages added or pasted during the load (the list was emptied when the
-    // category changed) are kept, with their unsaved changes, whether the response has them or not
+    // The messages of the category, once loaded. The messages added or pasted during the load are kept, with their unsaved
+    // changes, whether the response has them or not
     loadSourceMessages ({ commit, state }, loadedSourceMessages) {
       const current = new Map(state.sourceMessages.map(sourceMessage => [sourceMessage.id, sourceMessage]));
       const currentOriginals = new Map(state.originalSourceMessages.map(sourceMessage => [sourceMessage.id, sourceMessage]));
@@ -168,7 +163,6 @@ export const store = createStore({
         ...loadedSourceMessages.map(sourceMessage => currentOriginals.get(sourceMessage.id) ?? clone(sourceMessage)),
         ...added.map(sourceMessage => currentOriginals.get(sourceMessage.id) ?? clone(sourceMessage)),
       ]);
-      commit('incrementLoadCount');
     },
     // The translations loaded again (e.g. saved by a translation with AI): only the ones that aren't changed or being saved
     // are updated, with the dates

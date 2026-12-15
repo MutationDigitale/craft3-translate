@@ -95,23 +95,6 @@ class AiTranslationService
         ?Closure $canContinue = null,
         ?array $only = null,
     ): array {
-        // Saved batch by batch (shown on the messages page as they're translated), but the cached GraphQL results are cleared once
-        $arguments = func_get_args();
-
-        return $this->messages->deferCacheInvalidation(fn () => $this->translateMessages(...$arguments));
-    }
-
-    private function translateMessages(
-        string $category,
-        ?array $sourceMessageIds,
-        string $sourceLanguage,
-        array $targetLanguages,
-        bool $overwrite = false,
-        bool $allowHtml = false,
-        ?Closure $onProgress = null,
-        ?Closure $canContinue = null,
-        ?array $only = null,
-    ): array {
         $locales = LocaleHelper::getSiteLocalesById();
         $work = $this->collectTexts($category, $sourceMessageIds, $sourceLanguage, $targetLanguages, $overwrite);
         if ($only !== null) {
@@ -142,13 +125,9 @@ class AiTranslationService
                     return ['translated' => $translated, 'failed' => $failed, 'remaining' => $remaining, 'error' => $this->lastError];
                 }
                 $translations = $this->translateBatch($agent, $batch, $allowHtml);
-                if (! $overwrite && $translations !== []) {
-                    // Not the translations someone filled while the AI was translating them (neither translated nor failed)
-                    $translated += count($this->messages->fillEmptyTranslations($targetLanguage, $translations));
-                } elseif ($translations !== []) {
-                    $this->messages->saveTranslations([$targetLanguage => $translations]);
-                    $translated += count($translations);
-                }
+                // Without overwrite, not the translations someone filled while the AI was translating them (neither translated nor
+                // failed)
+                $translated += count($this->messages->saveLanguageTranslations($targetLanguage, $translations, $overwrite));
                 $failed += count($batch) - count($translations);
                 $done += count($batch);
                 $remaining[$targetLanguage] = array_slice($remaining[$targetLanguage], count($batch));

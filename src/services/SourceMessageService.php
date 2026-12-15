@@ -137,15 +137,17 @@ class SourceMessageService
      *
      * @param  string[]  $categories
      * @param  string[]  $languages
+     * @param  array<string, int>|null  $totals  The numbers of messages of the categories, when they're already known (see
+     *                                           getMessageCounts())
      * @return array<string, array<string, int>> By category and language
      */
-    public function getEmptyCounts(array $categories, array $languages): array
+    public function getEmptyCounts(array $categories, array $languages, ?array $totals = null): array
     {
         if ($categories === [] || $languages === []) {
             return [];
         }
 
-        $totals = $this->getMessageCounts($categories);
+        $totals ??= $this->getMessageCounts($categories);
 
         $translated = [];
         $query = DB::table(SourceMessage::TABLE, 's')
@@ -176,11 +178,18 @@ class SourceMessageService
         return $counts;
     }
 
-    public function getAllSourceMessages(): array
+    /**
+     * Returns the translations of the messages of categories (all of them by default), by site language, category and
+     * message (an empty string without a translation), e.g. for the PHP translation files.
+     *
+     * @param  string[]|null  $categories
+     * @return array<string, array<string, array<string, string>>>
+     */
+    public function getAllSourceMessages(?array $categories = null): array
     {
         $sourceMessages = [];
-        // Like the previous versions, with the languages that don't have a site anymore
-        foreach ($this->getSourceMessagesWithTranslations(null, true) as $sourceMessage) {
+        $condition = $categories === null ? null : fn ($query) => $query->whereIn('s.category', $categories);
+        foreach ($this->getSourceMessagesWithTranslations($condition) as $sourceMessage) {
             foreach ($sourceMessage['languages'] as $language => $translation) {
                 $sourceMessages[$language][$sourceMessage['category']][$sourceMessage['message']] = $translation ?? '';
             }
@@ -446,7 +455,7 @@ class SourceMessageService
      *
      * @return array<int, array{id: int, category: string, message: string, dateCreated: string, dateUpdated: string, languages: array<string, string|null>}>
      */
-    private function getSourceMessagesWithTranslations(?\Closure $condition = null, bool $allLanguages = false): array
+    private function getSourceMessagesWithTranslations(?\Closure $condition = null): array
     {
         $query = DB::table(SourceMessage::TABLE, 's')
             ->leftJoin(Message::TABLE.' as m', 'm.id', '=', 's.id')
@@ -474,7 +483,7 @@ class SourceMessageService
             if ($row->translationDateUpdated !== null && $row->translationDateUpdated > $sourceMessages[$id]['dateUpdated']) {
                 $sourceMessages[$id]['dateUpdated'] = $row->translationDateUpdated;
             }
-            if ($row->language !== null && ($allLanguages || array_key_exists($row->language, $emptyLanguages))) {
+            if ($row->language !== null && array_key_exists($row->language, $emptyLanguages)) {
                 $sourceMessages[$id]['languages'][$row->language] = $row->translation;
             }
         }

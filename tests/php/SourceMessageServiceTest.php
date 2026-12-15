@@ -280,17 +280,19 @@ it('returns the messages of a category for the control panel, in every site lang
         ->and($messages['Changed translation']['languages'])->toBe(['en-US' => null, 'fr' => 'Avant', 'fr-CA' => '']);
 });
 
-it('returns all the messages for the PHP files, with the languages without a site', function () {
+it('returns the messages of categories for the PHP files, in the site languages', function () {
     addMessage('Translated', ['fr-CA' => 'Traduit']);
     msgInsertRaw('site', 'Without translation rows');
-    msgInsertRaw('emails', 'Old language', ['de' => 'Alt']);
+    msgInsertRaw('emails', 'Old language', ['de' => 'Alt', 'fr-CA' => 'Courriel']);
 
     $all = Translate::getInstance()->sourceMessage->getAllSourceMessages();
 
     expect($all['fr-CA']['site']['Translated'])->toBe('Traduit')
         ->and($all['en-US']['site']['Translated'])->toBe('')
         ->and($all['fr-CA']['site']['Without translation rows'])->toBe('')
-        ->and($all['de']['emails']['Old language'])->toBe('Alt');
+        ->and($all['fr-CA']['emails']['Old language'])->toBe('Courriel')
+        ->and($all)->not->toHaveKey('de')
+        ->and(array_keys(Translate::getInstance()->sourceMessage->getAllSourceMessages(['emails'])['fr-CA']))->toBe(['emails']);
 });
 
 it('returns the translation rows of languages and categories for GraphQL, null when they’re empty', function () {

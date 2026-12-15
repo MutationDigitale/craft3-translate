@@ -52,11 +52,6 @@ watch(() => [store.state.search, store.state.sortProperty, store.state.sortDirec
 
 provide('store', store);
 
-// Another category, if the page is kept by the visit
-watch(() => props.category, (category) => {
-  store.commit('setCategory', category);
-});
-
 // Whether leaving would lose changes: the unsaved ones, and also the ones being saved (also for another category: the
 // changes would be lost if the save failed, and its conflicts couldn't be resolved)
 function wouldLoseChanges () {

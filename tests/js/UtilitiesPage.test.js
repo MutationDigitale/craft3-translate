@@ -4,9 +4,11 @@ import { showError, showNotice } from '@craftcms/cp';
 import UtilitiesPage from '../../assets/pages/Utilities.vue';
 import { sendActionRequest } from './helpers';
 
-const ai = {
-  allowed: true,
-  available: true,
+const ai = { allowed: true, available: true };
+// The categories and languages of the page, also the ones of the AI utility
+const aiPage = {
+  title: 'Utilities',
+  ai,
   categories: [{ value: 'site', label: 'site' }, { value: 'emails', label: 'emails' }],
   languages: [{ value: 'en', label: 'English', primary: true }, { value: 'fr', label: 'French' }, { value: 'de', label: 'German' }],
 };
@@ -14,7 +16,7 @@ const ai = {
 describe('the utilities page', () => {
   it('queues the translation of the empty messages with AI', async () => {
     sendActionRequest.mockResolvedValue({ data: { success: true, message: 'Queued' } });
-    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai } });
+    const wrapper = mount(UtilitiesPage, { props: aiPage });
 
     // Every category by default
     expect(wrapper.findAll('input.ai-category-checkbox').map(input => [input.element.value, input.element.checked])).toEqual([['site', true], ['emails', true]]);
@@ -38,7 +40,7 @@ describe('the utilities page', () => {
 
   it('says which categories failed, with the others queued', async () => {
     sendActionRequest.mockResolvedValue({ data: { success: true, message: 'Queued', jobs: [], error: 'Failed in emails' } });
-    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai } });
+    const wrapper = mount(UtilitiesPage, { props: aiPage });
 
     await wrapper.find('form.ai-utility__form').trigger('submit');
     await flushPromises();
@@ -51,7 +53,7 @@ describe('the utilities page', () => {
   it('watches the job of each category, and can\'t translate without a category', async () => {
     sessionStorage.clear();
     sendActionRequest.mockResolvedValue({ data: { success: true, message: 'Queued', jobs: [{ id: 'job-1', category: 'site' }, { id: 'job-2', category: 'emails' }] } });
-    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai } });
+    const wrapper = mount(UtilitiesPage, { props: aiPage });
 
     await wrapper.find('form.ai-utility__form').trigger('submit');
     await flushPromises();
@@ -71,19 +73,19 @@ describe('the utilities page', () => {
   });
 
   it('tells when no AI provider is available, and shows an error when it can\'t be queued', async () => {
-    const unavailable = mount(UtilitiesPage, { props: { title: 'Utilities', ai: { ...ai, available: false } } });
+    const unavailable = mount(UtilitiesPage, { props: { ...aiPage, ai: { ...ai, available: false } } });
     expect(unavailable.find('.ai-utility craft-callout').text()).toContain('No AI provider');
     expect(unavailable.find('form.ai-utility__form').exists()).toBe(false);
 
     sendActionRequest.mockResolvedValue({ data: { success: false, error: 'No AI provider' } });
-    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai } });
+    const wrapper = mount(UtilitiesPage, { props: aiPage });
     await wrapper.find('form.ai-utility__form').trigger('submit');
     await flushPromises();
     expect(showError).toHaveBeenCalledWith('No AI provider');
   });
 
   it('hides the AI utility without the permission', () => {
-    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai: { ...ai, allowed: false } } });
+    const wrapper = mount(UtilitiesPage, { props: { ...aiPage, ai: { ...ai, allowed: false } } });
 
     expect(wrapper.find('.ai-utility').exists()).toBe(false);
   });
@@ -91,8 +93,8 @@ describe('the utilities page', () => {
 
 describe('the limited languages', () => {
   it('only offers the languages the user can save as AI targets', () => {
-    const limited = { ...ai, languages: [ai.languages[0], { ...ai.languages[1], editable: false }, ai.languages[2]] };
-    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai: limited } });
+    const languages = [aiPage.languages[0], { ...aiPage.languages[1], editable: false }, aiPage.languages[2]];
+    const wrapper = mount(UtilitiesPage, { props: { ...aiPage, languages } });
 
     expect(wrapper.findAll('input.ai-target-checkbox').map(input => [input.element.value, input.element.checked])).toEqual([['en', false], ['de', true]]);
   });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import { showError, showSuccess } from '@craftcms/cp';
 import TranslationsToolbar from '../../assets/components/TranslationsToolbar.vue';
@@ -160,11 +160,12 @@ describe('the columns menu', () => {
     setSourceMessages([]);
     const { wrapper } = mountComponent(TranslationsToolbar, { addPermission: true });
     const menu = wrapper.find('craft-popover.view-menu').element;
-    menu.open = true;
+    // Like Craft's craft-popover
+    menu.hide = vi.fn();
 
     await wrapper.find('.view-close-btn').trigger('click');
 
-    expect(menu.open).toBe(false);
+    expect(menu.hide).toHaveBeenCalled();
   });
 });
 

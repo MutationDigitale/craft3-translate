@@ -36,11 +36,6 @@ class Settings extends PluginSettings
 
     public string $pluginName = 'Translations';
 
-    /**
-     * @deprecated in 5.0.0. It has no effect on Craft 6. Kept so the stored settings stay valid.
-     */
-    public ?string $sourceLanguage = '';
-
     public mixed $categories = [['category' => 'site']];
 
     public bool $addMissingTranslations = true;

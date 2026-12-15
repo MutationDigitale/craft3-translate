@@ -23,6 +23,7 @@ use CraftCms\Cms\User\Data\Permission;
 use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -34,6 +35,7 @@ use mutation\translate\console\commands\ParseTemplatesCommand;
 use mutation\translate\gql\StaticMessagesQuery;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\PermissionHelper;
+use mutation\translate\jobs\TranslateWithAiJob;
 use mutation\translate\mcp\TranslationsCapabilities;
 use mutation\translate\models\Settings;
 use mutation\translate\services\AiTranslationService;
@@ -171,6 +173,8 @@ class Translate extends Plugin
             $this->callAfterResolving(CapabilityRegistry::class, fn (CapabilityRegistry $capabilities) => $capabilities->register(TranslationsCapabilities::class));
             // The GraphQL schema option of the `staticMessages` query
             Event::listen(GqlSchemaComponentsResolving::class, StaticMessagesQuery::registerSchemaComponent(...));
+            // The progress of the AI translation jobs (see TranslateWithAiJob::dispatchTracked())
+            Event::listen(JobQueued::class, TranslateWithAiJob::onJobQueued(...));
         }
     }
 
@@ -282,33 +286,17 @@ class Translate extends Plugin
     #[\Override]
     public function getCpNavItem(): NavItem|array|null
     {
-        $subnav = [
-            'translations' => ['label' => t('Messages', category: 'translations-admin'), 'url' => 'translations-admin'],
-        ];
+        $subitem = fn (string $label, string $url) => new NavItem()->label($label)->href($url);
+        $subnav = array_filter([
+            $subitem(t('Messages', category: 'translations-admin'), 'translations-admin'),
+            Gate::check(self::EXPORT_TRANSLATIONS_PERMISSION) ? $subitem(t('Export', category: 'translations-admin'), 'translations-admin/export-messages') : null,
+            Gate::check(self::IMPORT_TRANSLATIONS_PERMISSION) ? $subitem(t('Import', category: 'translations-admin'), 'translations-admin/import-messages') : null,
+            self::canUseUtilities() ? $subitem(t('Utilities', category: 'translations-admin'), 'translations-admin/translations-utilities') : null,
+            currentUser()?->isAdmin() ? $subitem(t('Settings', category: 'translations-admin'), 'translations-admin/plugin-settings') : null,
+        ]);
 
-        if (Gate::check(self::EXPORT_TRANSLATIONS_PERMISSION)) {
-            $subnav['export'] = ['label' => t('Export', category: 'translations-admin'), 'url' => 'translations-admin/export-messages'];
-        }
-        if (Gate::check(self::IMPORT_TRANSLATIONS_PERMISSION)) {
-            $subnav['import'] = ['label' => t('Import', category: 'translations-admin'), 'url' => 'translations-admin/import-messages'];
-        }
-        if (self::canUseUtilities()) {
-            $subnav['utilities'] = ['label' => t('Utilities', category: 'translations-admin'), 'url' => 'translations-admin/translations-utilities'];
-        }
-        if (currentUser()?->isAdmin()) {
-            $subnav['settings'] = ['label' => t('Settings', category: 'translations-admin'), 'url' => 'translations-admin/plugin-settings'];
-        }
-
-        $item = parent::getCpNavItem();
-
-        if (! $item instanceof NavItem) {
-            return $item;
-        }
-
-        return $item->subnav(array_values(array_map(
-            fn (array $subitem) => new NavItem()->label($subitem['label'])->href($subitem['url']),
-            $subnav,
-        )));
+        // A NavItem (see InteractsWithCp)
+        return parent::getCpNavItem()->subnav(array_values($subnav));
     }
 
     public function getSettingsResponse(): mixed
@@ -325,12 +313,14 @@ class Translate extends Plugin
     public function settingsUi(UiContext $context = new UiContext): ?Ui
     {
         $c = 'translations-admin';
+        // The labels of the settings, also used by their validation errors
+        $labels = $this->getSettings()->attributeLabels();
 
         return Ui::make([
-            UiField::make(t('Plugin Name', category: $c), Text::make('pluginName'))
+            UiField::make($labels['pluginName'], Text::make('pluginName'))
                 ->instructions(t('How the plugin should be named in the CP', category: $c))
                 ->required(),
-            UiField::make(t('Categories', category: $c))
+            UiField::make($labels['categories'])
                 ->instructions(t("Choose the source message categories you want to have in your database and control panel (only letters, numbers, hyphens and underscores). Don't add the categories of Craft and plugins (e.g. `app`): their translations in the database would replace the ones of Craft and the plugins.", category: $c))
                 ->required()
                 ->control(Table::make('categories')
@@ -341,13 +331,13 @@ class Translate extends Plugin
                     ->allowAdd()
                     ->allowDelete()
                     ->allowReorder()),
-            UiField::make(t('Add missing translations', category: $c), Lightswitch::make('addMissingTranslations'))
+            UiField::make($labels['addMissingTranslations'], Lightswitch::make('addMissingTranslations'))
                 ->instructions(t('Controls whether missing translations are automatically added to the database when a page is visited.', category: $c)),
-            UiField::make(t('Add missing translations for site request only', category: $c), Lightswitch::make('addMissingSiteRequestOnly'))
+            UiField::make($labels['addMissingSiteRequestOnly'], Lightswitch::make('addMissingSiteRequestOnly'))
                 ->instructions(t('Controls whether missing translations are only added when the request is from the site.', category: $c)),
-            UiField::make(t('Add missing translations from templates only', category: $c), Lightswitch::make('addMissingFromTemplatesOnly'))
+            UiField::make($labels['addMissingFromTemplatesOnly'], Lightswitch::make('addMissingFromTemplatesOnly'))
                 ->instructions(t('Controls whether missing translations are only added when they are translated in a template (with the `t` filter in Twig, or `t()` in Blade). When disabled, the messages translated in PHP code are also added, including the names Craft translates itself (e.g. sites, sections and fields).', category: $c)),
-            UiField::make(t('Excluded messages', category: $c))
+            UiField::make($labels['excludedMessages'])
                 ->instructions(t('Messages that should not be added to the database, identified by a part of the string (basic matching, no regex)', category: $c))
                 ->control(Table::make('excludedMessages')
                     ->columns([
@@ -357,7 +347,7 @@ class Translate extends Plugin
                     ->allowAdd()
                     ->allowDelete()
                     ->allowReorder()),
-            UiField::make(t('GraphQL cache invalidation', category: $c), Combobox::make('gqlCacheInvalidation')->options([
+            UiField::make($labels['gqlCacheInvalidation'], Combobox::make('gqlCacheInvalidation')->options([
                 ['label' => t('All the GraphQL results', category: $c), 'value' => Settings::GQL_CACHE_INVALIDATION_ALL],
                 ['label' => t('Only the staticMessages queries', category: $c), 'value' => Settings::GQL_CACHE_INVALIDATION_STATIC_MESSAGES],
             ]))
@@ -411,15 +401,8 @@ class Translate extends Plugin
             JobProcessing::class,
         ], function () {
             $this->app->make(DbMessageReader::class)->reset();
-            $this->loggedExclusions = [];
         });
     }
-
-    /**
-     * @var array<string, true> The excluded messages already logged, by category and message (for the operation, like the
-     *                          translations the reader loaded)
-     */
-    private array $loggedExclusions = [];
 
     private function initAddMissingTranslations(): void
     {
@@ -445,12 +428,7 @@ class Translate extends Plugin
 
             $excludedMessagePattern = $settings->getExcludedMessagePattern($message);
             if ($excludedMessagePattern !== null) {
-                // Once per operation: Craft looks for a message in each source and fallback language
-                $key = $category."\0".$message;
-                if (! isset($this->loggedExclusions[$key])) {
-                    $this->loggedExclusions[$key] = true;
-                    Log::debug("Excluded translation message: {$message} because of message pattern {$excludedMessagePattern}");
-                }
+                Log::debug("Excluded translation message: {$message} because of message pattern {$excludedMessagePattern}");
 
                 return;
             }

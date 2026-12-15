@@ -27,15 +27,12 @@ describe('the messages page', () => {
     sendActionRequest.mockReturnValue(new Promise(() => {}));
   });
 
-  it('starts with a new state, and changes category with its props', async () => {
+  it('starts with a new state, for the category of its props', () => {
     store.commit('setSearch', 'from another visit');
-    const wrapper = mount(MessagesPage, { props, attachTo: document.getElementById('main') });
+    mount(MessagesPage, { props, attachTo: document.getElementById('main') });
 
     expect(store.state.search).toBe('');
     expect(store.state.category).toBe('site');
-
-    await wrapper.setProps({ category: 'emails' });
-    expect(store.state.category).toBe('emails');
   });
 
   it('asks to confirm leaving the unsaved changes, also the ones being saved for another category', async () => {

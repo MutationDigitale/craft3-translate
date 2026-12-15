@@ -16,6 +16,7 @@ use mutation\translate\Translate;
  * - Gives the categories and the site languages to the users and user groups with access to the plugin: each one now has
  *   its own permission, like the sections of entries (the Craft 5 versions gave all of them)
  * - Replaces "Use translations utilities" with "Parse templates" and "Import and export PHP translation files"
+ * - Removes "Change translations settings": the settings are only for admins, like Craft's settings
  *
  * Not after 4.4.0 of the Craft 5 versions, which has the same permissions and updated them: the users and groups keep the
  * categories and languages they were given since.
@@ -24,6 +25,9 @@ return new class extends Migration
 {
     /** The "Use translations utilities" permission of the Craft 5 versions */
     private const UTILITIES_PERMISSION = 'translationsUtilities';
+
+    /** The "Change translations settings" permission of the Craft 5 versions before 4.4.0 */
+    private const SETTINGS_PERMISSION = 'changeTranslationsSettings';
 
     /** The version of the Craft 5 plugin with the permissions of this one */
     private const PERMISSIONS_SCHEMA_VERSION = '4.4.0';
@@ -48,6 +52,7 @@ return new class extends Migration
         $this->grantToUsers($grants);
         $this->grantToGroups($grants);
         $this->deletePermission(self::UTILITIES_PERMISSION);
+        $this->deletePermission(self::SETTINGS_PERMISSION);
         app(UserPermissions::class)->reset();
     }
 
@@ -114,7 +119,8 @@ return new class extends Migration
                     $updated = [...$updated, ...array_filter($granted, fn (string $permission) => ! in_array(Str::lower($permission), $current, true))];
                 }
             }
-            $updated = array_values(array_filter($updated, fn (string $permission) => Str::lower($permission) !== Str::lower(self::UTILITIES_PERMISSION)));
+            $removed = [Str::lower(self::UTILITIES_PERMISSION), Str::lower(self::SETTINGS_PERMISSION)];
+            $updated = array_values(array_filter($updated, fn (string $permission) => ! in_array(Str::lower($permission), $removed, true)));
             if ($updated === $permissions) {
                 continue;
             }

@@ -222,20 +222,14 @@ describe('missing translations', function () {
         expect(messageSourceIds('0'))->toHaveCount(1);
     });
 
-    it('logs an excluded message once, at the debug level: Craft looks for it in each source and language', function () {
+    it('logs an excluded message at the debug level', function () {
         messageSourceAddMissing();
         Translate::getInstance()->getSettings()->excludedMessages = ['Submission triggered for'];
         Log::spy();
 
         messageSourceTranslateInTemplate('Submission triggered for 42', 'fr-CA');
-        messageSourceTranslateInTemplate('Submission triggered for 42', 'fr');
 
-        Log::shouldHaveReceived('debug')->withArgs(fn (string $message) => str_starts_with($message, 'Excluded translation message'))->once();
-
-        // Forgotten for the next operation of a long-running process (e.g. a queue worker)
-        event(new JobProcessing('sync', new SyncJob(app(), '{}', 'sync', 'default')));
-        messageSourceTranslateInTemplate('Submission triggered for 42', 'fr-CA');
-        Log::shouldHaveReceived('debug')->withArgs(fn (string $message) => str_starts_with($message, 'Excluded translation message'))->twice();
+        Log::shouldHaveReceived('debug')->withArgs(fn (string $message) => str_starts_with($message, 'Excluded translation message'));
     });
 
     it('skips the excluded messages of the config file', function () {

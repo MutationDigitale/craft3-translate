@@ -85,7 +85,6 @@ function save (messages = null, overwriteConflicts = false) {
 
   // Copy the sent translations, they can still be changed during the request
   const savedMessages = messages ?? clone(store.state.modifiedMessages);
-  const loadCount = store.state.loadCount;
   // Not lost by leaving the page during the request
   store.commit('setSavingMessages', savedMessages);
 
@@ -107,7 +106,7 @@ function save (messages = null, overwriteConflicts = false) {
           showError(t('{count, plural, =1{A message was} other{# messages were}} deleted by someone else since you loaded the page, so your changes to {count, plural, =1{it} other{them}} weren’t saved.', { count: deletedIds.length }));
         }
         if (isMounted()) {
-          store.commit('setLastSave', { messages: saved, loadCount });
+          store.commit('setLastSave', { messages: saved });
           if (deletedIds.length > 0) {
             store.dispatch('forgetModifiedMessages', { sourceMessageIds: deletedIds });
             store.dispatch('removeSourceMessages', deletedIds);

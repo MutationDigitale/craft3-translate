@@ -22,7 +22,7 @@
 
 <script setup>
 import { computed, ref } from 'vue';
-import { translate as t } from '../helpers';
+import { inOptionsOrder, translate as t } from '../helpers';
 import ChoiceCheckboxes from './ChoiceCheckboxes.vue';
 
 // The import and export of translation files, for the chosen categories and languages (both need the "Save translations"
@@ -65,11 +65,10 @@ function confirmExport () {
   }
 }
 
-// In the order of the options
 function run (action) {
   emit('run', action, {
-    categories: props.categories.map(option => option.value).filter(value => chosenCategories.value.includes(value)),
-    languages: props.languages.map(option => option.value).filter(value => chosenLanguages.value.includes(value)),
+    categories: inOptionsOrder(props.categories, chosenCategories.value),
+    languages: inOptionsOrder(props.languages, chosenLanguages.value),
   });
 }
 </script>

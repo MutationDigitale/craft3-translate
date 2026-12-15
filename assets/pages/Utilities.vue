@@ -28,7 +28,7 @@
           <craft-callout variant="warning">{{ t('No AI provider is available for translating: choose one in Settings → AI.') }}</craft-callout>
         </div>
         <form v-else class="ai-utility__form" @submit.prevent="translateEmpty">
-          <ChoiceCheckboxes v-model="aiCategories" :legend="t('Categories')" :options="ai.categories" input-class="ai-category-checkbox"></ChoiceCheckboxes>
+          <ChoiceCheckboxes v-model="aiCategories" :legend="t('Categories')" :options="categories" input-class="ai-category-checkbox"></ChoiceCheckboxes>
           <AiLanguagesFields v-model:source="aiSource" v-model:targets="aiTargets" :languages="aiLanguages"></AiLanguagesFields>
           <div class="ai-utility__submit">
             <craft-button type="submit" variant="accent" class="ai-translate-btn" :loading="running === aiAction || null"
@@ -45,7 +45,7 @@
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { CpContainer, getActionUrl, showError, showNotice, useAppLayout } from '@craftcms/cp';
-import { defaultAiTargets, postAction, requestError, translate as t } from '../helpers';
+import { defaultAiTargets, inOptionsOrder, postAction, requestError, translate as t } from '../helpers';
 import AiLanguagesFields from '../components/AiLanguagesFields.vue';
 import AiJobsStatus from '../components/AiJobsStatus.vue';
 import ChoiceCheckboxes from '../components/ChoiceCheckboxes.vue';
@@ -55,7 +55,7 @@ import { useAiJobs } from '../aiJobs';
 const props = defineProps({
   title: String,
   categories: { type: Array, default: () => [] },
-  // The site languages, of the PHP files: {value, label, editable}
+  // The site languages, of the PHP files and the AI translation: {value, label, editable, primary}
   languages: { type: Array, default: () => [] },
   // The folder of the @translations alias of a Craft 5 project, when it isn't lang/ (Craft 6 doesn't read it)
   ignoredTranslationsFolder: { type: String, default: null },
@@ -63,7 +63,7 @@ const props = defineProps({
   canParse: { type: Boolean, default: true },
   canUsePhpFiles: { type: Boolean, default: true },
   // The translation of the empty messages with AI (see UtilitiesController)
-  ai: { type: Object, default: () => ({ allowed: false, available: false, categories: [], languages: [] }) },
+  ai: { type: Object, default: () => ({ allowed: false, available: false }) },
 });
 
 useAppLayout(() => ({ title: props.title }));
@@ -71,13 +71,8 @@ useAppLayout(() => ({ title: props.title }));
 const parseAction = 'translations-admin/utilities/missing';
 const parseCategories = ref(props.categories.map(option => option.value));
 
-// The chosen categories, in the order of the options
-function chosenCategories (options, chosen) {
-  return options.map(option => option.value).filter(value => chosen.includes(value));
-}
-
 function parse () {
-  run(parseAction, { categories: chosenCategories(props.categories, parseCategories.value) });
+  run(parseAction, { categories: inOptionsOrder(props.categories, parseCategories.value) });
 }
 
 const phpImportAction = 'translations-admin/utilities/import';
@@ -108,8 +103,8 @@ function run (action, data = {}) {
 const aiAction = 'translations-admin/utilities/translate-empty';
 // The progress of the queued translations, and a notice once they're done
 const { jobs: aiJobs, watchJob, isWaitingForQueue } = useAiJobs();
-const aiLanguages = computed(() => props.ai.languages.map(language => ({ id: language.value, label: language.label, editable: language.editable !== false, primary: language.primary === true })));
-const aiCategories = ref(props.ai.categories.map(option => option.value));
+const aiLanguages = computed(() => props.languages.map(language => ({ id: language.value, label: language.label, editable: language.editable !== false, primary: language.primary === true })));
+const aiCategories = ref(props.categories.map(option => option.value));
 // The messages themselves as the source, and the languages other than the primary site's as the targets
 const aiSource = ref('');
 const aiTargets = ref(defaultAiTargets(aiLanguages.value));
@@ -120,7 +115,7 @@ function translateEmpty () {
     return;
   }
   running.value = aiAction;
-  postAction(aiAction, { categories: chosenCategories(props.ai.categories, aiCategories.value), sourceLanguage: aiSource.value, targetLanguages: aiTargets.value })
+  postAction(aiAction, { categories: inOptionsOrder(props.categories, aiCategories.value), sourceLanguage: aiSource.value, targetLanguages: aiTargets.value })
     .then((response) => {
       if (response.data.success) {
         showNotice(response.data.message);

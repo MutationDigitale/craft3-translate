@@ -50,14 +50,12 @@ it('has flat permissions that each allow their own actions, and one permission p
     ]);
 });
 
-it('gives the languages of their permissions, and the languages without a site with every site language', function () {
+it('gives the languages of their permissions', function () {
     $fr = userWith([ONLY_SOME_LANGUAGES, PermissionHelper::languagePermission('fr')]);
-    $all = userWith();
 
     // Not French (Canada): a language of its own, even though it falls back to French
-    expect(PermissionHelper::savableLanguages(['en-US', 'fr', 'fr-CA', 'de'], $fr))->toBe(['fr'])
-        ->and(PermissionHelper::canSaveLanguage('fr_CA', $all))->toBeTrue()
-        ->and(PermissionHelper::canSaveLanguage('de', $all))->toBeTrue();
+    expect(PermissionHelper::savableLanguages(['en-US', 'fr', 'fr-CA'], $fr))->toBe(['fr'])
+        ->and(PermissionHelper::canSaveLanguage('fr-CA', userWith()))->toBeTrue();
 });
 
 it('adds up the languages and categories of the user groups, like Craft’s permissions', function () {
@@ -98,6 +96,9 @@ it('updates the permissions of the users and groups when updating from Craft 5',
     // "Use translations utilities", which isn't registered anymore
     $utilitiesId = DB::table(Table::USERPERMISSIONS)->insertGetId(['name' => 'translationsUtilities', 'dateCreated' => now(), 'dateUpdated' => now(), 'uid' => (string) Str::uuid()]);
     DB::table(Table::USERPERMISSIONS_USERS)->insert(['permissionId' => $utilitiesId, 'userId' => $withAccess->id, 'dateCreated' => now(), 'dateUpdated' => now(), 'uid' => (string) Str::uuid()]);
+    // And "Change translations settings", removed
+    $settingsId = DB::table(Table::USERPERMISSIONS)->insertGetId(['name' => 'changetranslationssettings', 'dateCreated' => now(), 'dateUpdated' => now(), 'uid' => (string) Str::uuid()]);
+    DB::table(Table::USERPERMISSIONS_USERS)->insert(['permissionId' => $settingsId, 'userId' => $withAccess->id, 'dateCreated' => now(), 'dateUpdated' => now(), 'uid' => (string) Str::uuid()]);
 
     $groups = app(UserGroups::class);
     $translators = new UserGroup(['name' => 'Translators', 'handle' => 'translators']);
@@ -108,6 +109,7 @@ it('updates the permissions of the users and groups when updating from Craft 5',
     $projectConfig->set(ProjectConfig::PATH_USER_GROUPS.".$translators->uid.permissions", [
         ...$projectConfig->get(ProjectConfig::PATH_USER_GROUPS.".$translators->uid.permissions"),
         'translationsutilities',
+        'changetranslationssettings',
     ]);
     app(UserPermissions::class)->saveGroupPermissions($editors->id, ['accessCp']);
 
@@ -126,8 +128,11 @@ it('updates the permissions of the users and groups when updating from Craft 5',
         ->and($withAccess->fresh()->can(Translate::PHP_TRANSLATION_FILES_PERMISSION))->toBeTrue()
         ->and($withoutAccess->fresh()->can(Translate::PARSE_TEMPLATES_PERMISSION))->toBeFalse()
         ->and(DB::table(Table::USERPERMISSIONS)->where('name', 'translationsUtilities')->exists())->toBeFalse()
+        // "Change translations settings" is removed: the settings are only for admins
+        ->and(DB::table(Table::USERPERMISSIONS)->whereRaw('LOWER(name) = ?', ['changetranslationssettings'])->exists())->toBeFalse()
         ->and($groupPermissions($translators))->toContain('translationscategory:site', 'translationscategory:emails', 'translatelanguage:fr-ca', 'parsetranslationstemplates', 'translationsphpfiles')
         ->not->toContain('translationsutilities')
+        ->not->toContain('changetranslationssettings')
         ->and($groupPermissions($editors))->not->toContain('translationscategory:site');
 
     // Not again once updated (e.g. on the other environments, which get the groups with the project config)

@@ -276,23 +276,6 @@ it('keeps the translations another request added meanwhile when the import only 
     });
 });
 
-it('keeps the translations another request saved after the import read them when it only fills the empty ones', function () {
-    msgOutsideTestTransaction(function () {
-        $id = msgInsertRaw('site', 'Saved meanwhile', ['fr-CA' => null, 'en-US' => null]);
-
-        // E.g. saved in the control panel during a long import
-        $result = messagesServiceImportWhileAnotherRequestRuns(function () use ($id) {
-            msgOtherRequest()->table(Message::TABLE)->where('id', $id)->where('language', 'fr-CA')->update(['translation' => 'Enregistré']);
-        }, [
-            ['message' => 'Saved meanwhile', 'languages' => ['fr-CA' => 'Importé', 'en-US' => 'Imported']],
-        ], false);
-
-        expect(msgStoredTranslation('Saved meanwhile', 'fr-CA'))->toBe('Enregistré')
-            ->and(msgStoredTranslation('Saved meanwhile', 'en-US'))->toBe('Imported')
-            ->and($result)->toBe(['created' => 0, 'added' => 1, 'updated' => 0]);
-    });
-});
-
 it('doesn’t fill a translation too long for MySQL, rather than saving it cut', function () {
     $withoutRow = addMessage('Without row');
     DB::table(Message::TABLE)->where('id', $withoutRow)->where('language', 'fr')->delete();

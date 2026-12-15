@@ -61,8 +61,8 @@ readonly class TranslationsCapabilities
     {
         $user = $this->actor->user();
         $categories = $this->categories();
-        $emptyCounts = $this->sourceMessages->getEmptyCounts($categories, LocaleHelper::getSiteLocaleIds());
         $messageCounts = $this->sourceMessages->getMessageCounts($categories);
+        $emptyCounts = $this->sourceMessages->getEmptyCounts($categories, LocaleHelper::getSiteLocaleIds(), $messageCounts);
 
         return [
             'categories' => array_map(fn (string $category) => [
@@ -214,18 +214,14 @@ readonly class TranslationsCapabilities
             $toSave[(int) $sourceMessage['id']] = $translation;
         }
 
-        if ($toSave !== [] && ! $overwrite) {
-            // Not the translations saved meanwhile by someone else
-            $saved = array_flip($this->messages->fillEmptyTranslations($language, $toSave));
-            foreach ($toSave as $id => $translation) {
-                // An empty translation is still empty
-                if (! isset($saved[$id]) && Message::normalizeTranslation($translation) !== null) {
-                    $skipped[] = ['id' => $id, 'message' => $byId[$id]['message'] ?? null, 'reason' => 'Already translated (set overwrite to replace it).'];
-                    unset($toSave[$id]);
-                }
+        // Without overwrite, not the translations saved meanwhile by someone else
+        $saved = array_flip($this->messages->saveLanguageTranslations($language, $toSave, $overwrite));
+        foreach ($toSave as $id => $translation) {
+            // An empty translation is still empty
+            if (! isset($saved[$id]) && Message::normalizeTranslation($translation) !== null) {
+                $skipped[] = ['id' => $id, 'message' => $byId[$id]['message'] ?? null, 'reason' => 'Already translated (set overwrite to replace it).'];
+                unset($toSave[$id]);
             }
-        } elseif ($toSave !== []) {
-            $this->messages->saveTranslations([$language => $toSave]);
         }
 
         return ['saved' => count($toSave), 'skipped' => $skipped];

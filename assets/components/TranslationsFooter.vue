@@ -15,7 +15,7 @@
                           @page-change="setPage($event + 1)" @page-size-change="store.dispatch('updatePerPage', $event)"></PaginationControls>
       <craft-button v-if="addPermission && copiedMessages.length > 0 && copiedMessagesCategory !== category"
                     type="button" size="small" icon="paste" class="paste-btn"
-                    :disabled="isAdding || null" @click="!isAdding && pasteMessages()">
+                    :disabled="isAdding || null" @click="pasteMessages">
         {{ t('Paste translations') }}
       </craft-button>
     </div>
@@ -124,7 +124,7 @@ function translateWithAi ({ sourceLanguage, targetLanguages, overwrite }) {
         aiModalOpen.value = false;
         if (response.data.jobId) {
           watchJob(response.data.jobId, aiCategory);
-        } else if (isMounted() && aiCategory === category.value) {
+        } else if (isMounted()) {
           // Not tracked (e.g. run right away by the sync queue): the translations it saved are loaded
           store.commit('requestRefresh');
         }
@@ -164,7 +164,6 @@ function deleteMessages () {
   }
 
   store.commit('setIsDeleting', true);
-  const deleteCategory = category.value;
 
   postAction('translations-admin/messages/delete', { sourceMessageId: sourceMessageIds })
     .then((response) => {
@@ -175,13 +174,12 @@ function deleteMessages () {
       } else {
         showError(response.data.error || t('{count, plural, =1{Translation not deleted} other{Translations not deleted}}', { count: sourceMessageIds.length }));
       }
-      // Not the list and selection of another category, if it was changed during the request
-      if (deletedIds.length > 0 && isMounted() && deleteCategory === category.value) {
+      // Not once the page is left (the store is the next page's)
+      if (deletedIds.length > 0 && isMounted()) {
+        // Also removed from the selection
         store.dispatch('removeSourceMessages', deletedIds);
         // The changes of the deleted messages can't be saved anymore
         store.dispatch('forgetModifiedMessages', { sourceMessageIds: deletedIds });
-        const deleted = new Set(deletedIds);
-        store.commit('setCheckedSourceMessages', store.state.checkedSourceMessages.filter(id => !deleted.has(id)));
       }
     })
     .catch((error) => {
@@ -209,10 +207,9 @@ function pasteMessages () {
   }
   store.commit('setIsAdding', true);
 
-  const pasteCategory = category.value;
   const sourceMessages = copiedMessages.value.map(s => ({ message: s.message, languages: s.languages }));
 
-  postAction('translations-admin/messages/add-multiple', { category: pasteCategory, sourceMessages })
+  postAction('translations-admin/messages/add-multiple', { category: category.value, sourceMessages })
     .then((response) => {
       if (response.data.success) {
         // The messages already in the category are skipped
@@ -226,8 +223,8 @@ function pasteMessages () {
         if (skippedLanguages.length > 0) {
           showNotice(t('The translations in {languages} weren’t pasted: you aren’t allowed to save them.', { languages: skippedLanguages.join(', ') }));
         }
-        // Not in the list of another category, if it was changed during the request
-        if (isMounted() && pasteCategory === category.value) {
+        // Not once the page is left (the store is the next page's)
+        if (isMounted()) {
           store.dispatch('addSourceMessages', response.data.sourceMessages);
         }
       } else {

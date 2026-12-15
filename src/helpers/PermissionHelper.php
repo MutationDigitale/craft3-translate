@@ -37,16 +37,11 @@ class PermissionHelper
 
     /**
      * Returns whether the user (the current one by default) can save the translations of a language: with its permission.
-     * A language without a site (e.g. of the PHP translation files) is only for the users who can translate every site
-     * language. The permission of the action (e.g. "Save translations") is checked separately.
+     * The permission of the action (e.g. "Save translations") is checked separately.
      */
     public static function canSaveLanguage(string $language, ?Authenticatable $user = null): bool
     {
-        $gate = self::gate($user);
-        $siteLanguages = array_map(self::normalizeLanguage(...), LocaleHelper::getSiteLocaleIds());
-        $languages = in_array(self::normalizeLanguage($language), $siteLanguages, true) ? [$language] : $siteLanguages;
-
-        return array_all($languages, fn (string $language) => $gate->check(self::languagePermission($language)));
+        return self::gate($user)->check(self::languagePermission($language));
     }
 
     /**

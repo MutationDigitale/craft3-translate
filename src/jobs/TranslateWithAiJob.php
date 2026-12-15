@@ -6,11 +6,9 @@ use CraftCms\Cms\Queue\Job;
 use CraftCms\Cms\Support\Facades\I18N;
 use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use mutation\translate\services\AiTranslationService;
 use RuntimeException;
-use WeakMap;
 
 use function CraftCms\Cms\t;
 
@@ -25,19 +23,14 @@ use function CraftCms\Cms\t;
 class TranslateWithAiJob extends Job
 {
     /**
-     * @var WeakMap<object, true>|null The event dispatchers {@see dispatchTracked()} listens to (a new app has a new one)
-     */
-    private static ?WeakMap $listening = null;
-
-    /**
      * @var array{job: self, uid: mixed}|null The job {@see dispatchTracked()} is queuing, and the ID of its progress
      */
     private static ?array $tracked = null;
 
     /**
-     * How long the control panel can follow the jobs (see {@see currentUid()})
+     * How long the control panel can follow the jobs (see {@see currentUid()}), and knows who queued them
      */
-    private const int TRACKING_DAYS = 7;
+    public const int TRACKING_DAYS = 7;
 
     /**
      * Not again when it fails: the translations saved before the failure are kept, and the next run only fills the
@@ -88,18 +81,6 @@ class TranslateWithAiJob extends Job
      */
     public static function dispatchTracked(self $job): ?string
     {
-        // One listener for the process: one per dispatch would pile up with Octane or a queue worker, and run for every job
-        $events = Event::getFacadeRoot();
-        self::$listening ??= new WeakMap;
-        if (! isset(self::$listening[$events])) {
-            self::$listening[$events] = true;
-            Event::listen(JobQueued::class, function (JobQueued $event) {
-                if (self::$tracked !== null && $event->job === self::$tracked['job']) {
-                    self::$tracked['uid'] = $event->payload()['uuid'] ?? null;
-                }
-            });
-        }
-
         self::$tracked = ['job' => $job, 'uid' => null];
         try {
             dispatch($job);
@@ -109,6 +90,18 @@ class TranslateWithAiJob extends Job
         }
 
         return is_string($uid) ? $uid : null;
+    }
+
+    /**
+     * Keeps the ID of the progress of the job {@see dispatchTracked()} is queuing (listened to by the plugin)
+     *
+     * @internal
+     */
+    public static function onJobQueued(JobQueued $event): void
+    {
+        if (self::$tracked !== null && $event->job === self::$tracked['job']) {
+            self::$tracked['uid'] = $event->payload()['uuid'] ?? null;
+        }
     }
 
     /**

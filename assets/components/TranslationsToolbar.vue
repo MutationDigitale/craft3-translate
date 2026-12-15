@@ -168,7 +168,7 @@ function useDefaults () {
 }
 
 function closeViewMenu () {
-  viewMenu.value?.hide?.() ?? (viewMenu.value.open = false);
+  viewMenu.value.hide();
 }
 
 function setSort (property, direction) {
@@ -185,11 +185,9 @@ function exportMessages () {
 
   // The selected messages, or the whole category
   if (checkedSourceMessages.value.length > 0) {
-    // In the order of the list (the rows of the file are in the order of the IDs)
+    // In the order of the list (the rows of the file are in the order of the IDs). The selection only has listed messages
     const checked = new Set(checkedSourceMessages.value);
-    const sorted = store.state.filteredSourceMessages.map(sourceMessage => sourceMessage.id).filter(id => checked.has(id));
-    const sortedIds = new Set(sorted);
-    data.sourceMessageId = [...sorted, ...checkedSourceMessages.value.filter(id => !sortedIds.has(id))];
+    data.sourceMessageId = store.state.filteredSourceMessages.map(sourceMessage => sourceMessage.id).filter(id => checked.has(id));
   }
 
   downloadFile('translations-admin/export/export', data)
@@ -213,9 +211,8 @@ function addMessage () {
   store.commit('setIsAdding', true);
 
   const message = messageToAdd.value;
-  const addCategory = category.value;
 
-  postAction('translations-admin/messages/add', { message, category: addCategory })
+  postAction('translations-admin/messages/add', { message, category: category.value })
     .then((response) => {
       if (response.data.success) {
         showSuccess(t('Translation added'));
@@ -224,8 +221,8 @@ function addMessage () {
           messageToAdd.value = '';
           newMessageOpen.value = false;
         }
-        // Not in the list of another category, if it was changed during the request
-        if (isMounted() && addCategory === category.value) {
+        // Not once the page is left (the store is the next page's)
+        if (isMounted()) {
           store.dispatch('addSourceMessages', [response.data.sourceMessage]);
         }
       } else {

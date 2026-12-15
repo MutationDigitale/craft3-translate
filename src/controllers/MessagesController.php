@@ -327,8 +327,7 @@ class MessagesController extends Controller
 
         $success = $this->messages->saveTranslations($allowedTranslations);
 
-        // The messages key is always empty, like the previous versions
-        return new JsonResponse(['success' => $success && ! $hasForbiddenIds, 'messages' => [], 'conflicts' => $conflicts, 'deleted' => $deletedIds]);
+        return new JsonResponse(['success' => $success && ! $hasForbiddenIds, 'conflicts' => $conflicts, 'deleted' => $deletedIds]);
     }
 
     /**
@@ -389,7 +388,6 @@ class MessagesController extends Controller
         return new JsonResponse([
             'success' => false,
             'error' => t($message, ['translation' => Str::limit($translation, 80)], 'translations-admin'),
-            'messages' => [],
         ]);
     }
 

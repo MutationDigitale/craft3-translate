@@ -46,9 +46,6 @@ watch(() => props.open, (open) => {
     return;
   }
   overwrite.value = false;
-  if (source.value !== '' && !props.languages.some(language => language.id === source.value)) {
-    source.value = '';
-  }
   if (targets.value.length === 0) {
     targets.value = defaultAiTargets(props.languages, source.value);
   }

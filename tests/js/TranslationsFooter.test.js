@@ -223,26 +223,6 @@ describe('the footer', () => {
     expect(store.state.checkedSourceMessages).toEqual([]);
   });
 
-  it('keeps the selection of another category when a deletion completes after changing category', async () => {
-    store.commit('setCategory', 'site');
-    setSourceMessages(items(2));
-    store.commit('setCheckedSourceMessages', [1]);
-    let respond;
-    sendActionRequest.mockReturnValue(new Promise(resolve => { respond = resolve; }));
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const { wrapper } = mountComponent(TranslationsFooter, permissions);
-
-    await button(wrapper, 'Delete').trigger('click');
-    store.commit('setCategory', 'other');
-    setSourceMessages([sourceMessage(1, 'Same ID in the store'), sourceMessage(7, 'Other')]);
-    store.commit('setCheckedSourceMessages', [7]);
-    respond({ data: { success: true } });
-    await flushPromises();
-
-    expect(store.state.checkedSourceMessages).toEqual([7]);
-    expect(store.state.sourceMessages.map(s => s.id)).toEqual([1, 7]);
-  });
-
   it('queues the translation of the selection with AI, from the languages chosen in its dialog', async () => {
     store.commit('setCategory', 'site');
     setSourceMessages(items(3));
@@ -316,7 +296,7 @@ describe('the translations with AI being watched', () => {
     expect(wrapper.find('.ai-jobs-status').exists()).toBe(false);
   });
 
-  it('watches a job under the category it was queued from, also after leaving it before the answer', async () => {
+  it('keeps a job queued from a page left before the answer, under its category, for the next pages', async () => {
     sessionStorage.clear();
     store.commit('setCategory', 'site');
     store.commit('setLanguages', [{ id: 'en', displayName: 'English' }, { id: 'fr', displayName: 'French' }]);
@@ -328,16 +308,16 @@ describe('the translations with AI being watched', () => {
     await wrapper.findAll('.bulk-action').find(b => b.text() === 'Translate with AI…').trigger('click');
     await wrapper.find('form.ai-modal').trigger('submit');
 
-    // The emails category shown before the server answers
+    // Another page shown before the server answers
     wrapper.unmount();
-    store.commit('setCategory', 'emails');
-    sendActionRequest.mockResolvedValue({ data: { jobs: {} } });
-    const { wrapper: emailsFooter } = mountComponent(TranslationsFooter, { ...permissions, aiPermission: true });
     answer({ data: { success: true, message: 'Queued', jobId: 'job-site' } });
     await flushPromises();
 
     expect(JSON.parse(sessionStorage.getItem('translations-admin:ai-jobs'))).toEqual([expect.objectContaining({ uid: 'job-site', category: 'site' })]);
-    // Its progress shown on the page shown now
+    // Watched by the next page
+    store.commit('setCategory', 'emails');
+    sendActionRequest.mockResolvedValue({ data: { jobs: {} } });
+    const { wrapper: emailsFooter } = mountComponent(TranslationsFooter, { ...permissions, aiPermission: true });
     expect(emailsFooter.find('.ai-jobs-status').exists()).toBe(true);
     emailsFooter.unmount();
     sessionStorage.clear();

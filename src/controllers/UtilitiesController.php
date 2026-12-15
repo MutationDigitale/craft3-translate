@@ -64,8 +64,6 @@ class UtilitiesController extends Controller
             'ai' => [
                 'allowed' => (bool) $user?->can(Translate::TRANSLATE_WITH_AI_PERMISSION),
                 'available' => AiTranslationService::isAvailable(),
-                'categories' => $categories,
-                'languages' => $languages,
             ],
         ]);
     }

@@ -33,7 +33,7 @@ describe('the save button', () => {
       'translations-admin/messages/save',
       { data: { translations: { fr: { 1: 'Ligne 1\nLigne 2' } }, originals: {} } }
     );
-    expect(store.state.lastSave).toEqual({ messages: { fr: { 1: 'Ligne 1\nLigne 2' } }, loadCount: 0 });
+    expect(store.state.lastSave).toEqual({ messages: { fr: { 1: 'Ligne 1\nLigne 2' } } });
     // The success style of the notifications of Craft
     expect(showSuccess).toHaveBeenCalledWith('Translations saved');
   });
