@@ -51,11 +51,11 @@ Users need the **Access Translations** permission (named after the **Plugin Name
 | Export translations | Downloading CSV files |
 | Import translations | Importing CSV files (adds their messages and replaces the translations) |
 | Parse templates | Adding the missing messages of the templates (utilities) |
-| Import and export PHP translation files | Importing the PHP files to the database, and exporting the database to them (utilities) |
+| Import and export PHP translation files | Importing the PHP files to the database, and exporting the database to them (utilities), only where admin changes are allowed |
 | Access the “…” category | Seeing and changing the messages of the category, everywhere in the plugin (the messages page, the exports and imports, and the utilities) |
 | Translate “…” | Saving, pasting, importing (CSV or PHP files) and exporting to the PHP files the translations of the language, with the other permissions. The other languages are read-only on the messages page |
 
-The translations of a language are shared by its sites, so the languages have their own permissions rather than Craft's site permissions. The messages with translations in languages a user can't translate can't be deleted by them, and a language without a site (e.g. in the PHP files) needs every site language.
+The translations of a language are shared by its sites, so the languages have their own permissions rather than Craft's site permissions. The messages with translations in languages a user can't translate can't be deleted by them.
 
 Admins have every permission. The plugin's settings are only for admins, like Craft's settings, and read-only where admin changes are disallowed.
 
@@ -117,7 +117,7 @@ php craft translations-admin/utilities/parse    # Parse the templates for missin
 php craft translations-admin/utilities/delete   # Delete all database translations (asks for confirmation in production, unless --force)
 ```
 
-The `import`, `export` and `parse` commands handle every category, and every site language for `import` and `export`, unless they're given some with `--category` and `--language` (comma-separated for more than one, e.g. `php craft translations-admin/utilities/export --category=site --language=fr,fr-CA`).
+The `import`, `export` and `parse` commands handle every category, and every site language for `import` and `export`, unless they're given some with `--category` and `--language` (comma-separated for more than one, e.g. `php craft translations-admin/utilities/export --category=site --language=fr,fr-CA`). Like the utility, `export` only works where admin changes are allowed (e.g. in development): like the project config, the PHP files are part of the project, deployed with it.
 
 ## MCP
 

@@ -35,6 +35,8 @@ class UtilitiesController extends Controller
                 ], array_values(array_filter(LocaleHelper::getSiteLocales(), fn($locale) => PermissionHelper::canSaveLanguage($locale->id)))),
                 'canParse' => $user->can(Translate::PARSE_TEMPLATES_PERMISSION),
                 'canUsePhpFiles' => $user->can(Translate::PHP_TRANSLATION_FILES_PERMISSION),
+                // Why the export is disabled (only where admin changes are allowed), or null
+                'phpExportError' => Translate::getInstance()->export->phpFilesExportError(),
             ]
         );
     }
@@ -98,6 +100,11 @@ class UtilitiesController extends Controller
     {
         $this->requirePermission(Translate::PHP_TRANSLATION_FILES_PERMISSION);
         $this->requirePostRequest();
+
+        $error = Translate::getInstance()->export->phpFilesExportError();
+        if ($error !== null) {
+            return $this->asFailure($error);
+        }
 
         $categories = $this->getCategoriesParam();
         $languages = $this->getSavableLanguagesParam();

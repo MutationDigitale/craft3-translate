@@ -15,6 +15,18 @@ use yii\base\Component;
 class ExportService extends Component
 {
     /**
+     * Returns why the translations can't be exported to the PHP files, or null when they can: only where admin changes are
+     * allowed (e.g. in development). Like the project config, the files are part of the project, deployed with it: replaced
+     * on a live site, they would differ from the project, and the site could briefly read them half-written.
+     */
+    public function phpFilesExportError(): ?string
+    {
+        return Craft::$app->getConfig()->getGeneral()->allowAdminChanges
+            ? null
+            : Craft::t('translations-admin', 'The PHP translation files can’t be exported here: admin changes aren’t allowed in this environment. Export them in development, then deploy them.');
+    }
+
+    /**
      * Exports the translations of the database to the PHP translation files (e.g. `translations/fr/site.php`).
      *
      * @param string[]|null $categories The categories exported, or null for all the categories of the settings

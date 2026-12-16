@@ -7,6 +7,7 @@ use craft\elements\User;
 use craft\events\RegisterUrlRulesEvent;
 use craft\helpers\FileHelper;
 use craft\helpers\ProjectConfig as ProjectConfigHelper;
+use craft\web\TemplateResponseBehavior;
 use craft\web\UrlManager;
 use craft\web\View;
 use mutation\translate\base\Controller;
@@ -769,6 +770,33 @@ class ControllersTest extends TestCase
         }
     }
 
+    public function testThePhpFilesAreOnlyExportedWhereAdminChangesAreAllowed(): void
+    {
+        $this->plugin()->messages->addMessage('Hello', 'site', ['fr-CA' => 'Bonjour']);
+        $path = Craft::$app->getPath()->getSiteTranslationsPath();
+        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION]);
+        $this->assertNull($this->runAction('translations-admin/utilities/index', [], 'GET')->getBehavior(TemplateResponseBehavior::NAME)->variables['phpExportError']);
+
+        Craft::$app->getConfig()->getGeneral()->allowAdminChanges = false;
+        try {
+            $page = $this->runAction('translations-admin/utilities/index', [], 'GET')->getBehavior(TemplateResponseBehavior::NAME);
+            $this->assertSame('The PHP translation files can’t be exported here: admin changes aren’t allowed in this environment. Export them in development, then deploy them.', $page->variables['phpExportError']);
+            $html = Craft::$app->getView()->renderTemplate($page->template, $page->variables, View::TEMPLATE_MODE_CP);
+            $this->assertMatchesRegularExpression('/<button class="btn disabled" type="submit" name="action" value="translations-admin\/utilities\/export" disabled aria-describedby="php-export-hint">/', $html);
+            $this->assertStringContainsString('<p id="php-export-hint" class="light">The PHP translation files can’t be exported here', $html);
+
+            $this->runAction('translations-admin/utilities/export');
+            $this->assertSame('The PHP translation files can’t be exported here: admin changes aren’t allowed in this environment. Export them in development, then deploy them.', $this->flash('error'));
+            $this->assertFileDoesNotExist("{$path}/fr-CA/site.php");
+
+            // Still imported
+            $this->runAction('translations-admin/utilities/import');
+            $this->assertNotNull($this->flash('success'));
+        } finally {
+            Craft::$app->getConfig()->getGeneral()->allowAdminChanges = true;
+        }
+    }
+
     public function testTheUtilitiesHandleTheChosenCategoriesAndLanguages(): void
     {
         $this->plugin()->messages->addMessage('Hello', 'site', ['fr-CA' => 'Bonjour', 'en-US' => 'Hello EN']);
@@ -819,6 +847,7 @@ class ControllersTest extends TestCase
             'languages' => [['label' => 'French', 'value' => 'fr-CA']],
             'canParse' => true,
             'canUsePhpFiles' => true,
+            'phpExportError' => null,
             'title' => 'Utilities',
         ]);
         $this->assertSame([true, true], $checked($html, 'categories[]'));
@@ -830,6 +859,7 @@ class ControllersTest extends TestCase
             'languages' => [['label' => 'French', 'value' => 'fr-CA'], ['label' => 'English', 'value' => 'en-US']],
             'canParse' => true,
             'canUsePhpFiles' => true,
+            'phpExportError' => null,
             'title' => 'Utilities',
         ]);
         $this->assertSame([true, true], $checked($html, 'categories'), 'The "All" options');

@@ -73,6 +73,12 @@ class UtilitiesController extends Controller
      */
     public function actionExport()
     {
+        $error = Translate::getInstance()->export->phpFilesExportError();
+        if ($error !== null) {
+            $this->stderr($error . PHP_EOL, Console::FG_RED);
+            return ExitCode::UNSPECIFIED_ERROR;
+        }
+
         $categories = $this->chosenCategories();
         $languages = $this->chosenLanguages();
         if ($categories === false || $languages === false) {

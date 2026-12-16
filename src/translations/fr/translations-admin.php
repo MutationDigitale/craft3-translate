@@ -78,6 +78,7 @@ return [
     'Translations could not be exported' => 'Les traductions n’ont pas pu être exportées',
     'Translations could not be loaded' => 'Les traductions n’ont pas pu être chargées',
     'Translations couldn’t be exported to PHP files.' => 'Les traductions n’ont pas pu être exportées vers les fichiers PHP.',
+    'The PHP translation files can’t be exported here: admin changes aren’t allowed in this environment. Export them in development, then deploy them.' => 'Les fichiers de traduction PHP ne peuvent pas être exportés ici : les modifications administratives ne sont pas permises dans cet environnement. Exportez-les en développement, puis déployez-les.',
     'Translations couldn’t be imported to the database.' => 'Les traductions n’ont pas pu être importées dans la base de données.',
     'Translations not pasted' => 'Les traductions n’ont pas été collées',
     'Translations not pasted, the messages are already in the category.' => 'Les traductions n’ont pas été collées, les messages sont déjà dans la catégorie.',

@@ -40,6 +40,21 @@ class ConsoleCommandsTest extends TestCase
         $this->assertSame(['Translations couldn’t be imported to the database.' . PHP_EOL], $import->stderr);
     }
 
+    public function testThePhpFilesAreOnlyExportedWhereAdminChangesAreAllowed(): void
+    {
+        $this->plugin()->messages->addMessage('Hello', 'site', ['fr-CA' => 'Bonjour']);
+        Craft::$app->getConfig()->getGeneral()->allowAdminChanges = false;
+
+        try {
+            $export = $this->command();
+            $this->assertSame(ExitCode::UNSPECIFIED_ERROR, $export->runAction('export'));
+            $this->assertStringContainsString('admin changes aren’t allowed in this environment', $export->stderr[0]);
+            $this->assertFileDoesNotExist(Craft::$app->getPath()->getSiteTranslationsPath() . '/fr-CA/site.php');
+        } finally {
+            Craft::$app->getConfig()->getGeneral()->allowAdminChanges = true;
+        }
+    }
+
     public function testDelete(): void
     {
         $this->plugin()->messages->addMessage('Hello', 'site');

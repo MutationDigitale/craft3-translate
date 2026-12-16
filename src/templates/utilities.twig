@@ -52,9 +52,15 @@
                 values: allLanguages,
             }) }}
 
+            {# Only where admin changes are allowed (e.g. in development) #}
+            {% if phpExportError %}
+                <p id="php-export-hint" class="light">{{ phpExportError }}</p>
+            {% endif %}
+
             <div class="buttons">
                 <button class="btn submit" type="submit" name="action" value="translations-admin/utilities/import">{{ "Import" | t('translations-admin') }}</button>
-                <button class="btn" type="submit" name="action" value="translations-admin/utilities/export">{{ "Export" | t('translations-admin') }}</button>
+                <button class="btn{{ phpExportError ? ' disabled' }}" type="submit" name="action" value="translations-admin/utilities/export"
+                        {%- if phpExportError %} disabled aria-describedby="php-export-hint"{% endif %}>{{ "Export" | t('translations-admin') }}</button>
             </div>
         </form>
     {% endif %}
