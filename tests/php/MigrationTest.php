@@ -1,14 +1,11 @@
 <?php
 
 use CraftCms\Cms\Support\Facades\I18N;
-use Illuminate\Console\OutputStyle;
 use Illuminate\Support\Facades\DB;
 use mutation\translate\helpers\DbHelper;
 use mutation\translate\models\Message;
 use mutation\translate\models\SourceMessage;
 use mutation\translate\Translate;
-use Symfony\Component\Console\Input\ArrayInput;
-use Symfony\Component\Console\Output\BufferedOutput;
 
 require_once __DIR__.'/Support/messageHelpers.php';
 
@@ -22,25 +19,13 @@ beforeEach(function () {
     }
 });
 
-function utf8mb4MigrationRun(string $name, string $direction = 'up'): void
-{
-    $migration = require dirname(__DIR__, 2)."/database/migrations/{$name}.php";
-    $migration->setOutput(new OutputStyle(new ArrayInput([]), new BufferedOutput));
-    // In a transaction where the database supports it (PostgreSQL), like Laravel's migrator
-    if ($migration->withinTransaction && DbHelper::isPgsql()) {
-        DB::transaction(fn () => $migration->$direction());
-    } else {
-        $migration->$direction();
-    }
-}
-
 /**
  * Runs a test with the tables of 4.2.3 (without the message hash, converted to utf8mb3), then restores them as installed
  */
 function utf8mb4WithOldTables(Closure $test, string $options = ''): void
 {
     msgOutsideTestTransaction(function () use ($test, $options) {
-        utf8mb4MigrationRun('m261130_000000_add_message_hash', 'down');
+        msgRunMigration('m261130_000000_add_message_hash', 'down');
         foreach ([SourceMessage::TABLE, Message::TABLE] as $table) {
             DB::statement('ALTER TABLE `'.DB::getTablePrefix().$table."` {$options}CONVERT TO CHARACTER SET utf8mb3 COLLATE utf8mb3_unicode_ci");
         }
@@ -48,8 +33,8 @@ function utf8mb4WithOldTables(Closure $test, string $options = ''): void
         $test();
     }, function () {
         DB::table(SourceMessage::TABLE)->delete();
-        utf8mb4MigrationRun('m261029_000000_convert_tables_to_utf8mb4');
-        utf8mb4MigrationRun('m261130_000000_add_message_hash');
+        msgRunMigration('m261029_000000_convert_tables_to_utf8mb4');
+        msgRunMigration('m261130_000000_add_message_hash');
     });
 }
 
@@ -70,7 +55,7 @@ it('converts the tables to utf8mb4 with a dynamic row format, without changing t
         msgInsertRaw('site', $long, ['fr' => 'Long']);
         $before = utf8mb4Dump();
 
-        utf8mb4MigrationRun('m261029_000000_convert_tables_to_utf8mb4');
+        msgRunMigration('m261029_000000_convert_tables_to_utf8mb4');
 
         foreach ([SourceMessage::TABLE, Message::TABLE] as $table) {
             $status = DB::selectOne(
@@ -100,8 +85,8 @@ it('adds the messages with emojis, and doesn’t fail to look them up before the
         // Before the migration (or when the database charset is utf8), looking up the message must not fail
         expect(Translate::getInstance()->sourceMessage->getSourceMessageId('site', $message))->toBeNull();
 
-        utf8mb4MigrationRun('m261029_000000_convert_tables_to_utf8mb4');
-        utf8mb4MigrationRun('m261130_000000_add_message_hash');
+        msgRunMigration('m261029_000000_convert_tables_to_utf8mb4');
+        msgRunMigration('m261130_000000_add_message_hash');
         I18N::translate($message, [], 'site', 'fr');
 
         // Added with its emoji, and found again

@@ -279,10 +279,8 @@ class MessagesService
         if (! empty($newMessages)) {
             // The messages added meanwhile by other requests are updated like the existing ones
             $foundIds = $this->insertSourceMessages($category, $newMessages, $siteLocaleIds, $counts);
-            if (! empty($foundIds)) {
-                $ids += $foundIds;
-                $existingTranslations += $this->getCurrentTranslations(array_values($foundIds));
-            }
+            $ids += $foundIds;
+            $existingTranslations += $this->getCurrentTranslations(array_values($foundIds));
         }
 
         $rows = [];
@@ -318,10 +316,6 @@ class MessagesService
      */
     private function upsertTranslations(array $rows): void
     {
-        if ($rows === []) {
-            return;
-        }
-
         $now = DbHelper::now();
         $values = array_map(fn ($row) => DbHelper::newRow($row, $now), $rows);
 

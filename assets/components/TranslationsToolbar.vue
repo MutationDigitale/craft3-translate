@@ -1,5 +1,5 @@
 <template>
-  <div id="translations-toolbar" class="translations-toolbar">
+  <div class="translations-toolbar">
     <!-- Like the status filter of Craft's element indexes -->
     <!-- Created again with its options: it ignores a value without an option, e.g. a language before they're loaded -->
     <craft-select-rich :key="filterOptionsKey" class="translations-toolbar__filter" :label="t('Filter')" label-sr-only
@@ -65,7 +65,7 @@
       </div>
       <div slot="content-footer" class="flex items-center gap-md">
         <craft-button v-if="isCustomized" type="button" variant="plain" class="use-defaults-btn" @click="useDefaults">{{ craftT('Use defaults', {}, 'app') }}</craft-button>
-        <craft-button type="button" variant="fill" class="ms-auto view-close-btn" @click="closeViewMenu">{{ craftT('Close', {}, 'app') }}</craft-button>
+        <craft-button type="button" variant="fill" class="ms-auto view-close-btn" @click="viewMenu.hide()">{{ craftT('Close', {}, 'app') }}</craft-button>
       </div>
     </craft-popover>
     <div v-if="addPermission || savePermission || exportPermission" class="translations-toolbar__actions">
@@ -73,7 +73,7 @@
       <craft-button v-if="addPermission" type="button" icon="plus" class="new-message-btn" @click="newMessageOpen = true">
         {{ t('New message') }}
       </craft-button>
-      <SaveTranslations v-if="savePermission" class="translations-toolbar__save"></SaveTranslations>
+      <SaveTranslations v-if="savePermission"></SaveTranslations>
       <!-- The selected messages, or the whole category -->
       <craft-button v-if="exportPermission" type="button" class="export-btn"
                     :disabled="isExporting || null" :loading="isExporting || null" @click="!isExporting && exportMessages()">
@@ -167,13 +167,8 @@ function useDefaults () {
   store.dispatch('updateColumns', defaultColumns());
 }
 
-function closeViewMenu () {
-  viewMenu.value.hide();
-}
-
 function setSort (property, direction) {
   store.commit('setSort', { property, direction });
-  store.commit('setPage', 1);
 }
 
 function exportMessages () {
@@ -281,10 +276,6 @@ function addMessage () {
   align-items: flex-start;
   margin-inline-start: auto;
   gap: var(--c-spacing-md);
-}
-
-.translations-toolbar__save {
-  margin-inline-start: auto;
 }
 
 .view-menu__body {

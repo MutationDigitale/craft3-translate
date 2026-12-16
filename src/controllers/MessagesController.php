@@ -261,13 +261,13 @@ class MessagesController extends Controller
 
         $ids = [];
         foreach ($translations as $items) {
-            foreach (array_keys((array) $items) as $id) {
+            foreach (array_keys($items) as $id) {
                 $ids[] = (int) $id;
             }
         }
         $categories = $this->sourceMessages->getCategoriesByIds($ids);
         $allowedIds = array_flip($this->getAllowedIds($categories));
-        $allowedTranslations = array_map(fn ($items) => array_intersect_key((array) $items, $allowedIds), $translations);
+        $allowedTranslations = array_map(fn ($items) => array_intersect_key($items, $allowedIds), $translations);
 
         // The messages deleted in the meantime are ignored, only the ones of other categories are a failure. They're returned,
         // so the page tells their changes weren't saved
@@ -276,7 +276,7 @@ class MessagesController extends Controller
 
         // Nothing is saved in a language the user can't save translations in (see PermissionHelper::canSaveLanguage())
         foreach ($allowedTranslations as $language => $items) {
-            if ((array) $items !== [] && ! PermissionHelper::canSaveLanguage((string) $language)) {
+            if ($items !== [] && ! PermissionHelper::canSaveLanguage((string) $language)) {
                 return new JsonResponse([
                     'success' => false,
                     'error' => t('Translations not saved: you aren’t allowed to save the translations in {language}.', ['language' => $language], 'translations-admin'),
@@ -293,10 +293,9 @@ class MessagesController extends Controller
         // Nothing is saved when a translation has HTML the user isn't allowed to save. Like the import, the HTML that's
         // already saved (e.g. by an admin) can be sent again
         foreach ($allowedTranslations as $language => $items) {
-            foreach ((array) $items as $id => $translation) {
+            foreach ($items as $id => $translation) {
                 if (
                     ! $canSaveHtml
-                    && is_string($translation)
                     && HtmlHelper::containsHtml($translation)
                     && $translation !== ($currentTranslations[(int) $id][$language] ?? null)
                 ) {
@@ -310,7 +309,7 @@ class MessagesController extends Controller
         $conflicts = [];
         if ($checksConflicts) {
             foreach ($allowedTranslations as $language => $items) {
-                foreach ((array) $items as $id => $translation) {
+                foreach ($items as $id => $translation) {
                     $languageOriginals = (array) ($originals[$language] ?? []);
                     if (! array_key_exists($id, $languageOriginals)) {
                         continue;
@@ -400,10 +399,8 @@ class MessagesController extends Controller
         return [
             'id' => $sourceMessage->id,
             'message' => $sourceMessage->message,
-            'languages' => array_merge(
-                array_fill_keys(LocaleHelper::getSiteLocaleIds(), ''),
-                array_map(fn ($translation) => $translation ?? '', $sourceMessage->getTranslations())
-            ),
+            // Every site language (see SourceMessageService::createSourceMessage())
+            'languages' => array_map(fn ($translation) => $translation ?? '', $sourceMessage->getTranslations()),
             'dateCreated' => $sourceMessage->dateCreated,
             // Just added, with its translations
             'dateUpdated' => $sourceMessage->dateCreated,

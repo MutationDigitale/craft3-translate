@@ -54,13 +54,15 @@ describe('the store', () => {
     expect(keys(store.getters.displayedSourceMessages)).toEqual(['Item 051', 'Item 052', 'Item 053', 'Item 054', 'Item 055']);
   });
 
-  it('removes the removed messages from the selection', async () => {
+  it('removes the removed messages from the selection and forgets their changes', async () => {
     setSourceMessages(items(3));
     store.commit('setCheckedSourceMessages', [1, 3]);
+    store.commit('setModifiedMessages', { fr: { 1: 'Changed', 3: 'Changed' } });
 
     await store.dispatch('removeSourceMessages', [1]);
 
     expect(store.state.checkedSourceMessages).toEqual([3]);
+    expect(store.state.modifiedMessages).toEqual({ fr: { 3: 'Changed' } });
   });
 
   it('keeps the saved translations of the remaining messages when some are removed', async () => {
@@ -95,7 +97,7 @@ describe('the store', () => {
   });
 
   it('forgets the changes of messages in one language or all of them', async () => {
-    await store.dispatch('updateModifiedMessages', { en: { 1: 'a', 2: 'b' }, fr: { 1: 'c' } });
+    store.commit('setModifiedMessages', { en: { 1: 'a', 2: 'b' }, fr: { 1: 'c' } });
 
     await store.dispatch('forgetModifiedMessages', { sourceMessageIds: [1], languageId: 'fr' });
     expect(store.state.modifiedMessages).toEqual({ en: { 1: 'a', 2: 'b' } });
@@ -108,12 +110,12 @@ describe('the store', () => {
   it('has pending changes while they are being saved, also after changing category', async () => {
     expect(store.getters.hasPendingChanges).toBe(false);
 
-    await store.dispatch('updateModifiedMessages', { fr: { 1: 'a' } });
+    store.commit('setModifiedMessages', { fr: { 1: 'a' } });
     expect(store.getters.hasPendingChanges).toBe(true);
 
     store.commit('setSavingMessages', { fr: { 1: 'a' } });
     // Changing category forgets the changes, the save request is still running
-    await store.dispatch('updateModifiedMessages', {});
+    store.commit('setModifiedMessages', {});
     expect(store.getters.hasPendingChanges, 'The browser can still cancel the save').toBe(true);
 
     store.commit('setSavingMessages', {});
@@ -140,7 +142,7 @@ describe('refreshSourceMessages', () => {
   it('updates the translations that are not changed or being saved, and the dates', async () => {
     setSourceMessages([sourceMessage(1, 'Hello', { en: 'Hello' }), sourceMessage(2, 'Bye')]);
     store.state.sourceMessages[0].languages.fr = 'Typed';
-    store.dispatch('updateModifiedMessages', { fr: { 1: 'Typed' } });
+    store.commit('setModifiedMessages', { fr: { 1: 'Typed' } });
     store.commit('setSavingMessages', { en: { 2: 'Being saved' } });
 
     await store.dispatch('refreshSourceMessages', [

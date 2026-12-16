@@ -4,14 +4,14 @@ use CraftCms\Aliases\Aliases;
 use CraftCms\Cms\Support\Url;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use mutation\translate\helpers\LocaleHelper;
 use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\helpers\TranslationFileHelper;
-use mutation\translate\models\Message;
 use mutation\translate\models\SourceMessage;
 use mutation\translate\Translate;
+
+require_once __DIR__.'/Support/messageHelpers.php';
 
 beforeEach(function () {
     $this->langPath = sys_get_temp_dir().'/translations-admin-tests-'.bin2hex(random_bytes(4));
@@ -91,22 +91,6 @@ function phpFilesRead(string $language, string $category): array
     return $translations;
 }
 
-/**
- * Inserts a message and its translations directly in the database, like rows of a removed language or category
- *
- * @param  array<string, string|null>  $translations
- */
-function phpFilesInsertRaw(string $category, string $message, array $translations = []): int
-{
-    $now = '2020-01-01 00:00:00';
-    $id = (int) DB::table(SourceMessage::TABLE)->insertGetId(['category' => $category, 'message' => $message, 'dateCreated' => $now, 'dateUpdated' => $now, 'uid' => (string) Str::uuid()]);
-    foreach ($translations as $language => $translation) {
-        DB::table(Message::TABLE)->insert(['id' => $id, 'language' => $language, 'translation' => $translation, 'dateCreated' => $now, 'dateUpdated' => $now, 'uid' => (string) Str::uuid()]);
-    }
-
-    return $id;
-}
-
 function phpFilesMessageId(string $message, string $category = 'site'): ?int
 {
     return Translate::getInstance()->sourceMessage->getSourceMessageId($category, $message);
@@ -117,7 +101,7 @@ it('exports every category and language to lang/<language>/<category>.php', func
     $messages->addMessage('Translated', 'site', ['fr-CA' => 'Traduit']);
     $messages->addMessage('Emoji 🎉', 'site', ['fr-CA' => 'Émoji 🎉']);
     $messages->addMessage('Other category', 'emails', ['fr-CA' => 'Autre']);
-    phpFilesInsertRaw('site', 'Without translation rows');
+    msgInsertRaw('site', 'Without translation rows');
 
     expect(Translate::getInstance()->export->exportDatabaseTranslationsToPhp())->toBe(3)
         ->and(phpFilesRead('fr-CA', 'site'))->toBe(['Emoji 🎉' => 'Émoji 🎉', 'Translated' => 'Traduit'])
@@ -129,7 +113,7 @@ it('exports every category and language to lang/<language>/<category>.php', func
 });
 
 it('doesn’t export the languages without a site', function () {
-    phpFilesInsertRaw('site', 'Old language', ['de' => 'Alt', 'fr-CA' => 'Vieux']);
+    msgInsertRaw('site', 'Old language', ['de' => 'Alt', 'fr-CA' => 'Vieux']);
 
     expect(Translate::getInstance()->export->exportDatabaseTranslationsToPhp())->toBe(1)
         ->and(phpFilesRead('fr-CA', 'site'))->toBe(['Old language' => 'Vieux'])
@@ -138,7 +122,7 @@ it('doesn’t export the languages without a site', function () {
 
 it('imports back the exported translations', function () {
     Translate::getInstance()->messages->addMessage('Translated', 'site', ['fr-CA' => 'Traduit']);
-    phpFilesInsertRaw('site', 'Without translation rows');
+    msgInsertRaw('site', 'Without translation rows');
     Translate::getInstance()->export->exportDatabaseTranslationsToPhp();
 
     Translate::getInstance()->messages->deleteAllMessages();
@@ -203,7 +187,7 @@ it('skips the files that aren’t arrays', function () {
 
 it('doesn’t export the categories that aren’t in the settings', function () {
     addMessage('Configured', ['fr-CA' => 'Configuré']);
-    phpFilesInsertRaw('legacy', 'Removed from the settings', ['fr-CA' => 'Retiré']);
+    msgInsertRaw('legacy', 'Removed from the settings', ['fr-CA' => 'Retiré']);
 
     expect(Translate::getInstance()->export->exportDatabaseTranslationsToPhp())->toBe(1)
         ->and(langFile('fr-CA', 'site'))->toBeFile()
@@ -257,7 +241,7 @@ it('exports and imports the categories with subfolders of the config file', func
 it('skips the categories that can’t be file names', function () {
     // E.g. set in the config file
     Translate::getInstance()->getSettings()->categories = ['site', '../escaped'];
-    phpFilesInsertRaw('../escaped', 'Escaped', ['fr-CA' => 'Échappé']);
+    msgInsertRaw('../escaped', 'Escaped', ['fr-CA' => 'Échappé']);
     addMessage('Home', ['fr-CA' => 'Accueil']);
     $outside = $this->langPath.'/escaped.php';
     File::put($outside, "<?php return ['Included' => 'Inclus'];");

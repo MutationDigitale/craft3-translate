@@ -44,10 +44,8 @@ const announcement = computed(() => {
   return waiting.value ? t('The translation with AI is waiting for the queue to run.') : t('The translation with AI is queued.');
 });
 
+// Only shown with jobs
 const text = computed(() => {
-  if (!job.value) {
-    return '';
-  }
   const others = props.jobs.length - 1;
   // With the progress when it's running
   let text = announcement.value;

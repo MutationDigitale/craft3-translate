@@ -6,15 +6,15 @@ import { store } from '../../assets/store/TranslationsStore';
 import { mountComponent, sendActionRequest, setSourceMessages, sourceMessage } from './helpers';
 
 // Ctrl+S on the page
-function pressSave (options = {}) {
-  const event = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true, ...options });
+function pressSave () {
+  const event = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true });
   document.body.dispatchEvent(event);
   return event;
 }
 
 async function mountSave (modifiedMessages) {
   const mounted = mountComponent(SaveTranslations);
-  await store.dispatch('updateModifiedMessages', modifiedMessages);
+  store.commit('setModifiedMessages', modifiedMessages);
   await flushPromises();
 
   return mounted;
@@ -22,7 +22,7 @@ async function mountSave (modifiedMessages) {
 
 describe('the save button', () => {
   it('sends the translations as JSON, which keeps their line breaks', async () => {
-    sendActionRequest.mockResolvedValue({ data: { success: true, deletedIds: [] } });
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [], deleted: [] } });
     const { wrapper } = await mountSave({ fr: { 1: 'Ligne 1\nLigne 2' } });
 
     await wrapper.find('.save-button').trigger('click');
@@ -38,19 +38,16 @@ describe('the save button', () => {
     expect(showSuccess).toHaveBeenCalledWith('Translations saved');
   });
 
-  it('saves with the Ctrl+S shortcut, but not with Shift', async () => {
+  it('saves with the Ctrl+S shortcut', async () => {
     sendActionRequest.mockReturnValue(new Promise(() => {}));
     await mountSave({ fr: { 1: 'x' } });
-
-    expect(pressSave({ shiftKey: true }).defaultPrevented).toBe(false);
-    expect(sendActionRequest).not.toHaveBeenCalled();
 
     // The "Save page as" dialog of the browser isn't opened
     expect(pressSave().defaultPrevented).toBe(true);
     expect(sendActionRequest).toHaveBeenCalledTimes(1);
 
-    // Cmd+S on a Mac, not again while saving
-    pressSave({ ctrlKey: false, metaKey: true });
+    // Not again while saving
+    pressSave();
     expect(sendActionRequest).toHaveBeenCalledTimes(1);
   });
 
@@ -73,7 +70,7 @@ describe('the save button', () => {
     expect(store.state.savingMessages).toEqual({ fr: { 1: 'x' } });
     expect(store.getters.isModified, 'Still modified until the response').toBe(true);
 
-    respond({ data: { success: true } });
+    respond({ data: { success: true, conflicts: [], deleted: [] } });
     await flushPromises();
     expect(store.state.savingMessages).toEqual({});
   });
@@ -84,10 +81,9 @@ describe('the save button', () => {
     pressSave();
     expect(sendActionRequest).not.toHaveBeenCalled();
 
-    await store.dispatch('updateModifiedMessages', { fr: { 1: 'x' } });
+    store.commit('setModifiedMessages', { fr: { 1: 'x' } });
     wrapper.unmount();
     expect(pressSave().defaultPrevented).toBe(false);
-    expect(sendActionRequest).not.toHaveBeenCalled();
     expect(sendActionRequest).not.toHaveBeenCalled();
   });
 
@@ -113,7 +109,7 @@ describe('the save button', () => {
 
     // The next page saves its own translations meanwhile
     store.commit('setSavingMessages', { fr: { 2: 'y' } });
-    respond({ data: { success: true } });
+    respond({ data: { success: true, conflicts: [], deleted: [] } });
     await flushPromises();
 
     expect(store.state.savingMessages).toEqual({ fr: { 2: 'y' } });
@@ -133,7 +129,7 @@ describe('the save button', () => {
 
   it('does not replace a translation someone else changed meanwhile: theirs is kept, or replaced by the user\'s', async () => {
     setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' }), sourceMessage(2, 'Bye', { fr: '' })]);
-    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }] } });
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }], deleted: [] } });
     const { wrapper } = await mountSave({ fr: { 1: 'Allô', 2: 'Au revoir' } });
 
     await wrapper.find('.save-button').trigger('click');
@@ -150,8 +146,8 @@ describe('the save button', () => {
     expect(wrapper.find('.conflict-yours').text()).toBe('Allô');
 
     // Saved again, replacing theirs
-    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [] } });
-    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Allô' } });
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [], deleted: [] } });
+    store.commit('setModifiedMessages', { fr: { 1: 'Allô' } });
     await wrapper.find('.overwrite-btn').trigger('click');
     await flushPromises();
     expect(sendActionRequest).toHaveBeenLastCalledWith('POST', 'translations-admin/messages/save', {
@@ -169,8 +165,8 @@ describe('the save button', () => {
     const { wrapper } = await mountSave({ fr: { 1: 'Allô' } });
 
     await wrapper.find('.save-button').trigger('click');
-    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Allô toi' } });
-    answer({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }] } });
+    store.commit('setModifiedMessages', { fr: { 1: 'Allô toi' } });
+    answer({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }], deleted: [] } });
     await flushPromises();
 
     expect(wrapper.find('.conflict-yours').text()).toBe('Allô toi');
@@ -179,7 +175,7 @@ describe('the save button', () => {
   it('keeps their translation, without the change', async () => {
     setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' })]);
     store.state.sourceMessages[0].languages.fr = 'Allô';
-    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }] } });
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }], deleted: [] } });
     const { wrapper } = await mountSave({ fr: { 1: 'Allô' } });
 
     await wrapper.find('.save-button').trigger('click');

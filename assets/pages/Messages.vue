@@ -52,13 +52,9 @@ watch(() => [store.state.search, store.state.sortProperty, store.state.sortDirec
 
 provide('store', store);
 
-// Whether leaving would lose changes: the unsaved ones, and also the ones being saved (also for another category: the
-// changes would be lost if the save failed, and its conflicts couldn't be resolved)
-function wouldLoseChanges () {
-  return store.getters.hasPendingChanges;
-}
-
-// The message of Craft's own pages (e.g. the entries)
+// Leaving would lose the pending changes (hasPendingChanges): the unsaved ones, and also the ones being saved (also for
+// another category: the changes would be lost if the save failed, and its conflicts couldn't be resolved). The message of
+// Craft's own pages (e.g. the entries).
 function confirmLeave () {
   return window.confirm(craftT('Any changes will be lost if you leave this page.', {}, 'app'));
 }
@@ -70,7 +66,7 @@ const removeBeforeListener = router.on('before', (event) => {
   if (visit.method !== 'get' || visit.prefetch || visit.async || visit.only?.length || visit.except?.length) {
     return;
   }
-  if (wouldLoseChanges() && !confirmLeave()) {
+  if (store.getters.hasPendingChanges && !confirmLeave()) {
     event.preventDefault();
   }
 });
@@ -81,7 +77,7 @@ const removeBeforeListener = router.on('before', (event) => {
 const navigation = window.navigation;
 
 function onNavigate (event) {
-  if (event.navigationType !== 'traverse' || !event.cancelable || !wouldLoseChanges()) {
+  if (event.navigationType !== 'traverse' || !event.cancelable || !store.getters.hasPendingChanges) {
     return;
   }
   if (!confirmLeave()) {
@@ -93,7 +89,7 @@ navigation?.addEventListener('navigate', onNavigate);
 
 // The browser can cancel the request
 function onBeforeUnload (event) {
-  if (wouldLoseChanges()) {
+  if (store.getters.hasPendingChanges) {
     event.preventDefault();
     event.returnValue = '';
   }
@@ -134,7 +130,7 @@ function updateScrollPadding () {
     clearScrollPadding();
     scrollContainer = container;
   }
-  const isSticky = element => element && getComputedStyle(element).position === 'sticky';
+  const isSticky = element => getComputedStyle(element).position === 'sticky';
   scrollContainer.style.scrollPaddingTop = isSticky(toolbar) ? `${toolbar.offsetHeight}px` : '';
   scrollContainer.style.scrollPaddingBottom = isSticky(footer) ? `${footer.offsetHeight}px` : '';
 }
@@ -149,10 +145,7 @@ watch(layoutMain, (element) => {
   // Also when the toolbar or the footer change height, or stop being sticky (small screens)
   stickyObserver = new ResizeObserver(updateScrollPadding);
   stickyObserver.observe(toolbar);
-  const footer = element.querySelector('#footer');
-  if (footer) {
-    stickyObserver.observe(footer);
-  }
+  stickyObserver.observe(element.querySelector('#footer'));
   requestAnimationFrame(updateScrollPadding);
 }, { flush: 'post' });
 

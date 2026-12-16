@@ -108,7 +108,6 @@ describe('the translations list', () => {
     sendActionRequest.mockReturnValue(new Promise((resolve) => {
       respond = resolve;
     }));
-    store.commit('setCategory', null);
     const { wrapper } = mountComponent(TranslationsList, { currentCategory: 'emails' });
     await flushPromises();
     wrapper.unmount();

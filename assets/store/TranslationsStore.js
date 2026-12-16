@@ -121,10 +121,12 @@ export const store = createStore({
     setEmptyMessages (state, value) {
       state.emptyMessages = value;
     },
+    // Back to the first page
     setSort (state, { property, direction }) {
       state.sortProperty = property;
       state.sortDirection = direction;
       state.filteredSourceMessages = sortSourceMessages(state.filteredSourceMessages, property, direction);
+      state.page = 1;
     },
     setColumns (state, value) {
       state.columns = value;
@@ -144,11 +146,6 @@ export const store = createStore({
     updateLanguages ({ commit }, languages) {
       writeLocalStorage('admin-translations-languages', languages);
       commit('setLanguages', languages);
-    },
-    // The original messages are the saved values, used to know which translations are modified
-    updateSourceMessages ({ commit }, newSourceMessages) {
-      commit('setSourceMessages', newSourceMessages);
-      commit('setOriginalSourceMessages', clone(newSourceMessages));
     },
     // The messages of the category, once loaded. The messages added or pasted during the load are kept, with their unsaved
     // changes, whether the response has them or not
@@ -199,7 +196,7 @@ export const store = createStore({
         dispatch('forgetModifiedMessages', { sourceMessageIds: [id], languageId: language });
       }
     },
-    // Unlike updateSourceMessages, the other messages keep their unsaved changes
+    // After the listed messages, which keep their unsaved changes
     addSourceMessages ({ commit, state }, sourceMessages) {
       // Skips the ones already listed, e.g. loaded by a reload of the category that ended before the add request
       const listedIds = new Set(state.sourceMessages.map(sourceMessage => sourceMessage.id));
@@ -207,18 +204,17 @@ export const store = createStore({
       commit('setSourceMessages', [...state.sourceMessages, ...addedSourceMessages]);
       commit('setOriginalSourceMessages', [...state.originalSourceMessages, ...clone(addedSourceMessages)]);
     },
-    // Also from the selection, e.g. the messages someone else deleted, found by a save
-    removeSourceMessages ({ commit, state }, sourceMessageIds) {
+    // Also from the selection, and their unsaved changes, which can't be saved anymore (e.g. the messages someone else
+    // deleted, found by a save)
+    removeSourceMessages ({ commit, dispatch, state }, sourceMessageIds) {
       const removed = new Set(sourceMessageIds);
       commit('setSourceMessages', state.sourceMessages.filter(sourceMessage => !removed.has(sourceMessage.id)));
       commit('setOriginalSourceMessages', state.originalSourceMessages.filter(sourceMessage => !removed.has(sourceMessage.id)));
       commit('setCheckedSourceMessages', state.checkedSourceMessages.filter(id => !removed.has(id)));
-    },
-    updateModifiedMessages ({ commit }, newModifiedMessages) {
-      commit('setModifiedMessages', newModifiedMessages);
+      dispatch('forgetModifiedMessages', { sourceMessageIds });
     },
     // Forgets the unsaved changes of messages, in every language or only in one
-    forgetModifiedMessages ({ dispatch, state }, { sourceMessageIds, languageId = null }) {
+    forgetModifiedMessages ({ commit, state }, { sourceMessageIds, languageId = null }) {
       const modifiedMessages = {};
       for (const [modifiedLanguageId, messages] of Object.entries(state.modifiedMessages)) {
         const kept = { ...messages };
@@ -231,7 +227,7 @@ export const store = createStore({
           modifiedMessages[modifiedLanguageId] = kept;
         }
       }
-      dispatch('updateModifiedMessages', modifiedMessages);
+      commit('setModifiedMessages', modifiedMessages);
     },
   },
 });

@@ -334,11 +334,12 @@ function refreshSourceMessages () {
   }
   const request = ++refreshRequest;
   const load = loadRequest;
+  // Not after another refresh or load (they have the latest translations), or once the page is left
+  const isStale = () => request !== refreshRequest || load !== loadRequest;
   const lastSave = store.state.lastSave;
   getAction('translations-admin/messages/get-translations', { category: category.value })
     .then((response) => {
-      // Not after another refresh or load (they have the latest translations), or once the page is left
-      if (request !== refreshRequest || load !== loadRequest || isLoading.value) {
+      if (isStale()) {
         return;
       }
       // Saved meanwhile: the response can have the translations from before the save, loaded again
@@ -350,11 +351,9 @@ function refreshSourceMessages () {
       setFallbacks(response.data.fallbacks);
     })
     .catch((error) => {
-      // Like the response: not after another refresh or load, or once the page is left
-      if (request !== refreshRequest || load !== loadRequest || isLoading.value) {
-        return;
+      if (!isStale()) {
+        showError(requestError(error, t('Translations could not be loaded')));
       }
-      showError(requestError(error, t('Translations could not be loaded')));
     });
 }
 
@@ -428,7 +427,7 @@ function isChanged (sourceMessage, language) {
 
 function change (sourceMessage, language) {
   if (isChanged(sourceMessage, language)) {
-    store.dispatch('updateModifiedMessages', {
+    store.commit('setModifiedMessages', {
       ...modifiedMessages.value,
       [language.id]: {
         ...modifiedMessages.value[language.id],
@@ -451,7 +450,6 @@ function ariaSort (property) {
 function changeSort (property) {
   const direction = sortProperty.value === property && sortDirection.value === 'asc' ? 'desc' : 'asc';
   store.commit('setSort', { property, direction });
-  store.commit('setPage', 1);
 }
 
 // Selects the displayed messages (keeping the ones of other pages), or clears the whole selection when some are selected
@@ -823,7 +821,6 @@ tr.sel:hover td {
   background-color: var(--c-color-accent-fill-quiet);
 }
 
-.cell-label,
 .mobile-only {
   display: none;
 }
@@ -880,12 +877,8 @@ tr.sel:hover td {
     padding-block-start: var(--c-spacing-sm);
   }
 
+  /* The fields have their language above them */
   .language-label {
-    inset-block-start: calc(var(--c-spacing-xs) + 6px);
-    inset-inline-end: calc(var(--c-spacing-md) + 8px);
-  }
-
-  .translation-cell .cell-label + craft-textarea ~ .language-label {
     display: none;
   }
 

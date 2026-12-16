@@ -21,6 +21,8 @@ use Yiisoft\Translator\Translator;
 
 use function CraftCms\Cms\t;
 
+require_once __DIR__.'/Support/messageHelpers.php';
+
 /**
  * Creates the translator of Craft again (e.g. after changing the lang path, the fallback locale or the categories): the
  * message sources are added when it's resolved
@@ -39,17 +41,6 @@ function messageSourceRebuildTranslator(): void
 function messageSourceTranslateInTemplate(string $message, string $language, string $category = 'site'): string
 {
     return Template::renderTwigString('{{ message|t(category, {}, language) }}', compact('message', 'language', 'category'));
-}
-
-/**
- * The IDs of the source messages with this exact message
- *
- * @return int[]
- */
-function messageSourceIds(string $message, string $category = 'site'): array
-{
-    return DB::table(SourceMessage::TABLE)->where('category', $category)->get(['id', 'message'])
-        ->filter(fn ($row) => $row->message === $message)->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
 }
 
 /**
@@ -185,12 +176,12 @@ describe('missing translations', function () {
 
         messageSourceTranslateInTemplate('Missing key', 'fr-CA');
         messageSourceTranslateInTemplate('Missing key', 'en-US');
-        $ids = messageSourceIds('Missing key');
+        $ids = msgSourceMessageIds('Missing key');
         expect($ids)->toHaveCount(1)
             ->and(translation($ids[0], 'fr-CA'))->toBeNull();
 
         messageSourceTranslateInTemplate('Form Submission triggered for x', 'fr-CA');
-        expect(messageSourceIds('Form Submission triggered for x'))->toBe([]);
+        expect(msgSourceMessageIds('Form Submission triggered for x'))->toBe([]);
 
         messageSourceTranslateInTemplate('Not a translations category', 'fr-CA', 'app');
         expect(DB::table(SourceMessage::TABLE)->where('category', 'app')->count())->toBe(0);
@@ -201,7 +192,7 @@ describe('missing translations', function () {
 
         messageSourceTranslateInTemplate('Missing email', 'fr', 'emails');
 
-        expect(messageSourceIds('Missing email', 'emails'))->toHaveCount(1);
+        expect(msgSourceMessageIds('Missing email', 'emails'))->toHaveCount(1);
     });
 
     it('doesn’t add the missing translations when disabled', function () {
@@ -210,7 +201,7 @@ describe('missing translations', function () {
 
         messageSourceTranslateInTemplate('Disabled', 'fr-CA');
 
-        expect(messageSourceIds('Disabled'))->toBe([]);
+        expect(msgSourceMessageIds('Disabled'))->toBe([]);
     });
 
     it('adds "0" as a message', function () {
@@ -219,7 +210,7 @@ describe('missing translations', function () {
         // With the translator: Craft's I18N returns an empty string for "0" without looking it up
         app(Translator::class)->translate('0', [], 'site', 'fr-CA');
 
-        expect(messageSourceIds('0'))->toHaveCount(1);
+        expect(msgSourceMessageIds('0'))->toHaveCount(1);
     });
 
     it('logs an excluded message at the debug level', function () {
@@ -240,8 +231,8 @@ describe('missing translations', function () {
         messageSourceTranslateInTemplate('Submission marked as spam: 42', 'fr-CA');
         messageSourceTranslateInTemplate('Not excluded', 'fr-CA');
 
-        expect(messageSourceIds('Submission marked as spam: 42'))->toBe([])
-            ->and(messageSourceIds('Not excluded'))->toHaveCount(1);
+        expect(msgSourceMessageIds('Submission marked as spam: 42'))->toBe([])
+            ->and(msgSourceMessageIds('Not excluded'))->toHaveCount(1);
     });
 
     it('only adds the missing translations of the site requests when enabled', function () {
@@ -253,11 +244,11 @@ describe('missing translations', function () {
 
         request()->attributes->set('isCpRequest', true);
         messageSourceTranslateInTemplate('From the control panel', 'fr-CA');
-        expect(messageSourceIds('From the control panel'))->toBe([]);
+        expect(msgSourceMessageIds('From the control panel'))->toBe([]);
 
         request()->attributes->set('isCpRequest', false);
         messageSourceTranslateInTemplate('From the site', 'fr-CA');
-        expect(messageSourceIds('From the site'))->toHaveCount(1);
+        expect(msgSourceMessageIds('From the site'))->toHaveCount(1);
     });
 
     it('doesn’t add the missing translations of the console when only the site requests add them', function () {
@@ -267,7 +258,7 @@ describe('missing translations', function () {
 
         messageSourceTranslateInTemplate('From the console', 'fr-CA');
 
-        expect(messageSourceIds('From the console'))->toBe([]);
+        expect(msgSourceMessageIds('From the console'))->toBe([]);
     });
 
     /**
@@ -287,9 +278,9 @@ describe('missing translations', function () {
         Blade::render("{{ \\CraftCms\\Cms\\t('From Blade', category: 'site') }} {{ \\CraftCms\\Cms\\t('From Blade emails', [], 'emails') }}");
 
         foreach (['With the t filter', 'With the translate filter', 'From a variable', 'From Blade'] as $message) {
-            expect(messageSourceIds($message))->toHaveCount(1);
+            expect(msgSourceMessageIds($message))->toHaveCount(1);
         }
-        expect(messageSourceIds('From Blade emails', 'emails'))->toHaveCount(1)
+        expect(msgSourceMessageIds('From Blade emails', 'emails'))->toHaveCount(1)
             ->and(DB::table(SourceMessage::TABLE)->count())->toBe(5);
     });
 
@@ -299,7 +290,7 @@ describe('missing translations', function () {
         messageSourceTranslateOutsideTemplates();
 
         foreach ([Sites::getPrimarySite()->getName(), 'Field name', 'From PHP'] as $message) {
-            expect(messageSourceIds($message))->toHaveCount(1);
+            expect(msgSourceMessageIds($message))->toHaveCount(1);
         }
     });
 });

@@ -28,7 +28,7 @@ describe('the footer', () => {
     store.commit('setLanguages', [{ id: 'en', displayName: 'English' }, { id: 'fr', displayName: 'French' }]);
     setSourceMessages(items(3));
     store.commit('setCheckedSourceMessages', [1, 3]);
-    await store.dispatch('updateModifiedMessages', { fr: { 3: 'Unsaved' } });
+    store.commit('setModifiedMessages', { fr: { 3: 'Unsaved' } });
     const { wrapper } = mountComponent(TranslationsFooter, { ...permissions, aiPermission: true });
 
     await wrapper.findAll('.bulk-action').find(b => b.text() === 'Translate with AI…').trigger('click');
@@ -39,7 +39,7 @@ describe('the footer', () => {
   it('asks to confirm how many messages are deleted, and deletes them', async () => {
     setSourceMessages(items(3));
     store.commit('setCheckedSourceMessages', [1, 3]);
-    sendActionRequest.mockResolvedValue({ data: { success: true } });
+    sendActionRequest.mockResolvedValue({ data: { success: true, deleted: [1, 3], error: null } });
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const { wrapper } = mountComponent(TranslationsFooter, permissions);
 
@@ -81,7 +81,7 @@ describe('the footer', () => {
     setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' }), sourceMessage(2, 'Bye')]);
     store.state.sourceMessages[0].languages.fr = 'Unsaved change';
     store.commit('setCheckedSourceMessages', [1]);
-    sendActionRequest.mockResolvedValue({ data: { success: true, sourceMessages: [sourceMessage(5, 'Hello', { fr: 'Bonjour' })] } });
+    sendActionRequest.mockResolvedValue({ data: { success: true, sourceMessages: [sourceMessage(5, 'Hello', { fr: 'Bonjour' })], skippedLanguages: [] } });
     const { wrapper } = mountComponent(TranslationsFooter, permissions);
 
     await button(wrapper, 'Copy translations').trigger('click');
@@ -138,7 +138,7 @@ describe('the footer', () => {
     store.commit('setCategory', 'site');
     setSourceMessages(items(2));
     store.commit('setCheckedSourceMessages', [1, 2]);
-    sendActionRequest.mockResolvedValue({ data: { success: true, sourceMessages: [sourceMessage(5, 'Item 001')] } });
+    sendActionRequest.mockResolvedValue({ data: { success: true, sourceMessages: [sourceMessage(5, 'Item 001')], skippedLanguages: [] } });
     const { wrapper } = mountComponent(TranslationsFooter, permissions);
 
     await button(wrapper, 'Copy translations').trigger('click');

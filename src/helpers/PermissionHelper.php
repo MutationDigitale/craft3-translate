@@ -55,11 +55,6 @@ class PermissionHelper
         return array_values(array_filter($languages, fn (string $language) => self::canSaveLanguage($language, $user)));
     }
 
-    public static function canAccessCategory(string $category, ?Authenticatable $user = null): bool
-    {
-        return self::gate($user)->check(self::categoryPermission($category));
-    }
-
     /**
      * Returns the categories of a list the user (the current one by default) can access.
      *
@@ -68,7 +63,7 @@ class PermissionHelper
      */
     public static function accessibleCategories(array $categories, ?Authenticatable $user = null): array
     {
-        return array_values(array_filter($categories, fn (string $category) => self::canAccessCategory($category, $user)));
+        return array_values(array_filter($categories, fn (string $category) => self::gate($user)->check(self::categoryPermission($category))));
     }
 
     private static function normalizeLanguage(string $language): string
@@ -79,7 +74,7 @@ class PermissionHelper
     /**
      * The permissions of a user, or of the current one
      */
-    private static function gate(?Authenticatable $user): GateContract
+    public static function gate(?Authenticatable $user): GateContract
     {
         return $user ? Gate::forUser($user) : Gate::getFacadeRoot();
     }

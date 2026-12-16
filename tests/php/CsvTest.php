@@ -7,10 +7,10 @@
 use CraftCms\Cms\User\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Str;
-use mutation\translate\models\Message;
 use mutation\translate\models\SourceMessage;
 use mutation\translate\Translate;
+
+require_once __DIR__.'/Support/messageHelpers.php';
 
 const CSV_BOM = "\xEF\xBB\xBF";
 
@@ -105,63 +105,6 @@ function csvSnapshot(string $category = 'site', ?array $languages = null): array
 }
 
 /**
- * The IDs of the source messages with this exact message (case and line breaks included)
- *
- * @return int[]
- */
-function csvSourceMessageIds(string $message, string $category = 'site'): array
-{
-    return DB::table(SourceMessage::TABLE)->where('category', $category)->orderBy('id')->get(['id', 'message'])
-        ->filter(fn ($row) => $row->message === $message)
-        ->map(fn ($row) => (int) $row->id)
-        ->values()
-        ->all();
-}
-
-/**
- * The translation of a message as stored in the database, or false when it has no translation row
- */
-function csvStored(string $message, string $language, string $category = 'site'): string|null|false
-{
-    $ids = csvSourceMessageIds($message, $category);
-    if ($ids === []) {
-        return false;
-    }
-    $row = DB::table(Message::TABLE)->where('id', $ids[0])->where('language', $language)->first();
-
-    return $row ? $row->translation : false;
-}
-
-/**
- * Inserts a message and its translations directly in the database, like rows added by a previous version (e.g. with \r\n)
- *
- * @param  array<string, string|null>  $translations
- */
-function csvInsertRaw(string $category, string $message, array $translations = []): int
-{
-    $now = '2020-01-01 00:00:00';
-    $id = (int) DB::table(SourceMessage::TABLE)->insertGetId([
-        'category' => $category,
-        'message' => $message,
-        'dateCreated' => $now,
-        'dateUpdated' => $now,
-        'uid' => (string) Str::uuid(),
-    ]);
-    foreach ($translations as $language => $translation) {
-        DB::table(Message::TABLE)->insert([
-            'id' => $id,
-            'language' => $language,
-            'translation' => $translation,
-            'dateCreated' => $now,
-            'dateUpdated' => $now,
-            'uid' => (string) Str::uuid(),
-        ]);
-    }
-
-    return $id;
-}
-
-/**
  * Asserts that importing a file fails with a message starting with a text, and changes nothing
  */
 function csvExpectRefused(string $content, string $messageStart): void
@@ -193,7 +136,7 @@ it('exports the messages of a category with the language names as headers', func
 });
 
 it('exports the selected messages in the order of the selection', function () {
-    $ids = [csvSourceMessageIds('To clear')[0], csvSourceMessageIds('Translated')[0], 999999];
+    $ids = [msgSourceMessageIds('To clear')[0], msgSourceMessageIds('Translated')[0], 999999];
 
     $rows = csvParse(csvExport('site', $ids));
 
@@ -247,7 +190,7 @@ it('imports an export modified by a translator', function () {
         ])
         // The language without a column is untouched, and so are the other categories
         ->and(array_filter(array_column(csvSnapshot('site', ['fr']), 'fr')))->toBe([])
-        ->and(csvStored('Other category', 'fr-CA', 'emails'))->toBe('Autre');
+        ->and(msgStoredTranslation('Other category', 'fr-CA', 'emails'))->toBe('Autre');
 
     // Importing the same file again changes nothing
     expect(csvImport($content))->toBe(['created' => 0, 'added' => 0, 'updated' => 0, 'ignoredColumns' => ['Notes']]);
@@ -267,7 +210,7 @@ it('escapes the formulas in the export, and imports them back as they were', fun
     $result = csvImport(csvExport('emails'), 'emails');
     expect($result['created'] + $result['added'] + $result['updated'])->toBe(0)
         ->and(csvSnapshot('emails'))->toBe($before)
-        ->and(csvStored($value, 'fr-CA', 'emails'))->toBe($value);
+        ->and(msgStoredTranslation($value, 'fr-CA', 'emails'))->toBe($value);
 })->with([
     'equals' => ['=HYPERLINK("http://example.com","x")', '\'=HYPERLINK("http://example.com","x")'],
     'plus' => ['+1+1', "'+1+1"],
@@ -288,11 +231,11 @@ it('keeps the apostrophe of a value starting with an apostrophe and a line feed'
 
     csvImport(csvExport('emails'), 'emails');
 
-    expect(csvStored('Apostrophe', 'fr-CA', 'emails'))->toBe("'\nTexte");
+    expect(msgStoredTranslation('Apostrophe', 'fr-CA', 'emails'))->toBe("'\nTexte");
 });
 
 it('updates a translation of a key starting with a carriage return', function () {
-    csvInsertRaw('site', "\r\nLeading line break", ['fr-CA' => "\r\nAncien"]);
+    msgInsertRaw('site', "\r\nLeading line break", ['fr-CA' => "\r\nAncien"]);
 
     $rows = csvParse(csvExport());
     $header = array_shift($rows);
@@ -304,18 +247,18 @@ it('updates a translation of a key starting with a carriage return', function ()
 
     expect($result)->toBe(['created' => 0, 'added' => 0, 'updated' => 1, 'ignoredColumns' => []])
         // Without the apostrophe
-        ->and(csvStored("\r\nLeading line break", 'fr-CA'))->toBe("\nNouveau")
+        ->and(msgStoredTranslation("\r\nLeading line break", 'fr-CA'))->toBe("\nNouveau")
         // The key isn't added again with the apostrophe
-        ->and(csvSourceMessageIds("'\nLeading line break"))->toBe([]);
+        ->and(msgSourceMessageIds("'\nLeading line break"))->toBe([]);
 });
 
 it('removes the apostrophes typed before formulas in spreadsheets', function () {
     // E.g. typed by a translator so the spreadsheet app keeps the value as text
     csvImport(csvContent([['Key', 'fr-CA'], ["'=Key", "'-5 %"], ["'Quoted", "'quoted'"]]));
 
-    expect(csvStored('=Key', 'fr-CA'))->toBe('-5 %')
+    expect(msgStoredTranslation('=Key', 'fr-CA'))->toBe('-5 %')
         // Other apostrophes are kept
-        ->and(csvStored("'Quoted", 'fr-CA'))->toBe("'quoted'");
+        ->and(msgStoredTranslation("'Quoted", 'fr-CA'))->toBe("'quoted'");
 });
 
 it('imports the values as typed, not as formulas or numbers', function () {
@@ -326,16 +269,16 @@ it('imports the values as typed, not as formulas or numbers', function () {
         ['007', '1.50', '1e3'],
     ]));
 
-    expect(csvStored('=1+1', 'en-US'))->toBe('=SUM(A1)')
-        ->and(csvStored('=1+1', 'fr-CA'))->toBe('=foo(')
-        ->and(csvStored('007', 'en-US'))->toBe('1.50')
-        ->and(csvStored('007', 'fr-CA'))->toBe('1e3');
+    expect(msgStoredTranslation('=1+1', 'en-US'))->toBe('=SUM(A1)')
+        ->and(msgStoredTranslation('=1+1', 'fr-CA'))->toBe('=foo(')
+        ->and(msgStoredTranslation('007', 'en-US'))->toBe('1.50')
+        ->and(msgStoredTranslation('007', 'fr-CA'))->toBe('1e3');
 });
 
 it('imports an export in another category', function () {
     csvImport(csvExport(), 'emails');
 
-    expect(csvStored('Translated', 'fr-CA', 'emails'))->toBe('Traduit')
+    expect(msgStoredTranslation('Translated', 'fr-CA', 'emails'))->toBe('Traduit')
         ->and(DB::table(SourceMessage::TABLE)->where('category', 'emails')->count())->toBe(6)
         ->and(DB::table(SourceMessage::TABLE)->where('category', 'site')->count())->toBe(5);
 });
@@ -351,8 +294,8 @@ it('reads the formats of the spreadsheet apps', function (string $delimiter, str
 
     csvImport($content);
 
-    expect(csvStored('Translated', 'fr-CA'))->toBe($translation)
-        ->and(csvStored('Translated', 'en-US'))->toBe('Translated EN');
+    expect(msgStoredTranslation('Translated', 'fr-CA'))->toBe($translation)
+        ->and(msgStoredTranslation('Translated', 'en-US'))->toBe('Translated EN');
 })->with([
     'UTF-8 with BOM, commas (export)' => [',', 'UTF-8', true, "\r\n"],
     'UTF-8 without BOM, LF (Google Sheets, Numbers)' => [',', 'UTF-8', false, "\n"],
@@ -368,7 +311,7 @@ it('matches the headers to the site languages, and reports the ignored columns',
 
     expect($result['ignoredColumns'])->toBe($ignoredColumns);
     foreach (['en-US', 'fr', 'fr-CA'] as $language) {
-        expect(csvStored('Header test', $language) ?: false)->toBe($expected[$language] ?? false, $language);
+        expect(msgStoredTranslation('Header test', $language) ?: false)->toBe($expected[$language] ?? false, $language);
     }
 })->with([
     'language IDs' => [['Key', 'fr-CA', 'en-US', 'fr'], ['en-US' => 'value', 'fr' => 'value', 'fr-CA' => 'value'], []],
@@ -391,7 +334,7 @@ it('doesn’t import a file without a language column', function (array $rows) {
 
     // Not even the keys: the columns aren't imported by position
     expect(csvSnapshot())->toBe($before)
-        ->and(csvSourceMessageIds('New key'))->toBe([]);
+        ->and(msgSourceMessageIds('New key'))->toBe([]);
 })->with([
     'unrecognized headers' => [[['Key', 'English', 'Deutsch'], ['New key', 'In English', 'Auf Deutsch']]],
     'only the key' => [[['Key'], ['New key']]],
@@ -402,36 +345,36 @@ it('always reads the first column as the key', function () {
     // Like the previous versions, even when its header is a language
     csvImport(csvContent([['English (United States)', 'français (Canada)'], ['Hello', 'Bonjour']]));
 
-    expect(csvStored('Hello', 'fr-CA'))->toBe('Bonjour')
-        ->and(csvStored('Hello', 'en-US'))->toBeNull();
+    expect(msgStoredTranslation('Hello', 'fr-CA'))->toBe('Bonjour')
+        ->and(msgStoredTranslation('Hello', 'en-US'))->toBeNull();
 });
 
 it('uses the first column of a language', function () {
     $result = csvImport(csvContent([['Key', 'fr-CA', 'français (Canada)'], ['Twice', 'Premier', 'Second']]));
 
-    expect(csvStored('Twice', 'fr-CA'))->toBe('Premier')
+    expect(msgStoredTranslation('Twice', 'fr-CA'))->toBe('Premier')
         ->and($result['ignoredColumns'])->toBe(['français (Canada)']);
 });
 
 it('only imports the given languages, and refuses a file with only other languages', function () {
     $result = csvImport(csvContent([['Key', 'en-US', 'fr', 'Notes'], ['Translated', 'Changed EN', 'Traduit FR', 'x']]), 'site', ['fr']);
 
-    expect(csvStored('Translated', 'fr'))->toBe('Traduit FR')
-        ->and(csvStored('Translated', 'en-US'))->toBe('Translated EN')
+    expect(msgStoredTranslation('Translated', 'fr'))->toBe('Traduit FR')
+        ->and(msgStoredTranslation('Translated', 'en-US'))->toBe('Translated EN')
         // Told like the other ignored columns
         ->and($result['ignoredColumns'])->toBe(['en-US', 'Notes']);
 
     expect(fn () => csvImport(csvContent([['Key', 'en-US', 'français (Canada)'], ['Translated', 'Changed EN', 'Changé']]), 'site', ['fr']))
         ->toThrow(InvalidArgumentException::class, 'You aren’t allowed to save the translations of the languages of this file (en-US, fr-CA).');
-    expect(csvStored('Translated', 'en-US'))->toBe('Translated EN')
-        ->and(csvStored('Translated', 'fr-CA'))->toBe('Traduit');
+    expect(msgStoredTranslation('Translated', 'en-US'))->toBe('Translated EN')
+        ->and(msgStoredTranslation('Translated', 'fr-CA'))->toBe('Traduit');
 });
 
 it('doesn’t add again the keys with Windows line breaks', function () {
     // E.g. added by a template saved with Windows line breaks, or by the control panel of the previous versions
-    csvInsertRaw('site', "Windows\r\nline breaks", ['fr-CA' => 'Ancien']);
-    csvInsertRaw('site', "Both\r\nline breaks", ['fr-CA' => 'CRLF']);
-    csvInsertRaw('site', "Both\nline breaks", ['fr-CA' => 'LF']);
+    msgInsertRaw('site', "Windows\r\nline breaks", ['fr-CA' => 'Ancien']);
+    msgInsertRaw('site', "Both\r\nline breaks", ['fr-CA' => 'CRLF']);
+    msgInsertRaw('site', "Both\nline breaks", ['fr-CA' => 'LF']);
 
     // The CSV reader gives the line breaks of the keys as \n
     $result = csvImport(csvContent([
@@ -441,16 +384,16 @@ it('doesn’t add again the keys with Windows line breaks', function () {
     ]));
 
     expect($result['created'])->toBe(0)
-        ->and(csvStored("Windows\r\nline breaks", 'fr-CA'))->toBe('Nouveau')
-        ->and(csvSourceMessageIds("Windows\nline breaks"))->toBe([])
+        ->and(msgStoredTranslation("Windows\r\nline breaks", 'fr-CA'))->toBe('Nouveau')
+        ->and(msgSourceMessageIds("Windows\nline breaks"))->toBe([])
         // The exact key first
-        ->and(csvStored("Both\nline breaks", 'fr-CA'))->toBe('LF modifié')
-        ->and(csvStored("Both\r\nline breaks", 'fr-CA'))->toBe('CRLF');
+        ->and(msgStoredTranslation("Both\nline breaks", 'fr-CA'))->toBe('LF modifié')
+        ->and(msgStoredTranslation("Both\r\nline breaks", 'fr-CA'))->toBe('CRLF');
 });
 
 it('doesn’t update the translations with Windows line breaks from an unmodified export', function () {
     // E.g. saved by the control panel of the previous versions
-    csvInsertRaw('site', 'Windows translations', ['en-US' => "Line 1\r\nLine 2", 'fr-CA' => "Ligne 1\r\nLigne 2"]);
+    msgInsertRaw('site', 'Windows translations', ['en-US' => "Line 1\r\nLine 2", 'fr-CA' => "Ligne 1\r\nLigne 2"]);
     $before = csvSnapshot();
 
     // The CSV reader gives the line breaks of the values as \n
@@ -460,15 +403,15 @@ it('doesn’t update the translations with Windows line breaks from an unmodifie
     $result = csvImport(csvContent([['Key', 'en-US', 'fr-CA'], ['Windows translations', "Line 1\nLine 2", "Ligne 1\nLigne 2 modifiée"]]));
 
     expect($result['updated'])->toBe(1)
-        ->and(csvStored('Windows translations', 'en-US'))->toBe("Line 1\r\nLine 2")
+        ->and(msgStoredTranslation('Windows translations', 'en-US'))->toBe("Line 1\r\nLine 2")
         // A modified translation is saved
-        ->and(csvStored('Windows translations', 'fr-CA'))->toBe("Ligne 1\nLigne 2 modifiée");
+        ->and(msgStoredTranslation('Windows translations', 'fr-CA'))->toBe("Ligne 1\nLigne 2 modifiée");
 });
 
 it('reads a file with code-like content as CSV', function () {
     csvImport(csvContent([['Key', 'en-US', 'fr-CA'], ['#include <stdio.h>', 'int main() {', '}']]));
 
-    expect(csvStored('#include <stdio.h>', 'fr-CA'))->toBe('}');
+    expect(msgStoredTranslation('#include <stdio.h>', 'fr-CA'))->toBe('}');
 });
 
 it('refuses the files that aren’t text', function (string $content) {
@@ -510,8 +453,8 @@ it('reads the closed quotes after spaces', function () {
     $result = csvImport("Key,fr-CA\nQA spaced, \"Dis \"\"salut\"\"\"\nQA after,ok\n");
 
     expect($result['created'])->toBe(2)
-        ->and(csvStored('QA spaced', 'fr-CA'))->toBe('Dis "salut"')
-        ->and(csvStored('QA after', 'fr-CA'))->toBe('ok');
+        ->and(msgStoredTranslation('QA spaced', 'fr-CA'))->toBe('Dis "salut"')
+        ->and(msgStoredTranslation('QA after', 'fr-CA'))->toBe('ok');
 });
 
 it('reads the quotes in values', function () {
@@ -519,9 +462,9 @@ it('reads the quotes in values', function () {
 
     expect($result['created'])->toBe(3)
         // The quotes inside a value that isn't quoted are characters
-        ->and(csvStored('Screen', 'fr-CA'))->toBe('Écran 5" et 7"')
-        ->and(csvStored('Say "hi"', 'fr-CA'))->toBe('Dis "salut"')
-        ->and(csvStored("Multi\nline", 'fr-CA'))->toBe('x');
+        ->and(msgStoredTranslation('Screen', 'fr-CA'))->toBe('Écran 5" et 7"')
+        ->and(msgStoredTranslation('Say "hi"', 'fr-CA'))->toBe('Dis "salut"')
+        ->and(msgStoredTranslation("Multi\nline", 'fr-CA'))->toBe('x');
 });
 
 it('reads the backslashes of the exports of the previous versions', function () {
@@ -543,12 +486,12 @@ it('reads the backslashes of the exports of the previous versions', function () 
     $result = csvImport(stream_get_contents($fp));
 
     expect($result['created'])->toBe(5)
-        ->and(csvStored('QA link', 'fr-CA'))->toBe('<a href=\"x\">lien</a>')
-        ->and(csvStored('QA ends with \"', 'fr-CA'))->toBe('fin\"')
-        ->and(csvStored('QA backslash', 'fr-CA'))->toBe('C:\dossier\fichier')
-        ->and(csvStored('QA quotes', 'fr-CA'))->toBe('Dis "salut"')
+        ->and(msgStoredTranslation('QA link', 'fr-CA'))->toBe('<a href=\"x\">lien</a>')
+        ->and(msgStoredTranslation('QA ends with \"', 'fr-CA'))->toBe('fin\"')
+        ->and(msgStoredTranslation('QA backslash', 'fr-CA'))->toBe('C:\dossier\fichier')
+        ->and(msgStoredTranslation('QA quotes', 'fr-CA'))->toBe('Dis "salut"')
         // Not swallowed by the value before
-        ->and(csvStored('QA after', 'fr-CA'))->toBe('ok');
+        ->and(msgStoredTranslation('QA after', 'fr-CA'))->toBe('ok');
 });
 
 it('reads the backslashes as characters in the files with a BOM', function () {
@@ -556,9 +499,9 @@ it('reads the backslashes as characters in the files with a BOM', function () {
     $result = csvImport(CSV_BOM."Key,fr-CA\n\"QA link\",\"<a href=\\\"\"x\\\"\">\"\n\"QA ends with \\\",\"fin\\\"\"\"\nQA after,ok\n");
 
     expect($result['created'])->toBe(3)
-        ->and(csvStored('QA link', 'fr-CA'))->toBe('<a href=\"x\">')
-        ->and(csvStored('QA ends with \\', 'fr-CA'))->toBe('fin\"')
-        ->and(csvStored('QA after', 'fr-CA'))->toBe('ok');
+        ->and(msgStoredTranslation('QA link', 'fr-CA'))->toBe('<a href=\"x\">')
+        ->and(msgStoredTranslation('QA ends with \\', 'fr-CA'))->toBe('fin\"')
+        ->and(msgStoredTranslation('QA after', 'fr-CA'))->toBe('ok');
 });
 
 it('refuses a file that can’t be read', function () {
@@ -567,8 +510,8 @@ it('refuses a file that can’t be read', function () {
 });
 
 it('exports a large selection posted as JSON, in its order', function () {
-    $translated = csvSourceMessageIds('Translated')[0];
-    $toClear = csvSourceMessageIds('To clear')[0];
+    $translated = msgSourceMessageIds('Translated')[0];
+    $toClear = msgSourceMessageIds('To clear')[0];
     // More IDs than the `max_input_vars` of a form (1000 by default)
     $ids = [$toClear, ...range(900000, 901500), $translated];
 

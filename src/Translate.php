@@ -163,19 +163,17 @@ class Translate extends Plugin
     {
         $this->name = $this->getSettings()->pluginName ?: $this->name;
 
-        if ($this->pluginsService?->isPluginInstalled($this->handle) && $this->pluginsService->isPluginEnabled($this->handle)) {
-            $this->keepActionInputs();
-            $this->initDbMessages();
-            $this->initAddMissingTranslations();
-            // The AI task, with its provider and model in Settings → AI
-            $this->callAfterResolving(AiTasks::class, fn (AiTasks $tasks) => $tasks->register(TranslateMessagesTask::class));
-            // The translations tools of Craft's AI assistant and MCP server
-            $this->callAfterResolving(CapabilityRegistry::class, fn (CapabilityRegistry $capabilities) => $capabilities->register(TranslationsCapabilities::class));
-            // The GraphQL schema option of the `staticMessages` query
-            Event::listen(GqlSchemaComponentsResolving::class, StaticMessagesQuery::registerSchemaComponent(...));
-            // The progress of the AI translation jobs (see TranslateWithAiJob::dispatchTracked())
-            Event::listen(JobQueued::class, TranslateWithAiJob::onJobQueued(...));
-        }
+        $this->keepActionInputs();
+        $this->initDbMessages();
+        $this->initAddMissingTranslations();
+        // The AI task, with its provider and model in Settings → AI
+        $this->callAfterResolving(AiTasks::class, fn (AiTasks $tasks) => $tasks->register(TranslateMessagesTask::class));
+        // The translations tools of Craft's AI assistant and MCP server
+        $this->callAfterResolving(CapabilityRegistry::class, fn (CapabilityRegistry $capabilities) => $capabilities->register(TranslationsCapabilities::class));
+        // The GraphQL schema option of the `staticMessages` query
+        Event::listen(GqlSchemaComponentsResolving::class, StaticMessagesQuery::registerSchemaComponent(...));
+        // The progress of the AI translation jobs (see TranslateWithAiJob::dispatchTracked())
+        Event::listen(JobQueued::class, TranslateWithAiJob::onJobQueued(...));
     }
 
     /**

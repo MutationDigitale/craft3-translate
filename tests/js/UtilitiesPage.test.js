@@ -15,7 +15,7 @@ const aiPage = {
 
 describe('the utilities page', () => {
   it('queues the translation of the empty messages with AI', async () => {
-    sendActionRequest.mockResolvedValue({ data: { success: true, message: 'Queued' } });
+    sendActionRequest.mockResolvedValue({ data: { success: true, message: 'Queued', jobs: [], error: null } });
     const wrapper = mount(UtilitiesPage, { props: aiPage });
 
     // Every category by default

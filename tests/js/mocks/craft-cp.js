@@ -1,4 +1,4 @@
-import { defineComponent, getCurrentScope, h, onScopeDispose } from 'vue';
+import { defineComponent, h, onScopeDispose } from 'vue';
 import { vi } from 'vitest';
 
 // The parts of `@craftcms/cp` (from the control panel's import map) used by the plugin
@@ -42,16 +42,14 @@ export const CpContainer = defineComponent({
 
 export function useAppLayout () {}
 
-export const commandShortcut = vi.fn((key, { shift = false } = {}) => ['Control', ...(shift ? ['Shift'] : []), key].join('+'));
+export const commandShortcut = vi.fn(key => `Control+${key}`);
 
-// Like the shortcuts registry of the control panel: the shortcut runs its callback when it's available, and is removed with
-// the component (Ctrl is Cmd on a Mac)
+// Like the shortcuts registry of the control panel: the Ctrl shortcut runs its callback when it's available, and is removed
+// with the component
 export const useShortcut = vi.fn((shortcut, callback, options = {}) => {
-  const keys = shortcut.split('+');
-  const key = keys.pop().toLowerCase();
-  const shift = keys.includes('Shift');
+  const key = shortcut.split('+').pop().toLowerCase();
   const handler = (event) => {
-    if (event.key?.toLowerCase() !== key || !(event.ctrlKey || event.metaKey) || event.shiftKey !== shift || event.altKey) {
+    if (event.key?.toLowerCase() !== key || !event.ctrlKey) {
       return;
     }
     if (options.isAvailable?.() === false) {
@@ -65,9 +63,7 @@ export const useShortcut = vi.fn((shortcut, callback, options = {}) => {
     }
   };
   document.addEventListener('keydown', handler);
-  if (getCurrentScope()) {
-    onScopeDispose(() => document.removeEventListener('keydown', handler));
-  }
+  onScopeDispose(() => document.removeEventListener('keydown', handler));
 });
 
 export function registerPage () {}
@@ -76,7 +72,7 @@ export function registerPage () {}
 export const BulkActionsBar = defineComponent({
   name: 'BulkActionsBar',
   props: { selectedCount: Number, actions: { type: Array, default: () => [] } },
-  emits: ['clear', 'performed'],
+  emits: ['clear'],
   setup (props, { slots, emit }) {
     return () => props.selectedCount > 0
       ? h('div', { class: 'bulk-actions-bar' }, [

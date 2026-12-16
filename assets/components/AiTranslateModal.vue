@@ -49,7 +49,7 @@ watch(() => props.open, (open) => {
   if (targets.value.length === 0) {
     targets.value = defaultAiTargets(props.languages, source.value);
   }
-}, { immediate: true });
+});
 
 function submit () {
   if (targets.value.length > 0 && !props.busy) {

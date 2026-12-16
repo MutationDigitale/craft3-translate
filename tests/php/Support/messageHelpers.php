@@ -1,15 +1,19 @@
 <?php
 
 /**
- * Database helpers of the tests of the messages services and migrations (MessagesServiceTest, SourceMessageServiceTest,
- * MessageHashMigrationTest, MigrationTest), prefixed with `msg` (Pest functions are global).
+ * Database helpers of the tests that read or write the messages directly (e.g. MessagesServiceTest, CsvTest,
+ * MessageHashMigrationTest), prefixed with `msg` (Pest functions are global).
  */
 
+use Illuminate\Console\OutputStyle;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use mutation\translate\helpers\DbHelper;
 use mutation\translate\models\Message;
 use mutation\translate\models\SourceMessage;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 
 /**
  * The IDs of the source messages with this exact category and message (case and accent sensitive), oldest first
@@ -126,4 +130,23 @@ function msgOutsideTestTransaction(Closure $callback, ?Closure $cleanup = null):
             }
         }
     }
+}
+
+/**
+ * Runs a migration of the plugin
+ *
+ * @return string Its output
+ */
+function msgRunMigration(string $name, string $direction = 'up'): string
+{
+    $migration = require dirname(__DIR__, 3)."/database/migrations/{$name}.php";
+    $migration->setOutput(new OutputStyle(new ArrayInput([]), $output = new BufferedOutput));
+    // In a transaction where the database supports it (PostgreSQL), like Laravel's migrator
+    if ($migration->withinTransaction && DbHelper::isPgsql()) {
+        DB::transaction(fn () => $migration->$direction());
+    } else {
+        $migration->$direction();
+    }
+
+    return $output->fetch();
 }

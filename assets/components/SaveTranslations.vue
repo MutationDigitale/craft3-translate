@@ -1,5 +1,5 @@
 <template>
-  <craft-button v-bind="$attrs" type="button" variant="primary" class="save-button"
+  <craft-button type="button" variant="primary" class="save-button"
                 :disabled="!isModified || isSaving || null" :loading="isSaving || null" @click="isModified && !isSaving && save()">
     {{ isSaving ? t('Saving') + '…' : t('Save') }}
   </craft-button>
@@ -32,9 +32,6 @@ import { computed, ref } from 'vue';
 import { useStore } from 'vuex';
 import { commandShortcut, Modal, showError, showSuccess, useShortcut } from '@craftcms/cp';
 import { clone, postAction, requestError, translate as t, useIsMounted } from '../helpers';
-
-// The class of the toolbar goes on the button (the dialog is the other root node)
-defineOptions({ inheritAttrs: false });
 
 const store = useStore();
 
@@ -96,8 +93,8 @@ function save (messages = null, overwriteConflicts = false) {
   postAction('translations-admin/messages/save', data)
     .then((response) => {
       if (response.data.success) {
-        const responseConflicts = response.data.conflicts ?? [];
-        const deletedIds = response.data.deleted ?? [];
+        const responseConflicts = response.data.conflicts;
+        const deletedIds = response.data.deleted;
         const saved = withoutUnsaved(savedMessages, responseConflicts, deletedIds);
         if (countTranslations(saved) > 0) {
           showSuccess(t('Translations saved'));
@@ -108,7 +105,6 @@ function save (messages = null, overwriteConflicts = false) {
         if (isMounted()) {
           store.commit('setLastSave', { messages: saved });
           if (deletedIds.length > 0) {
-            store.dispatch('forgetModifiedMessages', { sourceMessageIds: deletedIds });
             store.dispatch('removeSourceMessages', deletedIds);
           }
           showConflicts(responseConflicts, savedMessages);

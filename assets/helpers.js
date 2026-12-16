@@ -74,16 +74,6 @@ export function defaultAiTargets (languages, source = '') {
   return languages.filter(language => language.editable !== false && !language.primary && language.id !== source).map(language => language.id);
 }
 
-/**
- * Returns the chosen values of checkboxes, in the order of their options.
- *
- * @param {{value: string}[]} options
- * @param {string[]} chosen
- */
-export function inOptionsOrder (options, chosen) {
-  return options.map(option => option.value).filter(value => chosen.includes(value));
-}
-
 // Whether a translation is blank like for the server (PHP's trim()): not with other spaces (e.g. a non-breaking space,
 // which is a translation)
 const TRIMMED_CHARACTERS = new Set([' ', '\t', '\n', '\r', '\0', '\x0B']);

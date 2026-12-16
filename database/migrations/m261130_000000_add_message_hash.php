@@ -54,7 +54,7 @@ return new class extends Migration
             });
         }
 
-        if (! $this->hasUniqueHashIndex()) {
+        if ($this->uniqueHashIndexName() === null) {
             Schema::table(SourceMessage::TABLE, function (Blueprint $table) {
                 $table->unique('messageHash');
             });
@@ -72,9 +72,9 @@ return new class extends Migration
 
     public function down(): void
     {
-        if ($this->hasUniqueHashIndex()) {
-            Schema::table(SourceMessage::TABLE, function (Blueprint $table) {
-                $table->dropUnique($this->uniqueHashIndexName());
+        if (($indexName = $this->uniqueHashIndexName()) !== null) {
+            Schema::table(SourceMessage::TABLE, function (Blueprint $table) use ($indexName) {
+                $table->dropUnique($indexName);
             });
         }
         if (Schema::hasColumn(SourceMessage::TABLE, 'messageHash')) {
@@ -82,11 +82,6 @@ return new class extends Migration
                 $table->dropColumn('messageHash');
             });
         }
-    }
-
-    private function hasUniqueHashIndex(): bool
-    {
-        return $this->uniqueHashIndexName() !== null;
     }
 
     /**
@@ -188,7 +183,7 @@ return new class extends Migration
             // The most recently updated translation that isn't empty, or the most recently updated row
             $winner = $languageRows[0];
             foreach ($languageRows as $row) {
-                if (! $this->isEmpty($row->translation)) {
+                if (Message::normalizeTranslation($row->translation) !== null) {
                     $winner = $row;
                     break;
                 }
@@ -214,7 +209,7 @@ return new class extends Migration
             }
 
             foreach ($languageRows as $row) {
-                if (! $this->isEmpty($row->translation) && $row->translation !== $winner->translation) {
+                if (Message::normalizeTranslation($row->translation) !== null && $row->translation !== $winner->translation) {
                     $this->droppedTranslations[] = sprintf(
                         'Merged the duplicates of the "%s" message of the "%s" category into #%d: dropped the %s translation "%s" (#%d, updated on %s), kept "%s".',
                         $sourceMessages[0]->message,
@@ -234,10 +229,5 @@ return new class extends Migration
             DB::table(Message::TABLE)->whereIn('id', $batch)->delete();
             DB::table(SourceMessage::TABLE)->whereIn('id', $batch)->delete();
         }
-    }
-
-    private function isEmpty(?string $translation): bool
-    {
-        return $translation === null || trim($translation) === '';
     }
 };

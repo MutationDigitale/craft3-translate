@@ -276,7 +276,7 @@ class TemplateService
 
     private function listFunctionCalls(Node $node, array &$list): void
     {
-        if ($node instanceof FilterExpression && in_array($this->getFilterName($node), self::TRANSLATE_FILTERS, true)) {
+        if ($node instanceof FilterExpression && in_array($node->getAttribute('name'), self::TRANSLATE_FILTERS, true)) {
             $message = $this->getMessage($this->unwrap($node->getNode('node')));
             $category = $this->getCategory($node->getNode('arguments'));
             if ($message !== null && $category !== null) {
@@ -315,11 +315,6 @@ class TemplateService
         }
 
         return $node;
-    }
-
-    private function getFilterName(FilterExpression $node): ?string
-    {
-        return $node->hasAttribute('name') ? $node->getAttribute('name') : null;
     }
 
     /**

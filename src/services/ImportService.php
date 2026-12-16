@@ -38,8 +38,8 @@ class ImportService
     public function importPhpTranslationsToDatabase(?array $categories = null, ?array $languages = null): ?int
     {
         try {
-            $locales = self::onlyIn(LocaleHelper::getSiteLocaleIds(), $languages);
-            $categories = self::onlyIn($this->settings->getCategories(), $categories);
+            $locales = $languages === null ? LocaleHelper::getSiteLocaleIds() : array_values(array_intersect(LocaleHelper::getSiteLocaleIds(), $languages));
+            $categories = $categories === null ? $this->settings->getCategories() : array_values(array_intersect($this->settings->getCategories(), $categories));
 
             $count = 0;
             foreach ($categories as $category) {
@@ -113,18 +113,6 @@ class ImportService
     }
 
     /**
-     * Returns the values of a list that are in another one (all of them when it's null), in the order of the list.
-     *
-     * @param  string[]  $values
-     * @param  string[]|null  $only
-     * @return string[]
-     */
-    private static function onlyIn(array $values, ?array $only): array
-    {
-        return $only === null ? $values : array_values(array_filter($values, fn (string $value) => in_array($value, $only, true)));
-    }
-
-    /**
      * Imports a CSV file in a category: the first column is the key, followed by a column for each language, matched by header
      * (see {@see getLanguageHeaders()}). A file without a recognized language column isn't imported.
      *
@@ -188,7 +176,9 @@ class ImportService
         }
 
         $keysWithCarriageReturns = $this->getKeysWithCarriageReturns($category);
-        $translationsWithCarriageReturns = $this->getTranslationsWithCarriageReturns($category);
+        $ids = $this->sourceMessages->getSourceMessageIdsByCategory($category);
+        $translationsById = $this->sourceMessages->getTranslationsByCategory($category);
+        $translationsWithCarriageReturns = $this->getTranslationsWithCarriageReturns($ids, $translationsById);
 
         $messages = [];
         foreach ($rows as $row) {
@@ -196,7 +186,7 @@ class ImportService
             $key = $keysWithCarriageReturns[$key] ?? $key;
             $currentTranslations = $translationsWithCarriageReturns[SourceMessage::hash($key)] ?? [];
 
-            $languages = [];
+            $rowTranslations = [];
             foreach ($columns as $index => $language) {
                 // Without the apostrophe the export adds before the values that would be run as formulas
                 $translation = isset($row[$index]) ? CsvHelper::unescapeFormula((string) $row[$index]) : null;
@@ -207,27 +197,22 @@ class ImportService
                     $translation = $current;
                 }
 
-                $languages[$language] = $translation;
+                $rowTranslations[$language] = $translation;
             }
 
             $messages[] = [
                 'message' => $key,
-                'languages' => $languages,
+                'languages' => $rowTranslations,
             ];
         }
 
         // Nothing is imported when a new or changed translation has HTML the user isn't allowed to save. The unchanged ones are
         // left as is, so a file exported from the category can always be imported again.
         $canSaveHtml = HtmlHelper::canSaveHtml();
-        $ids = null;
-        $currentTranslations = null;
-        $isUnchanged = function (string $message, string $language, ?string $translation) use ($category, &$ids, &$currentTranslations): bool {
-            // Loaded only when a translation needs it
-            $ids ??= $this->sourceMessages->getSourceMessageIdsByCategory($category);
-            $currentTranslations ??= $this->sourceMessages->getTranslationsByCategory($category);
+        $isUnchanged = function (string $message, string $language, ?string $translation) use ($ids, $translationsById): bool {
             $id = $ids[SourceMessage::hash($message)] ?? null;
 
-            return $id !== null && $translation === ($currentTranslations[$id][$language] ?? null);
+            return $id !== null && $translation === ($translationsById[$id][$language] ?? null);
         };
         foreach ($messages as $item) {
             foreach ($item['languages'] as $language => $translation) {
@@ -395,14 +380,14 @@ class ImportService
      * Returns the translations of a category with `\r\n` line breaks (e.g. saved by the control panel of the previous
      * versions), indexed by key hash and language, so an import that only reads their line breaks as `\n` doesn't update them.
      *
+     * @param  array<string, int>  $ids  The IDs of the category's messages, indexed by key hash
+     * @param  array<int, array<string, string|null>>  $translationsById  The translations of the category, indexed by ID and language
      * @return array<string, array<string, string>>
      */
-    private function getTranslationsWithCarriageReturns(string $category): array
+    private function getTranslationsWithCarriageReturns(array $ids, array $translationsById): array
     {
-        $translationsById = $this->sourceMessages->getTranslationsByCategory($category);
-
         $translations = [];
-        foreach ($this->sourceMessages->getSourceMessageIdsByCategory($category) as $hash => $id) {
+        foreach ($ids as $hash => $id) {
             foreach ($translationsById[$id] ?? [] as $language => $translation) {
                 if ($translation !== null && str_contains($translation, "\r")) {
                     $translations[$hash][$language] = $translation;

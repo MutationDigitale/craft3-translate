@@ -42,7 +42,7 @@ describe('the messages page', () => {
 
     expect(beforeVisit('/admin/translations-admin/export-messages').preventDefault).not.toHaveBeenCalled();
 
-    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Unsaved' } });
+    store.commit('setModifiedMessages', { fr: { 1: 'Unsaved' } });
     expect(beforeVisit('/admin/translations-admin/emails').preventDefault).toHaveBeenCalled();
     expect(beforeVisit('/admin/translations-admin/export-messages').preventDefault).toHaveBeenCalled();
     expect(confirm).toHaveBeenCalledTimes(2);
@@ -57,7 +57,7 @@ describe('the messages page', () => {
     mount(MessagesPage, { props, attachTo: document.getElementById('main') });
     await flushPromises();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Unsaved' } });
+    store.commit('setModifiedMessages', { fr: { 1: 'Unsaved' } });
 
     expect(beforeVisit('/admin/translations-admin/site', { only: ['alerts'] }).preventDefault).not.toHaveBeenCalled();
     expect(beforeVisit('/admin/translations-admin/site', { except: ['categories'] }).preventDefault).not.toHaveBeenCalled();
@@ -69,7 +69,7 @@ describe('the messages page', () => {
     mount(MessagesPage, { props, attachTo: document.getElementById('main') });
     await flushPromises();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Unsaved' } });
+    store.commit('setModifiedMessages', { fr: { 1: 'Unsaved' } });
 
     beforeVisit('/admin/translations-admin/export-messages');
 

@@ -103,7 +103,7 @@ export function useAiJobs ({ onFinished = () => {} } = {}) {
       .finally(schedule);
   }
 
-  function watchJob (uid, category = '') {
+  function watchJob (uid, category) {
     if (!uid || jobs.value.some(job => job.uid === uid)) {
       return;
     }

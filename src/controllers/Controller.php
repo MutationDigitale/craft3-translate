@@ -88,9 +88,9 @@ abstract class Controller
     /**
      * Returns a category request param, making sure it is one of the categories in the settings.
      */
-    protected function getRequiredCategoryParam(Request $request, string $name = 'category'): string
+    protected function getRequiredCategoryParam(Request $request): string
     {
-        $category = $request->input($name);
+        $category = $request->input('category');
 
         abort_if(
             ! is_string($category) || ! in_array($category, $this->accessibleCategories(), true),
@@ -107,9 +107,9 @@ abstract class Controller
      *
      * @return string[]
      */
-    protected function getCategoriesParam(Request $request, string $name = 'categories'): array
+    protected function getCategoriesParam(Request $request): array
     {
-        return $this->listParam($request, $name, $this->accessibleCategories(), t('Invalid category.', category: 'translations-admin'));
+        return $this->listParam($request, 'categories', $this->accessibleCategories(), t('Invalid category.', category: 'translations-admin'));
     }
 
     /**
@@ -118,9 +118,9 @@ abstract class Controller
      *
      * @return string[]
      */
-    protected function getLanguagesParam(Request $request, string $name = 'languages'): array
+    protected function getLanguagesParam(Request $request): array
     {
-        return $this->listParam($request, $name, LocaleHelper::getSiteLocaleIds(), 'Invalid languages.');
+        return $this->listParam($request, 'languages', LocaleHelper::getSiteLocaleIds(), 'Invalid languages.');
     }
 
     /**

@@ -82,9 +82,7 @@ function onDrop (event) {
   }
   file.value = dropped;
   // The file of the button isn't the chosen one anymore
-  if (fileInput.value) {
-    fileInput.value.value = '';
-  }
+  fileInput.value.value = '';
 }
 
 // A file dropped beside the field would be opened by the browser, leaving the control panel

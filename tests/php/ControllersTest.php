@@ -9,15 +9,15 @@ use CraftCms\Cms\Support\Facades\Ai;
 use CraftCms\Cms\Support\Url;
 use CraftCms\Cms\User\Models\User;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia;
 use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\jobs\TranslateWithAiJob;
-use mutation\translate\models\SourceMessage;
 use mutation\translate\Translate;
 use mutation\translate\widgets\MissingTranslationsWidget;
+
+require_once __DIR__.'/Support/messageHelpers.php';
 
 /**
  * Permissions and parameters of the control panel pages and actions
@@ -45,11 +45,6 @@ function controllersFlash(string $type): ?string
     $messages = array_filter((array) session('cp-messages', []), fn ($message) => ($message['type'] ?? null) === $type);
 
     return $messages === [] ? null : end($messages)['message'];
-}
-
-function controllersCountSourceMessages(): int
-{
-    return DB::table(SourceMessage::TABLE)->count();
 }
 
 function controllersCpUrl(string $path = '', array $params = []): string
@@ -163,7 +158,7 @@ it('refuses every action to the users without the plugin access', function () {
         expect($response->status())->toBe(403, "{$action} doesn’t require the plugin access");
     }
 
-    expect(controllersCountSourceMessages())->toBe(1)
+    expect(msgCountSourceMessages())->toBe(1)
         ->and(translation($id, 'fr'))->toBe('Bonjour');
 });
 
@@ -184,7 +179,7 @@ it('needs the Add messages permission to add a message', function () {
 
     $this->postJson(actionUrl('messages/add'), ['category' => 'site', 'message' => 'Not allowed'])->assertForbidden();
 
-    expect(controllersCountSourceMessages())->toBe(0);
+    expect(msgCountSourceMessages())->toBe(0);
 });
 
 it('pastes the messages with their translations with the Add messages permission only, like Craft’s permissions', function () {
@@ -202,7 +197,7 @@ it('needs the Add messages permission to paste', function () {
     $this->postJson(actionUrl('messages/add-multiple'), ['category' => 'site', 'sourceMessages' => [['message' => 'Pasted', 'languages' => ['fr' => 'Collé']]]])
         ->assertForbidden();
 
-    expect(controllersCountSourceMessages())->toBe(0);
+    expect(msgCountSourceMessages())->toBe(0);
 });
 
 it('needs the Delete messages permission to delete', function () {
@@ -211,7 +206,7 @@ it('needs the Delete messages permission to delete', function () {
 
     $this->postJson(actionUrl('messages/delete'), ['sourceMessageId' => [$id]])->assertForbidden();
 
-    expect(controllersCountSourceMessages())->toBe(1);
+    expect(msgCountSourceMessages())->toBe(1);
 });
 
 it('needs the Export translations permission to export', function () {
@@ -229,7 +224,7 @@ it('needs the Import translations permission to import', function () {
         'file' => UploadedFile::fake()->createWithContent('translations.csv', "Key,fr\nHello,Bonjour\n"),
     ])->assertForbidden();
 
-    expect(controllersCountSourceMessages())->toBe(0);
+    expect(msgCountSourceMessages())->toBe(0);
 });
 
 it('needs the permission of each utility', function () {
@@ -343,7 +338,7 @@ it('refuses the categories that aren’t in the settings', function () {
         'file' => UploadedFile::fake()->createWithContent('translations.csv', "Key,fr\nx,y\n"),
     ])->assertStatus(400);
 
-    expect(controllersCountSourceMessages())->toBe(0);
+    expect(msgCountSourceMessages())->toBe(0);
 });
 
 it('shows the messages page of a category of the settings, and not of another one', function () {
@@ -419,7 +414,7 @@ it('adds a message', function () {
 
     $this->postJson(actionUrl('messages/add'), ['category' => 'site', 'message' => 'Added'])
         ->assertExactJson(['success' => false, 'error' => 'This message already exists in the category.']);
-    expect(controllersCountSourceMessages())->toBe(1);
+    expect(msgCountSourceMessages())->toBe(1);
 });
 
 it('pastes messages with their translations', function () {
@@ -444,7 +439,7 @@ it('refuses invalid messages', function () {
     $this->postJson(actionUrl('messages/add'), ['category' => 'site', 'message' => ['x']])->assertStatus(400);
     $this->postJson(actionUrl('messages/add'), ['category' => 'site', 'message' => '  '])->assertStatus(400);
     $this->postJson(actionUrl('messages/add-multiple'), ['category' => 'site', 'sourceMessages' => 'x'])->assertStatus(400);
-    expect(controllersCountSourceMessages())->toBe(0);
+    expect(msgCountSourceMessages())->toBe(0);
 
     // The invalid items of a paste are skipped
     $data = $this->postJson(actionUrl('messages/add-multiple'), ['category' => 'site', 'sourceMessages' => [
@@ -513,7 +508,7 @@ it('only adds and pastes in the categories the user can access', function () {
 
     $this->postJson(actionUrl('messages/add'), ['category' => 'emails', 'message' => 'Hello'])->assertStatus(400);
     $this->postJson(actionUrl('messages/add-multiple'), ['category' => 'emails', 'sourceMessages' => [['message' => 'Hello']]])->assertStatus(400);
-    expect(controllersCountSourceMessages())->toBe(0);
+    expect(msgCountSourceMessages())->toBe(0);
 
     $this->postJson(actionUrl('messages/add'), ['category' => 'site', 'message' => 'Hello'])->assertJson(['success' => true]);
 });
@@ -570,7 +565,7 @@ it('refuses a deletion without messages', function () {
 
     $this->postJson(actionUrl('messages/delete'), [])->assertStatus(400);
 
-    expect(controllersCountSourceMessages())->toBe(1);
+    expect(msgCountSourceMessages())->toBe(1);
 });
 
 // Export and import
@@ -626,7 +621,7 @@ it('says when no file is imported', function (array $files) {
     $this->post(actionUrl('import/import'), ['category' => 'site', ...$files])->assertRedirect()->assertSessionHasErrors('file');
 
     expect(controllersFlash('error'))->toBe('No csv file uploaded.')
-        ->and(controllersCountSourceMessages())->toBe(0);
+        ->and(msgCountSourceMessages())->toBe(0);
 })->with([
     'no file' => [[]],
     'several files' => fn () => [['file' => [UploadedFile::fake()->createWithContent('a.csv', "Key\n"), UploadedFile::fake()->createWithContent('b.csv', "Key\n")]]],
@@ -659,7 +654,7 @@ it('only imports CSV files', function () {
         'file' => UploadedFile::fake()->createWithContent('translations.txt', "Key,en-US\nHello,Hi\n"),
     ])->assertSessionHasErrors('file');
     expect(controllersFlash('error'))->toStartWith('The file isn’t a CSV file.')
-        ->and(controllersCountSourceMessages())->toBe(0);
+        ->and(msgCountSourceMessages())->toBe(0);
 
     // The extension is case-insensitive
     $this->post(actionUrl('import/import'), [
@@ -678,7 +673,7 @@ it('doesn’t import a file without a header row', function () {
     ])->assertSessionHasErrors('file');
 
     expect(controllersFlash('error'))->toStartWith('No column of the file is a language of the sites. The first row must be the headers')
-        ->and(controllersCountSourceMessages())->toBe(0);
+        ->and(msgCountSourceMessages())->toBe(0);
 });
 
 it('only imports the languages the user can save', function () {

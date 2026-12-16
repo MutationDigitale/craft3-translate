@@ -2,7 +2,6 @@
 
 use CraftCms\Cms\Gql\Gql;
 use CraftCms\Cms\Support\Facades\I18N;
-use Illuminate\Console\OutputStyle;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -11,8 +10,6 @@ use mutation\translate\helpers\DbHelper;
 use mutation\translate\models\Message;
 use mutation\translate\models\SourceMessage;
 use mutation\translate\Translate;
-use Symfony\Component\Console\Input\ArrayInput;
-use Symfony\Component\Console\Output\BufferedOutput;
 
 require_once __DIR__.'/Support/messageHelpers.php';
 
@@ -23,39 +20,20 @@ require_once __DIR__.'/Support/messageHelpers.php';
  */
 
 /**
- * Runs a migration of the plugin
- *
- * @return string Its output
- */
-function hashMigrationRun(string $name, string $direction = 'up'): string
-{
-    $migration = require dirname(__DIR__, 2)."/database/migrations/{$name}.php";
-    $migration->setOutput(new OutputStyle(new ArrayInput([]), $output = new BufferedOutput));
-    // In a transaction where the database supports it (PostgreSQL), like Laravel's migrator
-    if ($migration->withinTransaction && DbHelper::isPgsql()) {
-        DB::transaction(fn () => $migration->$direction());
-    } else {
-        $migration->$direction();
-    }
-
-    return $output->fetch();
-}
-
-/**
  * Runs a test with the schema before the message hash, then restores the tables as installed
  */
 function hashMigrationWithOldSchema(Closure $test): void
 {
     msgOutsideTestTransaction(function () use ($test) {
-        hashMigrationRun('m261130_000000_add_message_hash', 'down');
+        msgRunMigration('m261130_000000_add_message_hash', 'down');
         expect(Schema::hasColumn(SourceMessage::TABLE, 'messageHash'))->toBeFalse();
 
         $test();
     }, function () {
         // Leave the tables as installed for the other tests
         DB::table(SourceMessage::TABLE)->delete();
-        hashMigrationRun('m261029_000000_convert_tables_to_utf8mb4');
-        hashMigrationRun('m261130_000000_add_message_hash');
+        msgRunMigration('m261029_000000_convert_tables_to_utf8mb4');
+        msgRunMigration('m261130_000000_add_message_hash');
     });
 }
 
@@ -91,7 +69,7 @@ it('merges the duplicates into the oldest message, keeping the most recent trans
         $withoutCategory = [msgInsertRaw(null, 'Dup'), msgInsertRaw(null, 'Dup')];
         hashMigrationSetCachedResult();
 
-        $output = hashMigrationRun('m261130_000000_add_message_hash');
+        $output = msgRunMigration('m261130_000000_add_message_hash');
 
         // The cached translations are cleared
         expect(app(Gql::class)->getCachedResult('translations'))->toBeNull()
@@ -125,7 +103,7 @@ it('merges the duplicates into the oldest message, keeping the most recent trans
         }
 
         // Running it again changes nothing
-        expect(hashMigrationRun('m261130_000000_add_message_hash'))->not->toContain('merged')
+        expect(msgRunMigration('m261130_000000_add_message_hash'))->not->toContain('merged')
             ->and(msgSourceMessageIds('Dup'))->toBe([$oldest]);
     });
 });
@@ -135,7 +113,7 @@ it('adds the hash without changing anything when there are no duplicates', funct
         $id = msgInsertRaw('site', 'Hello', ['fr' => 'Bonjour']);
         hashMigrationSetCachedResult();
 
-        $output = hashMigrationRun('m261130_000000_add_message_hash');
+        $output = msgRunMigration('m261130_000000_add_message_hash');
 
         expect($output)->not->toContain('merged')
             // Nothing changed
@@ -163,8 +141,8 @@ it('upgrades the tables of 4.2.3, with long and accented duplicates', function (
         $accents = msgInsertRaw('site', 'Accents éàü', ['fr' => 'Traduction éàü']);
         msgInsertRaw('site', 'Accents éàü');
 
-        hashMigrationRun('m261029_000000_convert_tables_to_utf8mb4');
-        hashMigrationRun('m261130_000000_add_message_hash');
+        msgRunMigration('m261029_000000_convert_tables_to_utf8mb4');
+        msgRunMigration('m261130_000000_add_message_hash');
 
         $messages = Translate::getInstance()->messages;
         expect(msgSourceMessageIds($long))->toBe([$oldest])
@@ -187,7 +165,7 @@ it('completes a partly applied migration', function () {
         msgInsertRaw('site', 'Added meanwhile', ['fr' => 'Premier'], '2020-01-01 00:00:00');
         msgInsertRaw('site', 'Added meanwhile', ['fr' => 'Second'], '2021-01-01 00:00:00');
 
-        hashMigrationRun('m261130_000000_add_message_hash');
+        msgRunMigration('m261130_000000_add_message_hash');
 
         expect(msgSourceMessageIds('Added meanwhile'))->toHaveCount(1)
             ->and(msgStoredTranslation('Added meanwhile', 'fr'))->toBe('Second')

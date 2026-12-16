@@ -83,7 +83,7 @@ const bulkActions = computed(() => [
 // again (the changes are kept)
 const { jobs: aiJobs, watchJob, isWaitingForQueue } = useAiJobs({
   onFinished (job) {
-    if (!job.category || job.category === category.value) {
+    if (job.category === category.value) {
       store.commit('requestRefresh');
     }
   },
@@ -168,7 +168,7 @@ function deleteMessages () {
   postAction('translations-admin/messages/delete', { sourceMessageId: sourceMessageIds })
     .then((response) => {
       // The ones deleted, also when some weren't (e.g. with translations in languages the user can't change)
-      const deletedIds = response.data.deleted ?? (response.data.success ? sourceMessageIds : []);
+      const deletedIds = response.data.deleted;
       // Also the ones deleted when others weren't
       if (deletedIds.length > 0) {
         showSuccess(t('{count, plural, =1{Translation deleted} other{# translations deleted}}', { count: deletedIds.length }));
@@ -178,10 +178,8 @@ function deleteMessages () {
       }
       // Not once the page is left (the store is the next page's)
       if (deletedIds.length > 0 && isMounted()) {
-        // Also removed from the selection
+        // Also from the selection, with their unsaved changes
         store.dispatch('removeSourceMessages', deletedIds);
-        // The changes of the deleted messages can't be saved anymore
-        store.dispatch('forgetModifiedMessages', { sourceMessageIds: deletedIds });
       }
     })
     .catch((error) => {
@@ -220,7 +218,7 @@ function pasteMessages () {
           ? t('Translations pasted, except {count, plural, =1{one message} other{# messages}} already in the category.', { count: skipped })
           : t('Translations pasted'));
         // The translations of the languages the user can't save aren't pasted
-        const skippedLanguages = (response.data.skippedLanguages ?? [])
+        const skippedLanguages = response.data.skippedLanguages
           .map(id => store.state.languages.find(language => language.id === id)?.displayName ?? id);
         if (skippedLanguages.length > 0) {
           showNotice(t('The translations in {languages} weren’t pasted: you aren’t allowed to save them.', { languages: skippedLanguages.join(', ') }));

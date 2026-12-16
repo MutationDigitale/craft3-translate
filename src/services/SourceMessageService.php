@@ -373,9 +373,7 @@ class SourceMessageService
                 foreach ($translations as $language => $translation) {
                     $rows[] = DbHelper::newRow(['id' => $id, 'language' => $language, 'translation' => $translation], $now);
                 }
-                if ($rows !== []) {
-                    $db->table(Message::TABLE)->insert($rows);
-                }
+                $db->table(Message::TABLE)->insert($rows);
 
                 return $id;
             });
@@ -434,10 +432,6 @@ class SourceMessageService
      */
     public function getCategoriesByIds(array $ids): array
     {
-        if ($ids === []) {
-            return [];
-        }
-
         $categories = [];
         foreach (array_chunk(array_unique($ids), 500) as $batch) {
             foreach (DB::table(SourceMessage::TABLE)->whereIn('id', $batch)->get(['id', 'category']) as $row) {

@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils';
+import { clone } from '../../assets/helpers';
 import { store } from '../../assets/store/TranslationsStore';
 
 export { resetStore } from '../../assets/store/TranslationsStore';
@@ -27,10 +28,12 @@ export function sourceMessage (id, message, translations = {}, dateCreated = '20
   return { id, message, dateCreated, languages: { en: '', fr: '', ...translations } };
 }
 
-// The messages of a category, as if they were loaded and filtered by the list
+// The messages of a category, as if they were loaded and filtered by the list. The original messages are the saved values,
+// used to know which translations are modified
 export function setSourceMessages (sourceMessages) {
   store.dispatch('updateLanguages', languages.map(language => ({ ...language, checked: true })));
-  store.dispatch('updateSourceMessages', sourceMessages);
+  store.commit('setSourceMessages', sourceMessages);
+  store.commit('setOriginalSourceMessages', clone(sourceMessages));
   store.commit('setFilteredSourceMessages', [...store.state.sourceMessages]);
 }
 

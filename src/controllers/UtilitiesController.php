@@ -15,7 +15,6 @@ use mutation\translate\models\Settings;
 use mutation\translate\services\AiTranslationService;
 use mutation\translate\services\ExportService;
 use mutation\translate\services\ImportService;
-use mutation\translate\services\MessagesService;
 use mutation\translate\services\TemplateService;
 use mutation\translate\Translate;
 use Symfony\Component\HttpFoundation\Response;
@@ -31,7 +30,6 @@ class UtilitiesController extends Controller
         private readonly TemplateService $template,
         private readonly ImportService $import,
         private readonly ExportService $export,
-        private readonly MessagesService $messages,
         private readonly AiTranslationService $aiTranslations,
     ) {
         parent::__construct($settings);
