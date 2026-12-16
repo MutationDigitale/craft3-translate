@@ -154,6 +154,17 @@ describe('the translation files', () => {
     expect(wrapper.find('#php-languages-hint').exists()).toBe(false);
   });
 
+  it('only exports the PHP files where admin changes are allowed, saying why', () => {
+    const phpExportError = 'The PHP translation files can’t be exported here.';
+    const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai, categories, languages, phpExportError } });
+
+    expect(wrapper.find('.php-export-btn').attributes('disabled')).toBeDefined();
+    expect(wrapper.find('.php-export-btn').attributes('aria-describedby')).toBe('php-export-hint');
+    expect(wrapper.find('#php-export-hint').text()).toBe(phpExportError);
+    // Still imported
+    expect(wrapper.find('.php-import-btn').attributes('disabled')).toBeUndefined();
+  });
+
   it('only shows the utilities of the user\'s permissions', () => {
     const withoutPhpFiles = mount(UtilitiesPage, { props: { title: 'Utilities', ai, categories, languages, canUsePhpFiles: false } });
     expect(withoutPhpFiles.find('.php-utility').exists()).toBe(false);

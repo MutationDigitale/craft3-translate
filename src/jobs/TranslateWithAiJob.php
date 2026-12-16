@@ -81,12 +81,14 @@ class TranslateWithAiJob extends Job
      */
     public static function dispatchTracked(self $job): ?string
     {
+        // The one of the job queuing this one, when a queue runs the jobs right away (e.g. `sync`)
+        $previous = self::$tracked;
         self::$tracked = ['job' => $job, 'uid' => null];
         try {
             dispatch($job);
             $uid = self::$tracked['uid'];
         } finally {
-            self::$tracked = null;
+            self::$tracked = $previous;
         }
 
         return is_string($uid) ? $uid : null;

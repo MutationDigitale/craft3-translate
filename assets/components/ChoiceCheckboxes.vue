@@ -27,7 +27,8 @@ const chosen = defineModel({ type: Array, required: true });
   display: grid;
   align-content: start;
   gap: var(--c-spacing-sm);
-  margin: 0;
+  /* The fieldset's own margins, not the ones of the page (e.g. mb-3) */
+  margin-inline: 0;
   padding: 0;
   border: 0;
 }

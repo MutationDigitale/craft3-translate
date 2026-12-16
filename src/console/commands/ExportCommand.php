@@ -23,6 +23,13 @@ class ExportCommand extends Command
 
     public function handle(ExportService $export): int
     {
+        $error = $export->phpFilesExportError();
+        if ($error !== null) {
+            $this->components->error($error);
+
+            return self::FAILURE;
+        }
+
         $categories = $this->chosenCategories();
         $languages = $categories === false ? false : $this->chosenLanguages();
         if ($categories === false || $languages === false) {

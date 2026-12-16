@@ -12,13 +12,13 @@ This plugin adds a control panel interface for your clients to edit your static 
 
 - Export all or a subset of your translations to a CSV file and import it back after translators worked on it.
 
-- Translations will be kept inside your database instead of PHP files for a better workflow. A message without a translation falls back like the other translations of Craft 6: to the PHP translation files of the `site` category (`lang/<language>/site.php`), to the parent language (e.g. `fr-CA` to `fr`), then to the base language of the app's fallback locale (`APP_FALLBACK_LOCALE`, e.g. `en`). The PHP files exported by the "PHP translation files" utility are part of this fallback: export them again (or delete them) after emptying or deleting translations.
+- Translations will be kept inside your database instead of PHP files for a better workflow. A message without a translation falls back like the other translations of Craft 6: to the PHP translation files of the `site` category (`lang/<language>/site.php`), to the parent language (e.g. `fr-CA` to `fr`), then to the base language of the app's fallback locale (`APP_FALLBACK_LOCALE`, e.g. `en`). The PHP files exported by the "PHP translation files" utility are part of this fallback: export them again in development (or delete them) after emptying or deleting translations.
 
 - Optionally, missing translations are automatically added to the database when a page is visited.
 
 - Parse your Twig and Blade templates to add their messages.
 
-- Import and export the PHP translation files (`lang/<language>/<category>.php`) from the utilities, for the chosen categories and languages, e.g. to migrate from them. The import fills the empty translations of the database, and the export replaces the files (a file is emptied when its category has no translations left in the language).
+- Import and export the PHP translation files (`lang/<language>/<category>.php`) from the utilities, for the chosen categories and languages, e.g. to migrate from them. The import fills the empty translations of the database, and the export replaces the files (a file is emptied when its category has no translations left in the language). The export is only available where admin changes are allowed (e.g. in development): like the project config, the files are part of the project, deployed with it.
 
 - GraphQL support to query your translations.
 
@@ -54,11 +54,11 @@ Users need the **Access Translations** permission (named after the **Plugin Name
 | Import translations | Importing CSV files (adds their messages and replaces the translations) |
 | Translate with AI | Translating messages with AI (messages page) and the empty messages (utilities) |
 | Parse templates | Adding the missing messages of the templates (utilities) |
-| Import and export PHP translation files | Importing the PHP files to the database, and exporting the database to them (utilities). The export replaces the files the site falls back to |
+| Import and export PHP translation files | Importing the PHP files to the database, and exporting the database to them (utilities). The export replaces the files the site falls back to, only where admin changes are allowed |
 | Access the “…” category | Seeing and changing the messages of the category, everywhere in the plugin (the messages page, the exports and imports, the utilities, the dashboard widget and the AI assistant tools) |
 | Translate “…” | Saving, pasting, importing (CSV or PHP files), exporting to the PHP files and translating with AI the translations of the language, with the other permissions. The other languages are read-only on the messages page |
 
-The translations of a language are shared by its sites, so the languages have their own permissions rather than Craft's site permissions. The messages with translations in languages a user can't translate can't be deleted by them, and a language without a site (e.g. in the PHP files) needs every site language.
+The translations of a language are shared by its sites, so the languages have their own permissions rather than Craft's site permissions. The messages with translations in languages a user can't translate can't be deleted by them.
 
 Admins have every permission. The plugin's settings are only for admins, like Craft's settings, and read-only where admin changes are disallowed.
 
@@ -142,7 +142,7 @@ php artisan translations-admin:delete   # Delete all database translations (asks
 php artisan translations-admin:parse    # Parse the templates for missing translations
 ```
 
-The `import`, `export` and `parse` commands handle every category, and every site language for `import` and `export`, unless they're given some with `--category` and `--language` (repeated for more than one, e.g. `php artisan translations-admin:export --category=site --language=fr --language=fr-CA`).
+The `import`, `export` and `parse` commands handle every category, and every site language for `import` and `export`, unless they're given some with `--category` and `--language` (repeated for more than one, e.g. `php artisan translations-admin:export --category=site --language=fr --language=fr-CA`). Like the utility, `export` only works where admin changes are allowed (e.g. in development): like the project config, the PHP files are part of the project, deployed with it.
 
 The PHP translation files are in the `lang` folder (e.g. `lang/fr-CA/site.php`), the one Craft 6 reads: move the files of a Craft 5 `@translations` alias there. The commands of the Craft 5 versions (`php craft translations-admin/utilities/import`, etc.) still work.
 

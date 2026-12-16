@@ -22,12 +22,14 @@
         <p v-if="phpReadOnlyLanguages.length > 0" id="php-languages-hint" class="files-utility__hint mb-3">
           {{ t('Uncheck the languages you aren’t allowed to change: {languages}.', { languages: phpReadOnlyLanguages.join(', ') }) }}
         </p>
+        <!-- Only where admin changes are allowed (e.g. in development) -->
+        <p v-if="phpExportError" id="php-export-hint" class="files-utility__hint mb-3">{{ phpExportError }}</p>
         <div class="flex gap-sm">
           <craft-button type="button" variant="accent" class="php-import-btn" :loading="running === phpImportAction || null"
                         :disabled="running !== null || !canRunPhp || null" :aria-describedby="phpReadOnlyLanguages.length > 0 ? 'php-languages-hint' : null"
                         @click="runPhp(phpImportAction)">{{ t('Import') }}</craft-button>
           <craft-button type="button" class="php-export-btn" :loading="running === phpExportAction || null"
-                        :disabled="running !== null || !canRunPhp || null" :aria-describedby="phpReadOnlyLanguages.length > 0 ? 'php-languages-hint' : null"
+                        :disabled="running !== null || !canRunPhp || phpExportError || null" :aria-describedby="phpExportHints || null"
                         @click="confirmPhpExport">{{ t('Export') }}</craft-button>
         </div>
       </div>
@@ -76,6 +78,8 @@ const props = defineProps({
   // The utilities the user can use, with their permissions (and ai.allowed)
   canParse: { type: Boolean, default: true },
   canUsePhpFiles: { type: Boolean, default: true },
+  // Why the PHP files can't be exported (where admin changes aren't allowed), or null
+  phpExportError: { type: String, default: null },
   // The translation of the empty messages with AI (see UtilitiesController)
   ai: { type: Object, default: () => ({ allowed: false, available: false }) },
 });
@@ -103,6 +107,7 @@ const phpReadOnlyLanguages = computed(() => props.languages
   .filter(option => option.editable === false && phpLanguages.value.includes(option.value))
   .map(option => option.label));
 
+const phpExportHints = computed(() => [phpReadOnlyLanguages.value.length > 0 && 'php-languages-hint', props.phpExportError && 'php-export-hint'].filter(Boolean).join(' '));
 const canRunPhp = computed(() => phpCategories.value.length > 0 && phpLanguages.value.length > 0 && phpReadOnlyLanguages.value.length === 0);
 
 // The files are replaced: the translations only in them would be lost

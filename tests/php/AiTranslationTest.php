@@ -120,6 +120,18 @@ it('queues another job for the remaining messages, without trying the failed one
         ->and(array_filter(array_map(fn ($id) => translation($id, 'fr'), $ids)))->toHaveCount(count($ids) - 1);
 });
 
+it('queues the jobs for the remaining messages with a queue running them right away', function () {
+    // The tests' queue is `sync`
+    $ids = addEmptyMessages(AiTranslationService::BATCH_SIZE * 2 + 5);
+    $job = new TranslateWithAiJob('site', null, '', ['fr']);
+    // One batch for each job
+    $job->timeout = AiTranslationService::TIMEOUT;
+
+    expect(TranslateWithAiJob::dispatchTracked($job))->toBeNull()
+        ->and($this->ai->calls)->toBe(3)
+        ->and(array_filter(array_map(fn ($id) => translation($id, 'fr'), $ids)))->toHaveCount(count($ids));
+});
+
 it('fails with the error of the AI provider when nothing is saved, rather than being done', function () {
     addEmptyMessages(2);
     $this->ai->error = 'Invalid API key';

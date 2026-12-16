@@ -753,6 +753,24 @@ it('says when the PHP files can’t be exported', function () {
     expect(controllersFlash('error'))->toBe('Translations couldn’t be exported to PHP files.');
 });
 
+it('only exports the PHP files where admin changes are allowed, still importing them', function () {
+    addMessage('Hello', ['fr' => 'Bonjour']);
+    File::ensureDirectoryExists($this->langPath.'/en-US');
+    File::put($this->langPath.'/en-US/site.php', "<?php\n\nreturn ['Hello' => 'Hi'];\n");
+    app(GeneralConfig::class)->allowAdminChanges = false;
+    $this->actingAs(userWith([Translate::PHP_TRANSLATION_FILES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
+
+    $this->get(controllersCpUrl('translations-utilities'))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('phpExportError', 'The PHP translation files can’t be exported here: admin changes aren’t allowed in this environment. Export them in development, then deploy them.'));
+
+    $this->post(actionUrl('utilities/export'));
+    expect(controllersFlash('error'))->toBe('The PHP translation files can’t be exported here: admin changes aren’t allowed in this environment. Export them in development, then deploy them.')
+        ->and(File::exists($this->langPath.'/fr/site.php'))->toBeFalse();
+
+    $this->post(actionUrl('utilities/import'));
+    expect(controllersFlash('success'))->toBe('1 translation(s) imported to the database.');
+});
+
 it('only exports the chosen categories and languages to the PHP files', function () {
     addMessage('Home', ['fr' => 'Accueil', 'en-US' => 'Home page']);
     addMessage('Hello', ['fr' => 'Bonjour'], 'emails');
@@ -832,6 +850,7 @@ it('only shows the categories the user can access in the utilities', function ()
             // Only the utilities of the user's permissions
             ->where('canParse', false)
             ->where('canUsePhpFiles', true)
+            ->where('phpExportError', null)
             ->where('ai.allowed', false)
             ->where('languages.0.editable', false)
             ->where('languages.1.value', 'fr')

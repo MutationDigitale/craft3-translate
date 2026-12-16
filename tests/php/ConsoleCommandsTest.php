@@ -1,5 +1,6 @@
 <?php
 
+use CraftCms\Cms\Config\GeneralConfig;
 use CraftCms\Cms\Console\Application as CraftConsole;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +48,16 @@ it('fails when the PHP files can’t be imported', function () {
     $this->artisan('translations-admin:import')
         ->expectsOutputToContain('Translations couldn’t be imported to the database.')
         ->assertFailed();
+});
+
+it('only exports the PHP files where admin changes are allowed', function () {
+    addMessage('Hello', ['fr' => 'Bonjour']);
+    app(GeneralConfig::class)->allowAdminChanges = false;
+
+    $this->artisan('translations-admin:export')
+        ->expectsOutputToContain('admin changes aren’t allowed in this environment')
+        ->assertFailed();
+    expect(File::exists($this->langPath.'/fr/site.php'))->toBeFalse();
 });
 
 it('fails when the PHP files can’t be exported', function () {

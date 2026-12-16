@@ -78,6 +78,7 @@
 ### Changed
 - The "Add translations" and "Delete translations" permissions are now named "Add messages" and "Delete messages"
 - The "Use translations utilities" permission is replaced with "Parse templates" and "Import and export PHP translation files", given by the update to the users and groups that had it. The PHP export replaces the files, so like the import it's only for the languages the user can save
+- The PHP export (the utility and the `export` command) only works where admin changes are allowed (e.g. in development): like the project config, the PHP files are part of the project, deployed with it, and replacing them on a live site could briefly break its pages. Elsewhere, the Export button is disabled and says why
 - The "Import PHP translations to DB" and "Export DB translations to PHP" utilities are now one "PHP translation files" utility, with Import and Export buttons for the chosen categories and languages (all of them by default)
 - The `staticMessages` GraphQL query is only available to the schemas with the new "Query for static messages" option, like Craft's queries (it was available to every schema, including the public one), and to the schemas of users (Craft 5.12 and later) who can access the control panel and the plugin, with only their categories. It only returns the categories of the settings and the site languages
 - The errors of the messages page say why the server refused to save, paste or delete (e.g. a missing permission)

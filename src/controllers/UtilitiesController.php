@@ -57,6 +57,8 @@ class UtilitiesController extends Controller
             'canParse' => (bool) $user?->can(Translate::PARSE_TEMPLATES_PERMISSION),
             // The import and the export of the PHP files
             'canUsePhpFiles' => (bool) $user?->can(Translate::PHP_TRANSLATION_FILES_PERMISSION),
+            // Why the export is disabled (only where admin changes are allowed), or null
+            'phpExportError' => $this->export->phpFilesExportError(),
             'languages' => $languages,
             // The translation of the empty messages with AI: for the users allowed to, when an AI provider can be used
             'ai' => [
@@ -101,6 +103,10 @@ class UtilitiesController extends Controller
      */
     public function export(Request $request): Response
     {
+        $error = $this->export->phpFilesExportError();
+        if ($error !== null) {
+            return $this->asFailure($error);
+        }
         $categories = $this->getCategoriesParam($request);
         $languages = $this->getSavableLanguagesParam($request);
         if ($languages === null) {
