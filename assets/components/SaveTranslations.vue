@@ -105,18 +105,15 @@ function save (messages = null, overwriteConflicts = false) {
   postAction(craft, 'translations-admin/messages/save', data)
     .then((response) => {
       if (response.data.success) {
-        const responseConflicts = response.data.conflicts ?? [];
-        const deletedIds = response.data.deleted ?? [];
+        const responseConflicts = response.data.conflicts;
+        const deletedIds = response.data.deleted;
         const saved = withoutUnsaved(savedMessages, responseConflicts, deletedIds);
         if (countTranslations(saved) > 0) {
           craft.cp.displaySuccess(t('Translations saved'));
         }
-        if (deletedIds.length > 0) {
-          craft.cp.displayError(t('{count, plural, =1{A message was} other{# messages were}} deleted by someone else since you loaded the page, so your changes to {count, plural, =1{it} other{them}} weren’t saved.', { count: deletedIds.length }));
-        }
         emitter.emit('translations-saved', { messages: saved, loadCount });
         if (deletedIds.length > 0) {
-          store.dispatch('forgetModifiedMessages', { sourceMessageIds: deletedIds });
+          craft.cp.displayError(t('{count, plural, =1{A message was} other{# messages were}} deleted by someone else since you loaded the page, so your changes to {count, plural, =1{it} other{them}} weren’t saved.', { count: deletedIds.length }));
           store.dispatch('removeSourceMessages', deletedIds);
         }
         if (!isUnmounted) {

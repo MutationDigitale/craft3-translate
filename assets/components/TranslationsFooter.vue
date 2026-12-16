@@ -146,9 +146,7 @@ function setPage (value) {
 }
 
 function setPerPage (value) {
-  if (PER_PAGE_OPTIONS.includes(value)) {
-    store.dispatch('updatePerPage', value);
-  }
+  store.dispatch('updatePerPage', value);
 }
 
 function deleteMessages () {
@@ -166,13 +164,10 @@ function deleteMessages () {
   postAction(craft, 'translations-admin/messages/delete', { sourceMessageId: sourceMessageIds })
     .then((response) => {
       // The deleted ones, also when some weren't (e.g. with translations in languages the user can't change)
-      const deletedIds = response.data.deleted ?? (response.data.success ? sourceMessageIds : []);
+      const deletedIds = response.data.deleted;
       // Not the list and selection of another category, if it was changed during the request
       if (deletedIds.length > 0 && deleteCategory === category.value) {
         store.dispatch('removeSourceMessages', deletedIds);
-        // The changes of the deleted messages can't be saved anymore
-        store.dispatch('forgetModifiedMessages', { sourceMessageIds: deletedIds });
-        store.commit('setCheckedSourceMessages', checkedSourceMessages.value.filter(id => !deletedIds.includes(id)));
       }
       // Also the ones deleted when others weren't
       if (deletedIds.length > 0) {

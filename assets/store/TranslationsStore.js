@@ -4,14 +4,6 @@ import { clone, writeLocalStorage } from '../helpers';
 // The choices of the number of messages per page (50 by default)
 export const PER_PAGE_OPTIONS = [50, 100, 250];
 
-export function defaultColumns () {
-  return {
-    dateCreated: { key: 'dateCreated', name: 'Date Created', checked: true },
-    // The last change of the message or of one of its translations
-    dateUpdated: { key: 'dateUpdated', name: 'Date Updated', checked: false },
-  };
-}
-
 // Compares like localeCompare(), but a single collator is much faster in the categories with a lot of messages
 const collator = new Intl.Collator();
 
@@ -30,7 +22,11 @@ export const store = createStore({
     isDeleting: false,
     category: null,
     languages: [],
-    columns: defaultColumns(),
+    columns: {
+      dateCreated: { key: 'dateCreated', name: 'Date Created', checked: true },
+      // The last change of the message or of one of its translations
+      dateUpdated: { key: 'dateUpdated', name: 'Date Updated', checked: false },
+    },
     originalSourceMessages: [],
     sourceMessages: [],
     // The messages matching the search and filters, in the displayed order
@@ -181,12 +177,14 @@ export const store = createStore({
       commit('setSourceMessages', [...state.sourceMessages, ...addedSourceMessages]);
       commit('setOriginalSourceMessages', [...state.originalSourceMessages, ...clone(addedSourceMessages)]);
     },
-    // Also from the selection, e.g. the messages someone else deleted, found by a save
-    removeSourceMessages ({ commit, state }, sourceMessageIds) {
+    // Also from the selection, and their unsaved changes, which can't be saved anymore (e.g. the messages someone else
+    // deleted, found by a save)
+    removeSourceMessages ({ commit, dispatch, state }, sourceMessageIds) {
       const removed = new Set(sourceMessageIds);
       commit('setSourceMessages', state.sourceMessages.filter(sourceMessage => !removed.has(sourceMessage.id)));
       commit('setOriginalSourceMessages', state.originalSourceMessages.filter(sourceMessage => !removed.has(sourceMessage.id)));
       commit('setCheckedSourceMessages', state.checkedSourceMessages.filter(id => !removed.has(id)));
+      dispatch('forgetModifiedMessages', { sourceMessageIds });
     },
     updateModifiedMessages ({ commit }, newModifiedMessages) {
       commit('setModifiedMessages', newModifiedMessages);

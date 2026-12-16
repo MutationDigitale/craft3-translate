@@ -109,23 +109,11 @@ abstract class Controller extends \craft\web\Controller
      * @return string[]
      * @throws BadRequestHttpException
      */
-    protected function getCategoriesParam(string $name = 'categories'): array
+    protected function getCategoriesParam(): array
     {
         $accessible = $this->getAccessibleCategories();
-        $categories = $this->request->getBodyParam($name);
-        if ($categories === null || $categories === '*') {
-            return $accessible;
-        }
-        // None checked
-        if ($categories === '') {
-            return [];
-        }
 
-        if (!is_array($categories) || $categories === [] || array_diff($categories, $accessible) !== []) {
-            throw new BadRequestHttpException(Craft::t('translations-admin', 'Invalid category.'));
-        }
-
-        return array_values(array_intersect($accessible, $categories));
+        return $this->getListParam('categories', $accessible, Craft::t('translations-admin', 'Invalid category.')) ?? $accessible;
     }
 
     /**
@@ -135,22 +123,31 @@ abstract class Controller extends \craft\web\Controller
      * @return string[]|null
      * @throws BadRequestHttpException
      */
-    protected function getLanguagesParam(string $name = 'languages'): ?array
+    protected function getLanguagesParam(): ?array
     {
-        $languages = $this->request->getBodyParam($name);
-        if ($languages === null || $languages === '*') {
+        return $this->getListParam('languages', LocaleHelper::getSiteLocaleIds(), 'Invalid languages.');
+    }
+
+    /**
+     * Returns a list request param in the order of the known values: null without it (or with `*`), none with an empty string.
+     *
+     * @throws BadRequestHttpException
+     */
+    private function getListParam(string $name, array $known, string $error): ?array
+    {
+        $values = $this->request->getBodyParam($name);
+        if ($values === null || $values === '*') {
             return null;
         }
         // None checked
-        if ($languages === '') {
+        if ($values === '') {
             return [];
         }
 
-        $siteLocaleIds = LocaleHelper::getSiteLocaleIds();
-        if (!is_array($languages) || $languages === [] || array_diff($languages, $siteLocaleIds) !== []) {
-            throw new BadRequestHttpException('Invalid languages.');
+        if (!is_array($values) || $values === [] || array_diff($values, $known) !== []) {
+            throw new BadRequestHttpException($error);
         }
 
-        return array_values(array_intersect($siteLocaleIds, $languages));
+        return array_values(array_intersect($known, $values));
     }
 }

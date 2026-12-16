@@ -69,8 +69,8 @@ class TranslationsCapabilities
         return [
             'categories' => array_map(fn(string $category) => [
                 'category' => $category,
-                'messages' => $messageCounts[$category] ?? 0,
-                'empty' => $emptyCounts[$category] ?? [],
+                'messages' => $messageCounts[$category],
+                'empty' => $emptyCounts[$category],
             ], $categories),
             'languages' => array_map(fn($locale) => [
                 'id' => $locale->id,
@@ -104,13 +104,14 @@ class TranslationsCapabilities
         int $offset = 0,
     ): array {
         $this->requireCategory($category);
-        if ($emptyIn !== null && $emptyIn !== '') {
+        $emptyIn = $emptyIn === '' ? null : $emptyIn;
+        if ($emptyIn !== null) {
             $this->requireLanguage($emptyIn);
         }
 
         $searched = $query !== null && trim($query) !== '' ? mb_strtolower(trim($query)) : null;
         $messages = array_filter(Translate::getInstance()->sourceMessage->getSourceMessagesArrayByCategory($category), function(array $sourceMessage) use ($searched, $emptyIn): bool {
-            if ($emptyIn !== null && $emptyIn !== '' && trim((string) ($sourceMessage['languages'][$emptyIn] ?? '')) !== '') {
+            if ($emptyIn !== null && trim((string) ($sourceMessage['languages'][$emptyIn] ?? '')) !== '') {
                 return false;
             }
             if ($searched === null) {
@@ -124,9 +125,6 @@ class TranslationsCapabilities
 
             return false;
         });
-
-        $limit = max(1, min(200, $limit));
-        $offset = max(0, $offset);
 
         return [
             'total' => count($messages),
@@ -178,19 +176,15 @@ class TranslationsCapabilities
         $toSave = [];
         $skipped = [];
         foreach ($translations as $item) {
-            $id = is_array($item) && isset($item['id']) ? (int) $item['id'] : null;
-            $message = is_array($item) && isset($item['message']) ? (string) $item['message'] : null;
-            $translation = is_array($item) ? ($item['translation'] ?? null) : null;
+            // An integer of the schema can be a float without decimals (e.g. 1.0)
+            $id = isset($item['id']) ? (int) $item['id'] : null;
+            $message = $item['message'] ?? null;
+            $translation = $item['translation'];
             $skip = function(string $reason) use (&$skipped, $id, $message): void {
                 $skipped[] = ['id' => $id, 'message' => $message, 'reason' => $reason];
             };
 
             $sourceMessage = $id !== null ? ($byId[$id] ?? null) : ($message !== null ? ($byMessage[$message] ?? null) : null);
-            if (!is_string($translation)) {
-                $skip('No translation.');
-
-                continue;
-            }
             if ($sourceMessage === null) {
                 $skip("Not a message of the [$category] category.");
 

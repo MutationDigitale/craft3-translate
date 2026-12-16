@@ -54,13 +54,15 @@ describe('the store', () => {
     expect(keys(store.getters.displayedSourceMessages)).toEqual(['Item 051', 'Item 052', 'Item 053', 'Item 054', 'Item 055']);
   });
 
-  it('removes the removed messages from the selection', async () => {
+  it('removes the removed messages from the selection and forgets their changes', async () => {
     setSourceMessages(items(3));
     store.commit('setCheckedSourceMessages', [1, 3]);
+    await store.dispatch('updateModifiedMessages', { en: { 1: 'a' }, fr: { 1: 'b', 3: 'c' } });
 
     await store.dispatch('removeSourceMessages', [1]);
 
     expect(store.state.checkedSourceMessages).toEqual([3]);
+    expect(store.state.modifiedMessages).toEqual({ fr: { 3: 'c' } });
   });
 
   it('keeps the saved translations of the remaining messages when some are removed', async () => {

@@ -36,10 +36,6 @@ class SourceMessageService extends Component
      */
     public function getMessageCounts(array $categories): array
     {
-        if ($categories === []) {
-            return [];
-        }
-
         $counts = (new Query())
             ->select(['category', 'total' => 'COUNT(*)'])
             ->from(SourceMessage::tableName())
@@ -56,18 +52,11 @@ class SourceMessageService extends Component
      *
      * @param string[] $categories
      * @param string[] $languages
-     * @param array<string, int>|null $totals The numbers of messages of the categories, when they're already known (see
-     * getMessageCounts())
+     * @param array<string, int> $totals The numbers of messages of the categories (see getMessageCounts())
      * @return array<string, array<string, int>> By category and language
      */
-    public function getEmptyCounts(array $categories, array $languages, ?array $totals = null): array
+    public function getEmptyCounts(array $categories, array $languages, array $totals): array
     {
-        if ($categories === [] || $languages === []) {
-            return [];
-        }
-
-        $totals ??= $this->getMessageCounts($categories);
-
         // Not blank like PHP's trim() (e.g. only line breaks): SQL's TRIM() only removes the spaces. The whitespace is removed
         // rather than trimmed, in every database (not NUL: PostgreSQL texts can't contain it), and the length is compared:
         // MySQL's collations can consider other characters equal to '' (e.g. a non-breaking space)
@@ -221,7 +210,7 @@ class SourceMessageService extends Component
     /**
      * Returns the translations of source messages, indexed by source message ID and language.
      *
-     * @param int[] $ids
+     * @param int[] $ids Unique IDs
      * @return array<int, array<string, string|null>>
      *
      * @internal
@@ -229,8 +218,7 @@ class SourceMessageService extends Component
     public function getTranslationsByIds(array $ids): array
     {
         $translations = [];
-        // Small enough for PostgreSQL's limit of parameters per query
-        foreach (array_chunk(array_values(array_unique($ids)), 500) as $batch) {
+        foreach (array_chunk($ids, MessagesService::BATCH_SIZE) as $batch) {
             $translations += $this->getTranslations(['s.id' => $batch]);
         }
 

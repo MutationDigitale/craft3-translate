@@ -14,7 +14,7 @@ async function mountSave (modifiedMessages) {
 
 describe('the save button', () => {
   it('sends the translations as JSON, which keeps their line breaks', async () => {
-    sendActionRequest.mockResolvedValue({ data: { success: true, deletedIds: [] } });
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [], deleted: [] } });
     const { wrapper, craft, emitter } = await mountSave({ fr: { 1: 'Ligne 1\nLigne 2' } });
     const saved = vi.fn();
     emitter.on('translations-saved', saved);
@@ -93,7 +93,7 @@ describe('the save button', () => {
     await store.dispatch('updateModifiedMessages', { fr: { 1: 'y' } });
     expect(store.getters.hasUnsavedChanges).toBe(true);
 
-    respond({ data: { success: true } });
+    respond({ data: { success: true, conflicts: [], deleted: [] } });
     await flushPromises();
     expect(store.state.savingMessages).toEqual({});
   });
@@ -169,7 +169,7 @@ describe('the save button', () => {
 
     await wrapper.find('button.submit').trigger('click');
     await store.dispatch('updateModifiedMessages', { fr: { 1: 'Allô toi' } });
-    answer({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }] } });
+    answer({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }], deleted: [] } });
     await flushPromises();
 
     expect(document.querySelector('.conflict-yours').textContent).toBe('Allô toi');
@@ -178,7 +178,7 @@ describe('the save button', () => {
   it('keeps their translation, without the change', async () => {
     setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' })]);
     store.state.sourceMessages[0].languages.fr = 'Allô';
-    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }] } });
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }], deleted: [] } });
     const { wrapper, craft } = await mountSave({ fr: { 1: 'Allô' } });
 
     await wrapper.find('button.submit').trigger('click');
@@ -195,7 +195,7 @@ describe('the save button', () => {
 
   it('keeps the changes when the dialog is closed (e.g. with Esc)', async () => {
     setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' })]);
-    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }] } });
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [{ id: 1, language: 'fr', translation: 'Salut' }], deleted: [] } });
     const { wrapper, garnish } = await mountSave({ fr: { 1: 'Allô' } });
 
     await wrapper.find('button.submit').trigger('click');

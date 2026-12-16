@@ -11,7 +11,7 @@ describe('the footer', () => {
   it('asks to confirm how many messages are deleted, and deletes them', async () => {
     setSourceMessages(items(3));
     store.commit('setCheckedSourceMessages', [1, 3]);
-    sendActionRequest.mockResolvedValue({ data: { success: true } });
+    sendActionRequest.mockResolvedValue({ data: { success: true, deleted: [1, 3] } });
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const { wrapper, craft } = mountComponent(TranslationsFooter, permissions);
 
@@ -195,7 +195,7 @@ describe('the footer', () => {
     store.commit('setCategory', 'other');
     setSourceMessages([sourceMessage(1, 'Same ID in the store'), sourceMessage(7, 'Other')]);
     store.commit('setCheckedSourceMessages', [7]);
-    respond({ data: { success: true } });
+    respond({ data: { success: true, deleted: [1] } });
     await flushPromises();
 
     expect(store.state.checkedSourceMessages).toEqual([7]);

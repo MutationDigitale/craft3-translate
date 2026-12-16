@@ -27,7 +27,7 @@ class MessagesService extends Component
     /**
      * The rows written per query: small enough for PostgreSQL's limit of parameters per query.
      */
-    private const BATCH_SIZE = 500;
+    public const BATCH_SIZE = 500;
 
     public function addMessage($message, $category, $languages = null)
     {
@@ -206,10 +206,6 @@ class MessagesService extends Component
      */
     private function upsertTranslations(array $rows): void
     {
-        if ($rows === []) {
-            return;
-        }
-
         $db = Craft::$app->getDb();
         $now = Db::prepareDateForDb(new DateTime());
         $values = array_map(fn(array $row) => [$row['id'], $row['language'], $row['translation'], $now, $now, StringHelper::UUID()], $rows);
