@@ -107,7 +107,7 @@ The "Parse templates" utility (or `php artisan translations-admin:parse`, e.g. i
 
 The exported CSV files have the key in the first column, followed by a column for each language, with the language name as the header (e.g. `français (Canada)`). They're saved as UTF-8 with a BOM, so Excel shows the accents correctly. The files are imported back by matching the headers to the site languages, so the order of the language columns doesn't matter (the first column is always the key). A header can be the name of the language in itself (`français (Canada)`, used by the exports), in the other languages of your sites or in English (`French (Canada)`), or the language ID (`fr-CA`), in any case. The Import page lists the headers of your sites' languages. The other columns are ignored and listed after the import. Only the `.csv` files with at least one language column are imported.
 
-To protect the translators against formula injection, the exported values that a spreadsheet app would run as a formula (starting with `=`, `+`, `-`, `@`, a tab or a carriage return) start with an apostrophe, which is removed by the import.
+To protect the translators against formula injection, the exported values that a spreadsheet app would run as a formula (starting with `=`, `+`, `-`, `@`, a tab or a line break) start with an apostrophe, which is removed by the import.
 
 The Export button of the messages page exports the selected messages, or the whole category when none are selected.
 
