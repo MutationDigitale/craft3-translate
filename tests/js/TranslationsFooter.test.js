@@ -31,6 +31,35 @@ describe('the footer', () => {
     expect(craft.cp.displaySuccess).toHaveBeenCalled();
   });
 
+  it('deletes nothing when the confirmation is canceled', async () => {
+    setSourceMessages(items(3));
+    store.commit('setCheckedSourceMessages', [1, 3]);
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { wrapper } = mountComponent(TranslationsFooter, permissions);
+
+    await button(wrapper, 'Delete').trigger('click');
+    await flushPromises();
+
+    expect(sendActionRequest).not.toHaveBeenCalled();
+    expect(store.state.checkedSourceMessages).toEqual([1, 3]);
+    expect(store.state.isDeleting).toBe(false);
+  });
+
+  it('only has the buttons of the user\'s permissions', () => {
+    setSourceMessages(items(1));
+    store.commit('setCheckedSourceMessages', [1]);
+    const labels = ['Delete', 'Copy translations', 'Paste translations', 'Export'];
+    const shown = props => {
+      const { wrapper } = mountComponent(TranslationsFooter, props);
+      return labels.filter(label => button(wrapper, label));
+    };
+
+    expect(shown({})).toEqual([]);
+    expect(shown({ deletePermission: true })).toEqual(['Delete']);
+    expect(shown({ addPermission: true })).toEqual(['Copy translations', 'Paste translations']);
+    expect(shown({ exportPermission: true })).toEqual(['Export']);
+  });
+
   it('removes the deleted messages when some weren\'t deleted, and tells why', async () => {
     setSourceMessages(items(3));
     store.commit('setCheckedSourceMessages', [1, 3]);
@@ -122,6 +151,23 @@ describe('the footer', () => {
 
     expect(craft.t).toHaveBeenCalledWith('translations-admin', expect.stringContaining('already in the category'), { count: 1 });
     expect(craft.cp.displaySuccess).toHaveBeenCalledWith(expect.stringContaining('Translations pasted, except'));
+  });
+
+  it('shows why the server refused the pasted translations', async () => {
+    store.commit('setCategory', 'site');
+    setSourceMessages(items(1));
+    store.commit('setCheckedSourceMessages', [1]);
+    sendActionRequest.mockResolvedValue({ data: { success: false, error: 'HTML not allowed.' } });
+    const { wrapper, craft } = mountComponent(TranslationsFooter, permissions);
+
+    await button(wrapper, 'Copy translations').trigger('click');
+    store.commit('setCheckedSourceMessages', []);
+    store.commit('setCategory', 'other');
+    await flushPromises();
+    await button(wrapper, 'Paste translations').trigger('click');
+    await flushPromises();
+
+    expect(craft.cp.displayError).toHaveBeenCalledWith('HTML not allowed.');
   });
 
   it('exports the whole category, or the selected messages', async () => {

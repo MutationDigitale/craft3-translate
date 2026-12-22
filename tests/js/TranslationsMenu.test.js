@@ -42,6 +42,21 @@ describe('the categories menu', () => {
     expect(pushState).not.toHaveBeenCalled();
   });
 
+  it('asks to confirm leaving the unsaved changes, and keeps the category when it is canceled', async () => {
+    store.commit('setCategory', 'site');
+    const { wrapper } = mountComponent(TranslationsMenu, { categories: ['site', 'emails'] });
+    await store.dispatch('updateModifiedMessages', { fr: { 1: 'Unsaved' } });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+    await wrapper.findAll('a')[1].trigger('click');
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(store.state.category).toBe('site');
+
+    confirm.mockReturnValue(true);
+    await wrapper.findAll('a')[1].trigger('click');
+    expect(store.state.category).toBe('emails');
+  });
+
   it('does not ask to confirm leaving for the changes being saved', async () => {
     store.commit('setCategory', 'site');
     const { wrapper } = mountComponent(TranslationsMenu, { categories: ['site', 'emails'] });

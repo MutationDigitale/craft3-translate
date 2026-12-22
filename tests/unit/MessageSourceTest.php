@@ -178,14 +178,4 @@ class MessageSourceTest extends TestCase
         (new PlainText(['name' => 'Field name']))->getUiLabel();
         Craft::t('site', 'From PHP');
     }
-
-    private function messageSource(bool $enableCaching): DbMessageSource
-    {
-        return Craft::createObject([
-            'class' => DbMessageSource::class,
-            'sourceLanguage' => 'en-US',
-            'forceTranslation' => true,
-            'enableCaching' => $enableCaching,
-        ]);
-    }
 }

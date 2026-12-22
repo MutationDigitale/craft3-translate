@@ -35,12 +35,12 @@ class HtmlHelper
     /**
      * Returns whether a translation has a Markdown link to a script (e.g. `[Docs](javascript:…)`): the instructions of the
      * fields are Markdown, whose links keep their URL. Like the browsers, the entities are decoded and the spaces ignored
-     * (e.g. `java&#x73;cript:`).
+     * (e.g. `java&#x73;cript:`), and like Markdown, the backslashes (e.g. `javascript\:`).
      */
     private static function containsScriptLink(string $translation): bool
     {
         $decoded = html_entity_decode($translation, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $compact = strtolower((string)preg_replace('/[\s\x00-\x1F<]+/u', '', $decoded));
+        $compact = strtolower((string)preg_replace('/[\s\x00-\x1F<\\\\]+/u', '', $decoded));
 
         return preg_match('/\][(:](javascript|vbscript|data):/', $compact) === 1;
     }

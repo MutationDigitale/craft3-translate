@@ -72,26 +72,21 @@ class ConsoleCommandsTest extends TestCase
         $path = Craft::$app->getPath()->getSiteTranslationsPath();
 
         $export = $this->command();
-        $export->category = ['site'];
-        $export->language = ['fr-CA'];
-        $this->assertSame(ExitCode::OK, $export->runAction('export'));
+        $this->assertSame(ExitCode::OK, $export->runAction('export', ['category' => 'site', 'language' => 'fr-CA']));
         $this->assertSame(['1 translation(s) exported to PHP files.' . PHP_EOL], $export->stdout);
         $this->assertFileExists("{$path}/fr-CA/site.php");
         $this->assertFileDoesNotExist("{$path}/fr-CA/other.php");
         $this->assertFileDoesNotExist("{$path}/en-US/site.php");
 
         $import = $this->command();
-        $import->category = ['unknown', 'site'];
-        $import->language = ['de'];
-        $this->assertSame(ExitCode::USAGE, $import->runAction('import'));
+        $this->assertSame(ExitCode::USAGE, $import->runAction('import', ['category' => 'unknown,site', 'language' => 'de']));
         $this->assertSame(['Unknown categories: unknown.' . PHP_EOL, 'Languages without a site: de.' . PHP_EOL], $import->stderr);
     }
 
     public function testParse(): void
     {
         $parse = $this->command();
-        $parse->category = ['other'];
-        $this->assertSame(ExitCode::OK, $parse->runAction('parse'));
+        $this->assertSame(ExitCode::OK, $parse->runAction('parse', ['category' => 'other']));
         $this->assertSame(['2 translation(s) imported.' . PHP_EOL], $parse->stdout);
         $this->assertSame(0, $this->countSourceMessages(['category' => 'site']));
 
@@ -117,9 +112,16 @@ class ConsoleCommandsTest extends TestCase
 
             $delete = $this->command();
             $delete->interactive = false;
-            $delete->force = true;
-            $this->assertSame(ExitCode::OK, $delete->runAction('delete'));
+            $this->assertSame(ExitCode::OK, $delete->runAction('delete', ['force' => '1']));
             $this->assertSame(0, $this->countSourceMessages());
+
+            $this->plugin()->messages->addMessage('Hello', 'site');
+            foreach ([[false, 1], [true, 0]] as [$confirmed, $messagesLeft]) {
+                $delete = $this->command();
+                $delete->confirmed = $confirmed;
+                $this->assertSame(ExitCode::OK, $delete->runAction('delete'));
+                $this->assertSame($messagesLeft, $this->countSourceMessages());
+            }
         } finally {
             Craft::$app->env = $env;
         }
@@ -130,6 +132,17 @@ class ConsoleCommandsTest extends TestCase
         $controller = new class('utilities', $this->plugin()) extends UtilitiesController {
             public array $stdout = [];
             public array $stderr = [];
+            public bool $confirmed = false;
+
+            public function confirm($message, $default = false)
+            {
+                return $this->confirmed;
+            }
+
+            // The tests don't have a terminal
+            protected function checkTty(): void
+            {
+            }
 
             public function stdout($string)
             {

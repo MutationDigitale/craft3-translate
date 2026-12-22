@@ -19,20 +19,8 @@ class PermissionsMigrationTest extends TestCase
         $editor = $this->user('editor', ['accesscp', 'accessplugin-translations-admin', 'translationsutilities', 'changetranslationssettings', 'savetranslations']);
         $other = $this->user('other', ['accesscp', 'translationsutilities']);
 
-        $group = new UserGroup(['name' => 'Translators', 'handle' => 'translators']);
-        $this->assertTrue(Craft::$app->getUserGroups()->saveGroup($group));
-        // As saved by the previous versions: Craft doesn't save the permissions that aren't registered anymore
-        Craft::$app->getProjectConfig()->set("users.groups.{$group->uid}.permissions", ['accesscp', 'accessplugin-translations-admin', 'changetranslationssettings', 'translationsutilities']);
-
-        // Like an update from the previous versions, whose YAML files the migration reads
-        $projectConfig = Craft::$app->getProjectConfig();
-        $projectConfig->set('plugins.translations-admin.schemaVersion', '1.3.0');
-        $projectConfig->saveModifiedConfigData();
-        $projectConfig->writeYamlFiles(true);
-        // Not in Craft 5.6, which reads the YAML files again anyway
-        if (method_exists($projectConfig, 'forgetLoadedConfig')) {
-            $projectConfig->forgetLoadedConfig();
-        }
+        // Like an update from the previous versions
+        $permissionsPath = $this->groupPermissionsPath('translators', '1.3.0');
 
         $this->assertNotFalse((new m261210_000000_update_permissions())->up());
 
@@ -51,11 +39,54 @@ class PermissionsMigrationTest extends TestCase
         // Without the plugin access: only the utilities are replaced
         $this->assertSame(['accesscp', 'parsetranslationstemplates', 'translationsphpfiles'], $this->userPermissions($other));
 
-        $groupPermissions = $projectConfig->get("users.groups.{$group->uid}.permissions");
+        $groupPermissions = Craft::$app->getProjectConfig()->get($permissionsPath);
         $this->assertSame(array_values(array_diff($expected, ['savetranslations'])), $groupPermissions);
 
         // The removed permissions don't exist anymore
         $this->assertSame([], (new Query())->from(Table::USERPERMISSIONS)->where(['name' => ['translationsutilities', 'changetranslationssettings']])->column());
+    }
+
+    public function testTheGroupsAreNotUpdatedWhereTheProjectConfigAlreadyHasTheUpdate(): void
+    {
+        // Like a deploy in production: the YAML files come from the environment that was updated, and can't be changed here
+        $user = $this->user('deployed', ['accesscp', 'accessplugin-translations-admin']);
+        $permissionsPath = $this->groupPermissionsPath('deployed', '4.4.0');
+        $projectConfig = Craft::$app->getProjectConfig();
+        $before = $projectConfig->get($permissionsPath);
+        $projectConfig->readOnly = true;
+
+        try {
+            $this->assertNotFalse((new m261210_000000_update_permissions())->up());
+        } finally {
+            $projectConfig->readOnly = false;
+        }
+
+        $this->assertSame($before, $projectConfig->get($permissionsPath));
+        $this->assertContains('translatelanguage:fr-ca', $this->userPermissions($user), 'The users are only in the database');
+    }
+
+    /**
+     * Saves a user group of the previous versions, in the YAML files the migration reads, with a schema version of the plugin.
+     *
+     * @return string The project config path of its permissions
+     */
+    private function groupPermissionsPath(string $handle, string $schemaVersion): string
+    {
+        $group = new UserGroup(['name' => $handle, 'handle' => $handle]);
+        $this->assertTrue(Craft::$app->getUserGroups()->saveGroup($group));
+        $path = "users.groups.{$group->uid}.permissions";
+        $projectConfig = Craft::$app->getProjectConfig();
+        // As saved by the previous versions: Craft doesn't save the permissions that aren't registered anymore
+        $projectConfig->set($path, ['accesscp', 'accessplugin-translations-admin', 'changetranslationssettings', 'translationsutilities']);
+        $projectConfig->set('plugins.translations-admin.schemaVersion', $schemaVersion);
+        $projectConfig->saveModifiedConfigData();
+        $projectConfig->writeYamlFiles(true);
+        // Not in Craft 5.6, which reads the YAML files again anyway
+        if (method_exists($projectConfig, 'forgetLoadedConfig')) {
+            $projectConfig->forgetLoadedConfig();
+        }
+
+        return $path;
     }
 
     private function user(string $username, array $permissions): User

@@ -1,6 +1,6 @@
 # Translations admin plugin for Craft CMS
 
-This plugins adds a control panel interface for your clients to edit your static translations for each language side by side.
+This plugin adds a control panel interface for your clients to edit your static translations for each language side by side.
 
 ![Screenshot](./img/translate-plugin-screenhot.jpg)
 
@@ -16,7 +16,7 @@ This plugins adds a control panel interface for your clients to edit your static
 
 - Optionally, missing translations are automatically added to the database when a page is visited.
 
-- Ability to parse your twig templates or migrate from your existing PHP translations (and export it back to PHP files), for the chosen categories and languages.
+- Ability to parse your twig templates or migrate from your existing PHP translations (and export it back to PHP files), for the chosen categories and languages. The import only fills the empty translations of the database, and the export replaces the files.
 
 - GraphQL support to query your translations.
 
@@ -33,7 +33,7 @@ This plugin requires Craft CMS 5.6.0 or later and PHP 8.2 or later.
 Install the plugin via the **Plugin Store** or by command line:
 ```
 composer require mutation/translate
-php craft install/plugin translations-admin
+php craft plugin/install translations-admin
 ```
 
 You can now edit your translations in the control panel `/admin/translations-admin`.
@@ -63,7 +63,7 @@ Translations can contain HTML, which can change the site and the control panel (
 
 ## Settings
 
-You can either go the **settings page** or create a file `translations-admin.php` in your `config` directory.
+You can either go to the **settings page** or create a file `translations-admin.php` in your `config` directory.
 
 - **Plugin Name**: How the plugin should be named in the CP
 - **Source Language**: By default, the plugin uses the primary site for the source language, but you can override it with this setting.
@@ -71,7 +71,7 @@ You can either go the **settings page** or create a file `translations-admin.php
 - **Add missing translations**: Controls whether missing translations are automatically added to the database when a page is visited.
 - **Add missing translations for site request only**: Controls whether missing translations are only added when the request is from the site.
 - **Add missing translations from templates only**: Controls whether missing translations are only added when they are translated in a template with the `t` filter (disabled by default). When disabled, the messages translated in PHP code are also added, including the names Craft translates itself in the `site` category (e.g. sites, sections and fields).
-- **Excluded Messages**: Messages that should not be added to the database, identified by a part of the string (basic matching, no regex — see example).
+- **Excluded messages**: Messages that should not be added to the database, identified by a part of the string (basic matching, no regex — see example).
 - **GraphQL cache invalidation**: Which cached GraphQL results are cleared when the translations change: `all` (default) or `staticMessages`. Choose `staticMessages` to keep the other cached results (e.g. entries) when editors change translations, if they don't output translations of these categories (e.g. a Twig template rendered by a field).
 
 Config file example:
@@ -154,6 +154,7 @@ When the translations change, every cached GraphQL result is cleared by default.
 You can use these custom events in your plugin or module to do any actions after translations are added, saved or deleted (example: empty the cache):
 ```PHP
 use mutation\translate\services\MessagesService;
+use yii\base\Event;
 
 Event::on(MessagesService::class, MessagesService::EVENT_AFTER_SAVE_MESSAGES, function (Event $e) { ... });
 Event::on(MessagesService::class, MessagesService::EVENT_AFTER_ADD_MESSAGE, function (Event $e) { ... });
@@ -189,4 +190,4 @@ npm install
 npm test
 ```
 
-The tests run on GitHub Actions for the pushes to `master` and the pull requests, with PHP 8.2 and 8.4 on MySQL, MariaDB and PostgreSQL.
+The tests run on GitHub Actions for the pushes to `master` and `4.x`, and the pull requests, with PHP 8.2 and 8.4 on MySQL, MariaDB and PostgreSQL.

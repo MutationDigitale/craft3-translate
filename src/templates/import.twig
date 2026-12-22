@@ -39,7 +39,7 @@
         instructions: "Choose which category to import your translations" | t('translations-admin'),
         id: 'category',
         name: 'category',
-        value: craft.app.request.getParam('category') ?? '',
+        value: craft.app.request.getBodyParam('category') ?? craft.app.request.getQueryParam('category') ?? '',
         options: categories
     }) }}
 

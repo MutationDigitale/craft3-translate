@@ -88,7 +88,8 @@ abstract class Controller extends \craft\web\Controller
      */
     protected function getRequiredCategoryParam(string $name = 'category'): string
     {
-        $category = $this->request->getRequiredParam($name);
+        // The chosen one first: the import page posts to its own URL, which can have the category of the previous import
+        $category = $this->request->getBodyParam($name) ?? $this->request->getQueryParam($name);
 
         if (!is_string($category) || !in_array($category, Translate::getInstance()->settings->getCategories(), true)) {
             throw new BadRequestHttpException(Craft::t('translations-admin', 'Invalid category.'));

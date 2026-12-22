@@ -132,9 +132,9 @@ class PhpFilesTest extends TestCase
         $this->assertNull(TranslationFileHelper::getCategoryFile('../fr-CA', 'site'), 'The language is checked too');
     }
 
-    public function testCategoriesWithSubfoldersOfTheConfigFile(): void
+    public function testCategoriesWithSubfolders(): void
     {
-        // Refused by the settings page, but a config file can set them: they stay inside the language folder
+        // The files of the categories with slashes stay inside the language folder
         $settings = $this->plugin()->getSettings();
         $categories = $settings->categories;
         $settings->categories = ['site', 'forms/contact'];

@@ -7,6 +7,7 @@ import TranslationsMenu from './components/TranslationsMenu.vue';
 import TranslationsFooter from './components/TranslationsFooter.vue';
 import mitt from 'mitt';
 import { useCraft } from './helpers';
+import { warnBeforeUnload } from './warnBeforeUnload';
 
 const emitter = mitt();
 
@@ -23,13 +24,7 @@ const app = createApp({
       }
     }
 
-    // Warn before leaving the page with unsaved changes, also while they're being saved: the browser can cancel the request
-    window.addEventListener('beforeunload', (event) => {
-      if (store.getters.hasPendingChanges) {
-        event.preventDefault();
-        event.returnValue = '';
-      }
-    });
+    window.addEventListener('beforeunload', warnBeforeUnload);
 
     // Once a category is chosen in the sidebar of small screens
     watch(() => store.state.category, () => {

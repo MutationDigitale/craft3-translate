@@ -223,6 +223,12 @@ class ControllersTest extends TestCase
         $this->assertStringContainsString('Hello,,Bonjour', $response->content);
         $this->assertStringContainsString('translations-site.csv', $response->getHeaders()->get('content-disposition'));
 
+        // Only the selected messages of the messages page, whose form sends the IDs as strings
+        $selected = $this->plugin()->messages->addMessage('Selected', 'site')->id;
+        $response = $this->runAction('translations-admin/export/export', ['category' => 'site', 'sourceMessageId' => [(string)$selected]]);
+        $this->assertStringContainsString("\nSelected,,\n", $response->content);
+        $this->assertStringNotContainsString('Hello', $response->content);
+
         // A category with a slash gives a file name without it
         $settings = $this->plugin()->settings;
         $categories = $settings->categories;
@@ -278,10 +284,10 @@ class ControllersTest extends TestCase
         $file = Craft::$app->getPath()->getTempPath() . '/import-test.csv';
         // The copies of the uploaded files are named after them
         $tempFiles = fn() => glob(Craft::$app->getPath()->getTempPath() . '/translations*');
-        $import = function(string $content, string $fileName = 'translations.csv') use ($file) {
+        $import = function(string $content, string $fileName = 'translations.csv', array $query = []) use ($file) {
             file_put_contents($file, $content);
             $this->plugin()->controllerMap['import'] = ['class' => ImportControllerWithFile::class, 'filePath' => $file, 'fileName' => $fileName];
-            return $this->runAction('translations-admin/import/import', ['category' => 'other']);
+            return $this->runAction('translations-admin/import/import', ['category' => 'other'], query: $query);
         };
         $tempFilesBefore = $tempFiles();
 
@@ -292,6 +298,12 @@ class ControllersTest extends TestCase
             $location = $response->getHeaders()->get('location');
             $this->assertStringContainsString('translations-admin/import-messages', $location);
             $this->assertStringContainsString('category=other', $location, 'The category stays selected');
+
+            // The page posts to its URL, with the category of the previous import: another one can be chosen
+            $response = $import("Key,fr-CA\nChosen,Choisi\n", 'translations.csv', ['category' => 'site']);
+            $this->assertSame('Choisi', $this->storedTranslation('Chosen', 'fr-CA', 'other'));
+            $this->assertSame([], $this->sourceMessageIds('Chosen', 'site'));
+            $this->assertStringContainsString('category=other', $response->getHeaders()->get('location'));
 
             // Only the .csv files are imported
             $this->assertNull($import("Key,en-US\nHello,Hi\n", 'translations.txt'), 'The import page is shown again, with the category');
@@ -544,6 +556,96 @@ class ControllersTest extends TestCase
         $this->assertSame('Translations', $this->plugin()->getSettings()->pluginName);
     }
 
+    public function testEveryActionRequiresItsPermission(): void
+    {
+        $id = $this->plugin()->messages->addMessage('Hello', 'site', ['fr-CA' => 'Bonjour'])->id;
+        $parse = ['translations-admin/utilities/missing', [], 'POST'];
+        $importPhp = ['translations-admin/utilities/import', [], 'POST'];
+        $exportPhp = ['translations-admin/utilities/export', [], 'POST'];
+
+        foreach ([
+            // With the plugin access, every category and every language, but without the permission of the action
+            [[], [
+                ['translations-admin/messages/add', ['category' => 'site', 'message' => 'New'], 'POST'],
+                ['translations-admin/messages/add-multiple', ['category' => 'site', 'sourceMessages' => [['message' => 'New']]], 'POST'],
+                ['translations-admin/messages/save', ['translations' => ['fr-CA' => [$id => 'Salut']]], 'POST'],
+                ['translations-admin/messages/delete', ['sourceMessageId' => [$id]], 'POST'],
+                ['translations-admin/export/index', [], 'GET'],
+                ['translations-admin/export/export', ['category' => 'site'], 'POST'],
+                ['translations-admin/import/index', [], 'GET'],
+                ['translations-admin/import/import', ['category' => 'site'], 'POST'],
+                ['translations-admin/utilities/index', [], 'GET'],
+                $parse,
+                $importPhp,
+                $exportPhp,
+            ]],
+            // The permission of a utility doesn't allow the other ones
+            [[Translate::PARSE_TEMPLATES_PERMISSION], [$importPhp, $exportPhp]],
+            [[Translate::PHP_TRANSLATION_FILES_PERMISSION], [$parse]],
+        ] as [$permissions, $actions]) {
+            $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, ...$permissions]);
+            foreach ($actions as [$route, $params, $method]) {
+                try {
+                    $this->runAction($route, $params, $method);
+                    $this->fail("$route doesn't require its permission");
+                } catch (ForbiddenHttpException) {
+                }
+            }
+        }
+
+        $this->assertSame(1, $this->countSourceMessages());
+        $this->assertSame('Bonjour', $this->storedTranslation('Hello', 'fr-CA'));
+        $this->assertFileDoesNotExist(Craft::$app->getPath()->getSiteTranslationsPath() . '/fr-CA/site.php');
+    }
+
+    public function testTheMessagesPageHasThePermissionsOfTheUser(): void
+    {
+        foreach ([
+            Translate::SAVE_TRANSLATIONS_PERMISSION => 'save',
+            Translate::ADD_TRANSLATIONS_PERMISSION => 'add',
+            Translate::DELETE_TRANSLATIONS_PERMISSION => 'delete',
+            Translate::EXPORT_TRANSLATIONS_PERMISSION => 'export',
+        ] as $permission => $given) {
+            $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, $permission]);
+            $html = $this->renderPage('translations-admin/messages/index');
+
+            $this->assertStringContainsString('<translations-list current-category="site"', $html);
+            $this->assertSame($given === 'save' ? 1 : 0, substr_count($html, '<save-translations>'), $permission);
+            // The add permission is given to the toolbar and the footer
+            foreach (['save' => 1, 'add' => 2, 'delete' => 1, 'export' => 1] as $name => $count) {
+                $value = $name === $given ? 'true' : 'false';
+                $this->assertSame($count, substr_count($html, ":{$name}-permission=\"{$value}\""), "$permission: $name");
+            }
+        }
+    }
+
+    public function testTheImportAndExportPages(): void
+    {
+        $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION, Translate::IMPORT_TRANSLATIONS_PERMISSION, Translate::EXPORT_TRANSLATIONS_PERMISSION]);
+        // The options of the category field, and whether they're selected
+        $categories = function(string $html): array {
+            preg_match('/<select[^>]*name="category".*?<\/select>/s', $html, $select);
+            preg_match_all('/<option value="([^"]*)"([^>]*)>/', $select[0], $options);
+            return array_combine($options[1], array_map(fn($attributes) => str_contains($attributes, 'selected'), $options[2]));
+        };
+
+        $html = $this->renderPage('translations-admin/export/index');
+        $this->assertSame(['site', 'other'], array_keys($categories($html)));
+        $this->assertStringContainsString('value="translations-admin/export/export"', $html);
+
+        // The category of the previous import stays selected
+        $html = $this->renderPage('translations-admin/import/index', ['category' => 'other']);
+        $this->assertSame(['site' => false, 'other' => true], $categories($html));
+        $this->assertStringContainsString('value="translations-admin/import/import"', $html);
+        $this->assertStringContainsString('enctype="multipart/form-data"', $html);
+        $this->assertMatchesRegularExpression('/<input type="file"[^>]* name="file"/', $html);
+
+        // Shown again after an import that failed: the category just chosen, not the one of the URL
+        $this->runAction('translations-admin/import/import', ['category' => 'other'], query: ['category' => 'site']);
+        $this->assertSame('No csv file uploaded.', $this->flash('error'));
+        $this->assertSame(['site' => false, 'other' => true], $categories($this->renderPage('translations-admin/import/index', null)));
+    }
+
     public function testIndexRejectsAnUnknownCategory(): void
     {
         $this->loginAs([Controller::ACCESS_PLUGIN_PERMISSION]);
@@ -740,7 +842,7 @@ class ControllersTest extends TestCase
             $this->assertNull($this->storedTranslation('Link', 'fr-CA'));
 
             // Also a Markdown link to a script (e.g. in the instructions of a field), however it's written
-            foreach (['[Docs](javascript:alert(1))', '[Docs]( JaVa&#x73;cript:alert(1))', "[docs]: java\tscript:alert(1)", '[Docs](data:text/html,x)'] as $link) {
+            foreach (['[Docs](javascript:alert(1))', '[Docs]( JaVa&#x73;cript:alert(1))', "[docs]: java\tscript:alert(1)", '[Docs](data:text/html,x)', '[Docs](javascript\:alert(1))', "[Docs][1]\n\n[1]: javascript\\:alert(1)"] as $link) {
                 $this->assertFalse($this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$id => $link]]])->data['success'], $link);
             }
             $this->assertTrue($this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$id => '[Docs](https://example.com) (data: yes)']]])->data['success']);
@@ -915,13 +1017,26 @@ class ControllersTest extends TestCase
         return Craft::$app->getSession()->getFlash($type, null, true);
     }
 
-    private function runAction(string $route, array $params = [], string $method = 'POST'): ?Response
+    /**
+     * Returns the HTML of a control panel page, requested with query params, or in the current request (null).
+     */
+    private function renderPage(string $route, ?array $query = []): string
+    {
+        $response = $query === null ? Craft::$app->runAction($route) : $this->runAction($route, $query, 'GET');
+        $page = $response->getBehavior(TemplateResponseBehavior::NAME);
+        // Twig keeps the user of the first page rendered by the test
+        $variables = [...$page->variables, 'currentUser' => Craft::$app->getUser()->getIdentity()];
+
+        return Craft::$app->getView()->renderPageTemplate($page->template, $variables, View::TEMPLATE_MODE_CP);
+    }
+
+    private function runAction(string $route, array $params = [], string $method = 'POST', array $query = []): ?Response
     {
         $_SERVER['REQUEST_METHOD'] = $method;
         $request = Craft::$app->getRequest();
         $request->enableCsrfValidation = false;
         $request->setBodyParams($method === 'POST' ? $params : []);
-        $request->setQueryParams($method === 'GET' ? $params : []);
+        $request->setQueryParams($method === 'GET' ? $params : $query);
 
         $response = Craft::$app->runAction($route);
 

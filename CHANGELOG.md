@@ -38,6 +38,7 @@
 - Remove the "Delete all database translations" utility: delete the messages of a category on the messages page, or all of them with `php craft translations-admin/utilities/delete`
 
 ### Fixed
+- Fix the CSV import ignoring the chosen category after a first import, and importing the file in the category of the previous one
 - Fix Shift-click on the messages page replacing the selection with the range: it now adds the range to the selection, or removes it when unchecking
 - Fix the queue jobs of a long-running worker (e.g. `php craft queue/listen`) translating with the database translations of when the worker read them: each job reads them again
 

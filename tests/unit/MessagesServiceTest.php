@@ -273,9 +273,6 @@ class MessagesServiceTest extends TestCase
     }
 
     /**
-     * Adds a database trigger making the inserts and updates of a translation fail.
-     */
-    /**
      * Imports messages while another request adds messages, right after the import read the category.
      */
     private function importWhileAnotherRequestAdds(callable $otherRequest, array $messages, bool $overwrite = true): array
@@ -301,6 +298,9 @@ class MessagesServiceTest extends TestCase
         }
     }
 
+    /**
+     * Adds a database trigger making the inserts and updates of a translation fail.
+     */
     private function failOnValue(string $value): void
     {
         $db = Craft::$app->getDb();

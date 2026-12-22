@@ -29,6 +29,14 @@ class FrenchTranslationsTest extends TestCase
         $this->assertSame([], array_values(array_diff(array_keys($translations), $texts)), 'Translations of texts that are not used anymore');
     }
 
+    public function testTheTextsOfTheJavaScriptAreRegistered(): void
+    {
+        $texts = $this->textsOf('*.vue');
+
+        $this->assertGreaterThan(50, count($texts), 'The texts are found in the sources');
+        $this->assertSame([], array_values(array_diff($texts, $this->registeredTexts())), 'Shown in English: add them to registerTranslations() in index.twig');
+    }
+
     public function testTheTranslationsAreValidMessages(): void
     {
         $translations = require dirname(__DIR__, 2) . '/src/translations/fr/translations-admin.php';
@@ -56,33 +64,47 @@ class FrenchTranslationsTest extends TestCase
      */
     private function sourceTexts(): array
     {
-        $root = dirname(__DIR__, 2);
-        $texts = [];
-
-        foreach (self::SOURCE_PATTERNS as $files => $pattern) {
-            $directory = $files === '*.vue' ? "$root/assets" : "$root/src";
-            foreach (FileHelper::findFiles($directory, ['only' => [$files, '*.js'], 'except' => ['resources/', 'translations/']]) as $file) {
-                if (str_ends_with($file, '.js') && $files !== '*.vue') {
-                    continue;
-                }
-                preg_match_all($pattern, file_get_contents($file), $matches);
-                foreach ($matches[1] as $literal) {
-                    $texts[] = $this->unquote($literal);
-                }
-            }
-        }
-
-        // The texts registered for the JavaScript of the messages page
-        preg_match('/registerTranslations\(\'translations-admin\',\s*\[(.*?)\]\)/s', file_get_contents("$root/src/templates/index.twig"), $registered);
-        preg_match_all('/"((?:\\\\.|[^"\\\\])*)"/', $registered[1], $matches);
-        foreach ($matches[1] as $text) {
-            $texts[] = stripcslashes($text);
+        $texts = $this->registeredTexts();
+        foreach (array_keys(self::SOURCE_PATTERNS) as $files) {
+            array_push($texts, ...$this->textsOf($files));
         }
 
         $texts = array_values(array_unique($texts));
         sort($texts);
 
         return $texts;
+    }
+
+    /**
+     * @return string[] The texts of the sources of a pattern
+     */
+    private function textsOf(string $files): array
+    {
+        $root = dirname(__DIR__, 2);
+        $texts = [];
+        $directory = $files === '*.vue' ? "$root/assets" : "$root/src";
+        foreach (FileHelper::findFiles($directory, ['only' => [$files, '*.js'], 'except' => ['resources/', 'translations/']]) as $file) {
+            if (str_ends_with($file, '.js') && $files !== '*.vue') {
+                continue;
+            }
+            preg_match_all(self::SOURCE_PATTERNS[$files], file_get_contents($file), $matches);
+            foreach ($matches[1] as $literal) {
+                $texts[] = $this->unquote($literal);
+            }
+        }
+
+        return $texts;
+    }
+
+    /**
+     * @return string[] The texts registered for the JavaScript of the messages page
+     */
+    private function registeredTexts(): array
+    {
+        preg_match('/registerTranslations\(\'translations-admin\',\s*\[(.*?)\]\)/s', file_get_contents(dirname(__DIR__, 2) . '/src/templates/index.twig'), $registered);
+        preg_match_all('/"((?:\\\\.|[^"\\\\])*)"/', $registered[1], $matches);
+
+        return array_map(stripcslashes(...), $matches[1]);
     }
 
     private function unquote(string $literal): string

@@ -45,6 +45,13 @@ describe('adding a message', () => {
   });
 });
 
+it('has no field to add a message without the permission', () => {
+  const { wrapper } = mountComponent(TranslationsToolbar);
+
+  expect(wrapper.find('textarea').exists()).toBe(false);
+  expect(wrapper.find('button.btn:not(.menubtn)').exists()).toBe(false);
+});
+
 describe('the filter menu', () => {
   it('has an Empty filter for the displayed languages and for each language', async () => {
     setSourceMessages([]);

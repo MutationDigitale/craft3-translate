@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { store } from '../../assets/store/TranslationsStore';
+import { warnBeforeUnload } from '../../assets/warnBeforeUnload';
 import { items, setSourceMessages, sourceMessage } from './helpers';
 
 const keys = sourceMessages => sourceMessages.map(s => s.message);
@@ -108,7 +109,14 @@ describe('the store', () => {
   });
 
   it('has pending changes while they are being saved, also after changing category', async () => {
+    // The browser asks to confirm leaving the page
+    const isWarned = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      warnBeforeUnload(event);
+      return event.defaultPrevented;
+    };
     expect(store.getters.hasPendingChanges).toBe(false);
+    expect(isWarned()).toBe(false);
 
     await store.dispatch('updateModifiedMessages', { fr: { 1: 'a' } });
     expect(store.getters.hasPendingChanges).toBe(true);
@@ -118,6 +126,7 @@ describe('the store', () => {
     await store.dispatch('updateModifiedMessages', {});
     expect(store.getters.hasUnsavedChanges).toBe(false);
     expect(store.getters.hasPendingChanges, 'The browser can still cancel the save').toBe(true);
+    expect(isWarned()).toBe(true);
 
     store.commit('setSavingMessages', {});
     expect(store.getters.hasPendingChanges).toBe(false);

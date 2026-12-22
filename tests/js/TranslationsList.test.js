@@ -74,6 +74,21 @@ describe('the translations list', () => {
     expect(displayedKeys(wrapper)).toEqual(['No English']);
   });
 
+  it('handles the empty translations, which are null in the response of the server', async () => {
+    const { wrapper } = await mountList([sourceMessage(1, 'Untranslated', { en: null, fr: null }), sourceMessage(2, 'Translated', { en: 'x', fr: 'x' })]);
+    const field = textarea(wrapper, 'Untranslated', 'fr');
+    expect(field.element.value).toBe('');
+
+    await input(field, 'Traduit');
+    expect(store.state.modifiedMessages).toEqual({ fr: { 1: 'Traduit' } });
+    await input(field, '');
+    expect(store.state.modifiedMessages).toEqual({});
+
+    store.commit('setEmptyMessages', 'fr');
+    await flushPromises();
+    expect(displayedKeys(wrapper)).toEqual(['Untranslated']);
+  });
+
   it('announces the sorted column', async () => {
     const { wrapper } = await mountList(items(2));
     const keyHeader = wrapper.findAll('th.orderable')[0];
