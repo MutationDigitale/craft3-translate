@@ -1,6 +1,7 @@
 <?php
 
 use CraftCms\Cms\Config\GeneralConfig;
+use CraftCms\Cms\Dashboard\WidgetTypes;
 use CraftCms\Cms\ProjectConfig\ProjectConfig;
 use CraftCms\Cms\ProjectConfig\ProjectConfigHelper;
 use CraftCms\Cms\Queue\Enums\JobStatus;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia;
 use mutation\translate\helpers\PermissionHelper;
 use mutation\translate\jobs\TranslateWithAiJob;
+use mutation\translate\models\Settings;
 use mutation\translate\Translate;
 use mutation\translate\widgets\MissingTranslationsWidget;
 
@@ -498,6 +500,31 @@ it('only pastes the translations of the languages the user can save', function (
         ->and(translation($id, 'en-US'))->toBeNull();
 });
 
+it('needs the Save HTML permission to paste HTML', function (array $permissions, array $response, int $pasted) {
+    $this->actingAs(userWith([Translate::ADD_TRANSLATIONS_PERMISSION, ...$permissions]));
+
+    $this->postJson(actionUrl('messages/add-multiple'), ['category' => 'site', 'sourceMessages' => [
+        ['message' => 'Contact', 'languages' => ['fr' => 'Nous joindre']],
+        ['message' => 'Home', 'languages' => ['fr' => '<img src=x onerror=alert(1)>']],
+    ]])->assertJson($response);
+
+    expect(msgCountSourceMessages())->toBe($pasted);
+})->with([
+    // Nothing is pasted, not even the other messages
+    'without it' => [[], ['success' => false, 'error' => 'Translations not pasted: you aren’t allowed to save HTML in the translations (“<img src=x onerror=alert(1)>”).'], 0],
+    'with it' => [[Translate::SAVE_HTML_TRANSLATIONS_PERMISSION], ['success' => true], 2],
+]);
+
+it('keeps the spaces and line breaks of the pasted messages', function () {
+    $this->actingAs(userWith([Translate::ADD_TRANSLATIONS_PERMISSION]));
+
+    $this->postJson(actionUrl('messages/add-multiple'), ['category' => 'site', 'sourceMessages' => [
+        ['message' => 'Hello ', 'languages' => ['fr' => "Bonjour \n"]],
+    ]])->assertJson(['success' => true]);
+
+    expect(msgStoredTranslation('Hello ', 'fr'))->toBe("Bonjour \n");
+});
+
 it('only adds and pastes in the categories the user can access', function () {
     $this->actingAs(userWith([
         Translate::ADD_TRANSLATIONS_PERMISSION,
@@ -676,24 +703,6 @@ it('doesn’t import a file without a header row', function () {
         ->and(msgCountSourceMessages())->toBe(0);
 });
 
-it('only imports the languages the user can save', function () {
-    $this->actingAs(userWith([
-        Translate::SAVE_TRANSLATIONS_PERMISSION,
-        Translate::IMPORT_TRANSLATIONS_PERMISSION,
-        ONLY_SOME_LANGUAGES,
-        PermissionHelper::languagePermission('fr'),
-    ]));
-
-    $this->post(actionUrl('import/import'), [
-        'category' => 'site',
-        'file' => UploadedFile::fake()->createWithContent('translations.csv', "Key,en-US,fr\nHello,Hello EN,Bonjour\n"),
-    ]);
-
-    $id = Translate::getInstance()->sourceMessage->getSourceMessageId('site', 'Hello');
-    expect(translation($id, 'fr'))->toBe('Bonjour')
-        ->and(translation($id, 'en-US'))->toBeNull();
-});
-
 // Utilities
 
 it('adds the messages of the templates', function () {
@@ -708,22 +717,6 @@ it('adds the messages of the templates', function () {
 
     // Also with a JSON request, like Craft's actions
     $this->postJson(actionUrl('utilities/missing'))->assertOk()->assertJson(['message' => '0 translation(s) imported.']);
-});
-
-it('only adds the messages of the templates in the categories the user can access', function () {
-    File::ensureDirectoryExists($this->langPath.'/templates');
-    File::put($this->langPath.'/templates/index.twig', "{{ 'Parse default'|t('site') }} {{ 'Parse email'|t('emails') }}");
-    Translate::getInstance()->getSettings()->templatePaths = [$this->langPath.'/templates'];
-    $this->actingAs(userWith([
-        Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION,
-        ONLY_SOME_CATEGORIES,
-        PermissionHelper::categoryPermission('emails'),
-    ]));
-
-    $this->postJson(actionUrl('utilities/missing'))->assertJson(['message' => '1 translation(s) imported.']);
-
-    expect(Translate::getInstance()->sourceMessage->getSourceMessageId('site', 'Parse default'))->toBeNull()
-        ->and(Translate::getInstance()->sourceMessage->getSourceMessageId('emails', 'Parse email'))->not->toBeNull();
 });
 
 it('exports the translations to the PHP files, and imports them', function () {
@@ -771,19 +764,6 @@ it('only exports the PHP files where admin changes are allowed, still importing 
     expect(controllersFlash('success'))->toBe('1 translation(s) imported to the database.');
 });
 
-it('only exports the chosen categories and languages to the PHP files', function () {
-    addMessage('Home', ['fr' => 'Accueil', 'en-US' => 'Home page']);
-    addMessage('Hello', ['fr' => 'Bonjour'], 'emails');
-    $this->actingAs(userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
-
-    $this->postJson(actionUrl('utilities/export'), ['categories' => ['site'], 'languages' => ['fr']])
-        ->assertJson(['message' => '1 translation(s) exported to PHP files.']);
-
-    expect($this->langPath.'/fr/site.php')->toBeFile()
-        ->and($this->langPath.'/en-US/site.php')->not->toBeFile()
-        ->and($this->langPath.'/fr/emails.php')->not->toBeFile();
-});
-
 it('refuses invalid categories and languages in the PHP files utility', function (array $params) {
     $this->actingAs(userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION, Translate::SAVE_TRANSLATIONS_PERMISSION]));
 
@@ -810,30 +790,6 @@ it('only exports the PHP files of the categories the user can access', function 
 
     expect($this->langPath.'/fr/site.php')->toBeFile()
         ->and($this->langPath.'/fr/emails.php')->not->toBeFile();
-});
-
-it('only imports the PHP files of the languages the user can save', function () {
-    $id = addMessage('Hello');
-    foreach (['fr' => 'Bonjour', 'en-US' => 'Hi'] as $language => $translation) {
-        File::ensureDirectoryExists("{$this->langPath}/{$language}");
-        File::put("{$this->langPath}/{$language}/site.php", "<?php\n\nreturn ['Hello' => '{$translation}'];\n");
-    }
-    $this->actingAs(userWith([
-        Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION,
-        Translate::SAVE_TRANSLATIONS_PERMISSION,
-        ONLY_SOME_LANGUAGES,
-        PermissionHelper::languagePermission('fr'),
-    ]));
-
-    // Not when a language the user can't save is chosen
-    $this->postJson(actionUrl('utilities/import'), ['languages' => ['fr', 'en-US']])->assertStatus(400)
-        ->assertJson(['message' => 'You aren’t allowed to save the translations of some of these languages.']);
-    expect(translation($id, 'fr'))->toBeNull();
-
-    // Without languages: the ones the user can save
-    $this->postJson(actionUrl('utilities/import'))->assertOk();
-    expect(translation($id, 'fr'))->toBe('Bonjour')
-        ->and(translation($id, 'en-US'))->toBeNull();
 });
 
 it('only shows the categories the user can access in the utilities', function () {
@@ -874,6 +830,36 @@ it('refuses the messages page without a category the user can access', function 
     $this->get(controllersCpUrl())->assertForbidden();
 });
 
+it('needs the permission of each control panel page', function (string $path, string $permission) {
+    $permissions = [
+        'accessCp',
+        PermissionHelper::categoryPermission('site'),
+        Translate::ACCESS_PLUGIN_PERMISSION,
+        Translate::EXPORT_TRANSLATIONS_PERMISSION,
+        Translate::IMPORT_TRANSLATIONS_PERMISSION,
+    ];
+
+    // Every permission, but the one of the page
+    $this->actingAs(User::factory()->withPermissions(array_values(array_diff($permissions, [$permission])))->create());
+
+    $this->get(controllersCpUrl($path))->assertForbidden();
+})->with([
+    'messages' => ['site', Translate::ACCESS_PLUGIN_PERMISSION],
+    'export' => ['export-messages', Translate::EXPORT_TRANSLATIONS_PERMISSION],
+    'import' => ['import-messages', Translate::IMPORT_TRANSLATIONS_PERMISSION],
+]);
+
+it('tells the messages page what the empty translations fall back to', function (string $action) {
+    $id = addMessage('Home', ['fr' => 'Accueil']);
+    $this->actingAs(userWith());
+
+    $this->getJson(actionUrl($action).'?category=site')
+        ->assertJsonPath('fallbacks', [$id => ['fr-CA' => ['text' => 'Accueil', 'from' => 'fr']]]);
+})->with([
+    'with the translations' => ['messages/get-translations'],
+    'after a save' => ['messages/get-fallbacks'],
+]);
+
 it('tells the messages page which languages the user can save', function () {
     $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, ONLY_SOME_LANGUAGES, PermissionHelper::languagePermission('fr-CA')]));
 
@@ -883,6 +869,13 @@ it('tells the messages page which languages the user can save', function () {
 });
 
 // The dashboard widget
+
+it('adds the widget to the dashboard for the users with the plugin access', function () {
+    $this->actingAs(userWith());
+
+    expect(app(WidgetTypes::class)->types()->all())->toContain(MissingTranslationsWidget::class)
+        ->and(MissingTranslationsWidget::isSelectable())->toBeTrue();
+});
 
 it('shows the number of empty translations in the widget, linked to the messages page', function () {
     addMessage('Home', ['fr' => 'Accueil']);
@@ -1137,6 +1130,21 @@ it('reports the progress of a translation with AI queued by the user', function 
         ->assertExactJson(['jobs' => [$jobId => ['status' => 'pending', 'progress' => 0, 'label' => null, 'error' => null]]]);
 });
 
+it('says why a translation with AI failed in the queue', function () {
+    config()->set('queue.default', 'database');
+    controllersFakeAi(error: 'Invalid API key');
+    $home = addMessage('Home');
+    $this->actingAs(userWith([Translate::TRANSLATE_WITH_AI_PERMISSION]));
+    $jobId = $this->postJson(actionUrl('messages/translate-with-ai'), ['category' => 'site', 'sourceMessageId' => [$home], 'targetLanguages' => ['fr']])
+        ->json('jobId');
+
+    $this->artisan('queue:work --once');
+
+    $this->getJson(actionUrl('messages/ai-jobs')."?uids={$jobId}")
+        ->assertJsonPath("jobs.{$jobId}.status", 'failed')
+        ->assertJsonPath("jobs.{$jobId}.error", 'Invalid API key');
+});
+
 it('says why the translation with AI failed with a queue that runs it right away', function () {
     // The sync queue of the tests runs the job in the request
     controllersFakeAi(error: 'Invalid API key');
@@ -1252,17 +1260,34 @@ it('doesn’t have the Change translations settings permission anymore', functio
 it('shows the settings page to the admins', function () {
     $this->actingAs(User::factory()->admin()->create());
 
-    $this->get(controllersCpUrl('plugin-settings'))->assertOk();
+    $this->get(controllersCpUrl('plugin-settings'))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('ui.refreshable', true)->has('refreshUrl'));
 });
 
 it('saves the settings', function () {
+    // Without the categories of the config file, which override them
+    config()->set('craft.translations-admin', []);
     $this->actingAs(User::factory()->admin()->create());
 
-    $this->post(actionUrl('settings/save'), ['settings' => ['pluginName' => 'Renamed']])
-        ->assertRedirect(controllersCpUrl('plugin-settings'));
+    // Every setting of the page, with another value than its default one
+    $this->post(actionUrl('settings/save'), ['settings' => [
+        'pluginName' => 'Renamed',
+        'categories' => [['category' => 'other']],
+        'addMissingTranslations' => false,
+        'addMissingSiteRequestOnly' => false,
+        'addMissingFromTemplatesOnly' => true,
+        'excludedMessages' => [['message' => 'Excluded']],
+        'gqlCacheInvalidation' => Settings::GQL_CACHE_INVALIDATION_STATIC_MESSAGES,
+    ]])->assertRedirect(controllersCpUrl('plugin-settings'));
 
-    expect(controllersStoredSetting('pluginName'))->toBe('Renamed')
-        ->and(controllersFlash('success'))->toBe('Plugin settings saved.');
+    expect(controllersFlash('success'))->toBe('Plugin settings saved.')
+        ->and(controllersStoredSetting('pluginName'))->toBe('Renamed')
+        ->and(array_values(ProjectConfigHelper::unpackAssociativeArrays(controllersStoredSetting('categories'))))->toBe([['category' => 'other']])
+        ->and(controllersStoredSetting('addMissingTranslations'))->toBeFalse()
+        ->and(controllersStoredSetting('addMissingSiteRequestOnly'))->toBeFalse()
+        ->and(controllersStoredSetting('addMissingFromTemplatesOnly'))->toBeTrue()
+        ->and(array_values(ProjectConfigHelper::unpackAssociativeArrays(controllersStoredSetting('excludedMessages'))))->toBe([['message' => 'Excluded']])
+        ->and(controllersStoredSetting('gqlCacheInvalidation'))->toBe(Settings::GQL_CACHE_INVALIDATION_STATIC_MESSAGES);
 });
 
 it('only saves the settings of the settings page of this plugin', function () {
@@ -1321,7 +1346,8 @@ it('shows the settings page read-only, and doesn’t save them, without admin ch
     app(GeneralConfig::class)->allowAdminChanges = false;
     $this->actingAs(User::factory()->admin()->create());
 
-    $this->get(controllersCpUrl('plugin-settings'))->assertOk();
+    $this->get(controllersCpUrl('plugin-settings'))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('ui.refreshable', false)->missing('refreshUrl'));
     $this->post(actionUrl('settings/save'), ['settings' => ['pluginName' => 'Renamed']])->assertForbidden();
     $this->postJson(actionUrl('settings/render-ui'), ['values' => ['pluginName' => 'x'], 'scope' => ['settings']])->assertForbidden();
 

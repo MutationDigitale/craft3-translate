@@ -1,16 +1,19 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { router, useRemember } from '@inertiajs/vue3';
 import { reactive } from 'vue';
 import MessagesPage from '../../assets/pages/Messages.vue';
 import { store } from '../../assets/store/TranslationsStore';
+import TranslationsFooter from '../../assets/components/TranslationsFooter.vue';
+import TranslationsList from '../../assets/components/TranslationsList.vue';
+import TranslationsToolbar from '../../assets/components/TranslationsToolbar.vue';
 import { sendActionRequest } from './helpers';
 
 const props = {
   title: 'Messages',
   categories: ['site', 'emails'],
   category: 'site',
-  permissions: { save: true, add: true, delete: true, export: true },
+  permissions: { save: true, add: true, delete: true, export: true, translateWithAi: true },
 };
 
 // The listener of the Inertia visits registered by the page
@@ -26,6 +29,7 @@ describe('the messages page', () => {
     // The messages aren't loaded
     sendActionRequest.mockReturnValue(new Promise(() => {}));
   });
+  afterEach(() => vi.unstubAllGlobals());
 
   it('starts with a new state, for the category of its props', () => {
     store.commit('setSearch', 'from another visit');
@@ -33,6 +37,15 @@ describe('the messages page', () => {
 
     expect(store.state.search).toBe('');
     expect(store.state.category).toBe('site');
+  });
+
+  it('gives the permissions to its parts, and starts with the "Empty in" filter of the widget\'s links', () => {
+    const wrapper = mount(MessagesPage, { props: { ...props, empty: 'fr' }, attachTo: document.getElementById('main') });
+
+    expect(wrapper.findComponent(TranslationsToolbar).props()).toEqual({ addPermission: true, savePermission: true, exportPermission: true });
+    expect(wrapper.findComponent(TranslationsList).props('savePermission')).toBe(true);
+    expect(wrapper.findComponent(TranslationsFooter).props()).toEqual({ addPermission: true, deletePermission: true, aiPermission: true });
+    expect(store.state.emptyMessages).toBe('fr');
   });
 
   it('asks to confirm leaving the unsaved changes, also the ones being saved for another category', async () => {
@@ -48,9 +61,35 @@ describe('the messages page', () => {
     expect(confirm).toHaveBeenCalledTimes(2);
 
     // Being saved: they'd be lost if the save failed
+    store.commit('setModifiedMessages', {});
     store.commit('setSavingMessages', { fr: { 1: 'Unsaved' } });
     expect(beforeVisit('/admin/translations-admin/emails').preventDefault).toHaveBeenCalled();
     expect(beforeVisit('/admin/translations-admin/export-messages').preventDefault).toHaveBeenCalled();
+
+    // Left anyway
+    confirm.mockReturnValue(true);
+    expect(beforeVisit('/admin/translations-admin/emails').preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('asks to confirm leaving the unsaved changes with Back or Forward, or by closing the tab', async () => {
+    // Not in jsdom
+    vi.stubGlobal('navigation', new EventTarget());
+    mount(MessagesPage, { props, attachTo: document.getElementById('main') });
+    await flushPromises();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    // Whether the page stays
+    const stays = (target, type, data = {}) => !target.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), data));
+    const back = () => stays(window.navigation, 'navigate', { navigationType: 'traverse' });
+    const close = () => stays(window, 'beforeunload');
+
+    expect([back(), close()]).toEqual([false, false]);
+
+    store.commit('setModifiedMessages', { fr: { 1: 'Unsaved' } });
+    expect([back(), close()]).toEqual([true, true]);
+
+    // The browser asks itself when the tab is closed
+    confirm.mockReturnValue(true);
+    expect([back(), close()]).toEqual([false, true]);
   });
 
   it('doesn\'t ask to confirm the background reloads of the page', async () => {

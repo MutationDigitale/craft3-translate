@@ -1,7 +1,7 @@
 <template>
   <div class="translations-list" :class="{'translations-list--busy': isLoading}">
     <!-- Announced by the screen readers: not in the busy table, whose changes they can ignore -->
-    <div class="sr-only" role="status">{{ isLoading ? t('Loading translations') : '' }}</div>
+    <div class="sr-only" role="status">{{ isLoading ? t('Loading translations') : resultsAnnouncement }}</div>
     <div v-if="isLoading && sourceMessages.length === 0" class="translations-list__state">
       <craft-spinner></craft-spinner>
     </div>
@@ -553,11 +553,27 @@ function showFilteredLanguage () {
 }
 watch(emptyMessages, showFilteredLanguage);
 
+// The result of a search or filter, for the screen readers: once the typing stops, not at each key
+const resultsAnnouncement = ref('');
+let announcementTimeout = null;
+function announceResults () {
+  clearTimeout(announcementTimeout);
+  resultsAnnouncement.value = '';
+  announcementTimeout = setTimeout(() => {
+    const total = filteredSourceMessages.value.length;
+    resultsAnnouncement.value = total === 0
+      ? t('No translations match the search and filters.')
+      : t('{total, plural, =1{# result} other{# results}}', { total });
+  }, 500);
+}
+onBeforeUnmount(() => clearTimeout(announcementTimeout));
+
 // Keeps the search and filters when messages are loaded, added or deleted
 watch(sourceMessages, () => filterSourceMessages({ keepShown: true }));
 watch([search, emptyMessages], () => {
   filterSourceMessages();
   store.commit('setPage', 1);
+  announceResults();
 });
 watch(languages, () => filterSourceMessages(), { deep: true });
 // The actions apply to the selected messages of every page (the footer tells how many), but not to the ones hidden by the
@@ -795,9 +811,9 @@ loadColumns();
   padding: var(--c-spacing-xs) var(--c-spacing-sm) var(--c-spacing-sm);
 }
 
-/* Under the key, without the padding of the fields */
+/* Aligned with the key, which has its own padding (not the cell) */
 .icu-warning--key {
-  padding: var(--c-spacing-xs) 0 0;
+  padding: 0 var(--_input-padding-inline) var(--c-spacing-sm);
 }
 
 .translation-cell.modified .language-label {
@@ -816,8 +832,8 @@ loadColumns();
   text-overflow: ellipsis;
 }
 
-tr.sel td,
-tr.sel:hover td {
+.translate-table tbody tr.sel td,
+.translate-table tbody tr.sel:hover td {
   background-color: var(--c-color-accent-fill-quiet);
 }
 

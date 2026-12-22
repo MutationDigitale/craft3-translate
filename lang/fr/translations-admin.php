@@ -115,6 +115,7 @@ return [
     'Loading translations' => 'Chargement des traductions',
     'All {count, plural, =1{# result on this page is} other{# results on this page are}} selected.' => '{count, plural, =1{Le seul résultat de cette page est sélectionné} other{Les # résultats de cette page sont sélectionnés}}.',
     'All {total, plural, =1{# result is} other{# results are}} selected.' => '{total, plural, =1{Le résultat est sélectionné} other{Les # résultats sont sélectionnés}}.',
+    '{total, plural, =1{# result} other{# results}}' => '{total, plural, =1{# résultat} other{# résultats}}',
     'Select all {total, plural, =1{# result} other{# results}}' => 'Sélectionner {total, plural, =1{le résultat} other{les # résultats}}',
     'Ascending' => 'Croissant',
     'Descending' => 'Décroissant',

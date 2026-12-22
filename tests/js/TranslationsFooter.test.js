@@ -15,12 +15,17 @@ describe('the footer', () => {
     setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' })]);
     store.commit('setCheckedSourceMessages', [1]);
     const { wrapper } = mountComponent(TranslationsFooter, { addPermission: true });
+    expect(wrapper.findAll('.bulk-action').map(b => b.text())).toEqual(['Copy translations']);
 
     await button(wrapper, 'Copy translations').trigger('click');
     store.commit('setCheckedSourceMessages', []);
+    await flushPromises();
+    expect(wrapper.find('.paste-btn').exists(), 'In the category they come from').toBe(false);
     store.commit('setCategory', 'other');
     await flushPromises();
     expect(wrapper.find('.paste-btn').exists()).toBe(true);
+    await wrapper.setProps({ addPermission: false });
+    expect(wrapper.find('.paste-btn').exists()).toBe(false);
   });
 
   it('doesn\'t translate with AI the selected messages with unsaved changes', async () => {
@@ -46,7 +51,7 @@ describe('the footer', () => {
     await button(wrapper, 'Delete').trigger('click');
     await flushPromises();
 
-    expect(t).toHaveBeenCalledWith(expect.stringContaining('{count, plural'), { count: 2 }, 'translations-admin');
+    expect(t).toHaveBeenCalledWith(expect.stringContaining('Are you sure you want to delete'), { count: 2 }, 'translations-admin');
     expect(confirm).toHaveBeenCalled();
     expect(sendActionRequest).toHaveBeenCalledWith(
       'POST',
@@ -57,6 +62,20 @@ describe('the footer', () => {
     expect(store.state.checkedSourceMessages).toEqual([]);
     expect(t).toHaveBeenCalledWith('{count, plural, =1{Translation deleted} other{# translations deleted}}', { count: 2 }, 'translations-admin');
     expect(showSuccess).toHaveBeenCalled();
+    expect(store.state.isDeleting).toBe(false);
+  });
+
+  it('doesn\'t delete the messages when it isn\'t confirmed', async () => {
+    setSourceMessages(items(3));
+    store.commit('setCheckedSourceMessages', [1, 3]);
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { wrapper } = mountComponent(TranslationsFooter, permissions);
+
+    await button(wrapper, 'Delete').trigger('click');
+    await flushPromises();
+
+    expect(sendActionRequest).not.toHaveBeenCalled();
+    expect(store.state.checkedSourceMessages).toEqual([1, 3]);
   });
 
   it('removes the messages that were deleted, and says why the others weren\'t', async () => {
@@ -76,7 +95,7 @@ describe('the footer', () => {
     expect(store.state.checkedSourceMessages).toEqual([3]);
   });
 
-  it('copies the saved translations, not the unsaved changes', async () => {
+  it('copies the saved translations, not the unsaved changes, and lists the pasted messages', async () => {
     store.commit('setCategory', 'site');
     setSourceMessages([sourceMessage(1, 'Hello', { fr: 'Bonjour' }), sourceMessage(2, 'Bye')]);
     store.state.sourceMessages[0].languages.fr = 'Unsaved change';
@@ -96,6 +115,8 @@ describe('the footer', () => {
       'translations-admin/messages/add-multiple',
       { data: { category: 'other', sourceMessages: [{ message: 'Hello', languages: { en: '', fr: 'Bonjour' } }] } }
     );
+    expect(store.state.sourceMessages.map(s => s.id)).toEqual([1, 2, 5]);
+    expect(store.state.isAdding).toBe(false);
   });
 
   it('keeps the copied translations when the page is created again (Back or Forward to another category)', async () => {
@@ -253,6 +274,9 @@ describe('the footer', () => {
     // Only the empty translations are filled the next time, whatever was chosen for these messages
     await wrapper.findAll('.bulk-action').find(b => b.text() === 'Translate with AI…').trigger('click');
     expect(wrapper.find('input.ai-overwrite-checkbox').element.checked).toBe(false);
+    // E.g. with Escape
+    await wrapper.findComponent({ name: 'Modal' }).vm.$emit('close');
+    expect(wrapper.find('.ai-modal').exists()).toBe(false);
   });
 
   it('keeps the AI dialog open and tells why when nothing can be translated', async () => {
@@ -269,6 +293,8 @@ describe('the footer', () => {
 
     expect(showError).toHaveBeenCalledWith('Nothing to translate');
     expect(wrapper.find('.ai-modal').exists()).toBe(true);
+    await wrapper.find('.ai-cancel').trigger('click');
+    expect(wrapper.find('.ai-modal').exists()).toBe(false);
   });
 
   it('only offers to translate with AI with the permission and an AI provider', () => {
@@ -325,19 +351,24 @@ describe('the translations with AI being watched', () => {
     sessionStorage.clear();
   });
 
-  it('stops watching the jobs the user can\'t check anymore', async () => {
+  it('keeps watching the jobs after a network error, but not the ones the user can\'t check anymore', async () => {
     vi.useFakeTimers();
     try {
       sessionStorage.setItem('translations-admin:ai-jobs', JSON.stringify([{ uid: 'job-3', category: 'site', queuedAt: Date.now() }]));
       store.commit('setCategory', 'site');
-      sendActionRequest.mockRejectedValue({ response: { status: 403, data: { message: 'This action is unauthorized.' } } });
+      sendActionRequest.mockRejectedValue(new Error('Network Error'));
       const { wrapper } = mountComponent(TranslationsFooter, { ...permissions, aiPermission: true });
 
       await vi.advanceTimersByTimeAsync(3000);
-      const calls = sendActionRequest.mock.calls.length;
+      expect(sendActionRequest).toHaveBeenCalledTimes(1);
+      expect(wrapper.find('.ai-jobs-status').exists()).toBe(true);
+
+      sendActionRequest.mockRejectedValue({ response: { status: 403, data: { message: 'This action is unauthorized.' } } });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(sendActionRequest).toHaveBeenCalledTimes(2);
       await vi.advanceTimersByTimeAsync(9000);
 
-      expect(sendActionRequest.mock.calls.length).toBe(calls);
+      expect(sendActionRequest).toHaveBeenCalledTimes(2);
       expect(wrapper.find('.ai-jobs-status').exists()).toBe(false);
       expect(sessionStorage.getItem('translations-admin:ai-jobs')).toBeNull();
     } finally {

@@ -27,6 +27,16 @@ it('saves translations', function () {
     expect(translation($id, 'fr'))->toBe('Maison');
 });
 
+it('keeps the spaces and line breaks around a translation', function () {
+    $id = addMessage('Hello ');
+    $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION]));
+
+    // Laravel trims the inputs of the other requests
+    saveTranslations(['fr' => [$id => "  Bonjour \n"]])->assertJson(['success' => true]);
+
+    expect(translation($id, 'fr'))->toBe("  Bonjour \n");
+});
+
 it('saves a blank translation as empty', function () {
     $id = addMessage('Home', ['fr' => 'Accueil']);
     $this->actingAs(userWith([Translate::SAVE_TRANSLATIONS_PERMISSION]));

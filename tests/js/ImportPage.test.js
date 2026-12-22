@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { router } from '@inertiajs/vue3';
 import { showError } from '@craftcms/cp';
@@ -34,6 +34,40 @@ describe('the import page', () => {
     const importButton = wrapper.findAll('craft-button').find(button => button.text() === 'Import');
     await importButton.trigger('click');
     expect(router.post).toHaveBeenCalledWith(expect.stringContaining('translations-admin/import/import'), { category: 'site', file }, expect.anything());
+  });
+
+  it('imports the file chosen with the button in the chosen category, and keeps it after an error', async () => {
+    const categories = [...props.categories, { label: 'emails', value: 'emails' }];
+    const wrapper = mount(ImportPage, { props: { ...props, categories }, attachTo: document.getElementById('main') });
+    const [chooseButton, importButton] = wrapper.findAll('craft-button');
+    const input = wrapper.find('input[type=file]');
+    const file = new File(['Key,fr\nHome,Accueil'], 'translations.csv', { type: 'text/csv' });
+
+    const click = vi.spyOn(input.element, 'click');
+    await chooseButton.trigger('click');
+    expect(click).toHaveBeenCalled();
+    Object.defineProperty(input.element, 'files', { value: [file] });
+    await input.trigger('change');
+    expect(wrapper.find('.file-name').text()).toBe('translations.csv');
+
+    await wrapper.find('select').setValue('emails');
+    await importButton.trigger('click');
+    expect(router.post).toHaveBeenCalledWith(expect.stringContaining('translations-admin/import/import'), { category: 'emails', file }, expect.anything());
+
+    // Not twice
+    const { onStart, onSuccess, onFinish } = router.post.mock.lastCall[2];
+    onStart();
+    await importButton.trigger('click');
+    expect(importButton.attributes('disabled')).toBeDefined();
+    expect(router.post).toHaveBeenCalledTimes(1);
+
+    // An error only finishes the request: the file is kept to try again
+    onFinish();
+    await wrapper.vm.$nextTick();
+    expect(importButton.attributes('disabled')).toBeUndefined();
+    onSuccess();
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('.file-name').text()).toBe('No file chosen');
   });
 
   it('refuses a dropped file that is not a CSV file', async () => {

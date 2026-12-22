@@ -254,7 +254,8 @@ function pasteMessages () {
   font-variant-numeric: tabular-nums;
 }
 
-.translations-footer__ai {
+/* Not on the root element of the component */
+.translations-footer :deep(.translations-footer__ai) {
   padding-block-end: var(--c-spacing-sm);
 }
 

@@ -1,6 +1,7 @@
 <?php
 
 use CraftCms\Cms\Mcp\Attributes\RequiresPermission;
+use CraftCms\Cms\Mcp\CapabilityRegistry;
 use CraftCms\Cms\Mcp\McpActor;
 use CraftCms\Cms\User\Models\User;
 use Illuminate\Http\Request;
@@ -32,6 +33,12 @@ function mcpToolsSaver(array $permissions = []): User
 {
     return userWith([Translate::SAVE_TRANSLATIONS_PERMISSION, ...$permissions]);
 }
+
+it('registers the tools', function () {
+    $tools = app(CapabilityRegistry::class)->definitions()->getTools();
+
+    expect(array_keys($tools))->toContain('translations_overview', 'translations_search', 'translations_save');
+});
 
 it('lists the categories with their number of messages and empty translations, and the languages', function () {
     addMessage('Home', ['fr' => 'Accueil']);

@@ -170,6 +170,24 @@ describe('the save button', () => {
     await flushPromises();
 
     expect(wrapper.find('.conflict-yours').text()).toBe('Allô toi');
+
+    // Closed without choosing (e.g. with Escape): the change stays unsaved
+    await wrapper.findComponent({ name: 'Modal' }).vm.$emit('close');
+    expect(wrapper.find('.conflicts-modal').exists()).toBe(false);
+    expect(store.state.modifiedMessages).toEqual({ fr: { 1: 'Allô toi' } });
+  });
+
+  it('removes the messages someone else deleted meanwhile, and says their changes aren\'t saved', async () => {
+    setSourceMessages([sourceMessage(1, 'Hello'), sourceMessage(2, 'Deleted')]);
+    sendActionRequest.mockResolvedValue({ data: { success: true, conflicts: [], deleted: [2] } });
+    const { wrapper } = await mountSave({ fr: { 1: 'Bonjour', 2: 'Supprimé' } });
+
+    await wrapper.find('.save-button').trigger('click');
+    await flushPromises();
+
+    expect(store.state.lastSave.messages).toEqual({ fr: { 1: 'Bonjour' } });
+    expect(store.state.sourceMessages.map(s => s.id)).toEqual([1]);
+    expect(showError).toHaveBeenCalledWith(expect.stringContaining('deleted by someone else'));
   });
 
   it('keeps their translation, without the change', async () => {

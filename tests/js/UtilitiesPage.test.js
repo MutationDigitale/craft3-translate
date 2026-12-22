@@ -115,6 +115,9 @@ describe('the translation files', () => {
     expect(router.post).toHaveBeenLastCalledWith(expect.stringContaining('translations-admin/utilities/import'), { categories: ['site', 'emails'], languages: ['en', 'fr'] }, expect.any(Object));
 
     // Not while an action is running
+    router.post.mock.lastCall[2].onStart();
+    await flushPromises();
+    expect(['.parse-btn', '.php-import-btn', '.php-export-btn', '.ai-translate-btn'].filter(button => wrapper.find(button).attributes('disabled') === undefined)).toEqual([]);
     router.post.mock.lastCall[2].onFinish();
     await wrapper.find('.php-category-checkbox[value=site]').setValue(false);
     await wrapper.find('.php-language-checkbox[value=en]').setValue(false);
@@ -177,11 +180,13 @@ describe('the translation files', () => {
     expect(onlyPhpFiles.find('hr').exists()).toBe(false);
   });
 
-  it('keeps the choices after an action', async () => {
+  it('parses the templates for the chosen categories, and keeps the choices after an action', async () => {
     const { router } = await import('@inertiajs/vue3');
     const wrapper = mount(UtilitiesPage, { props: { title: 'Utilities', ai, categories, languages } });
 
+    await wrapper.find('.parse-category-checkbox[value=site]').setValue(false);
     await wrapper.find('.parse-btn').trigger('click');
+    expect(router.post).toHaveBeenLastCalledWith(expect.stringContaining('translations-admin/utilities/missing'), { categories: ['emails'] }, expect.any(Object));
     expect(router.post.mock.lastCall[2].preserveState).toBe(true);
   });
 });

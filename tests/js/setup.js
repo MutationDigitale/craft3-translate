@@ -5,6 +5,11 @@ import { copiedMessages, copiedMessagesCategory } from '../../assets/store/Trans
 
 enableAutoUnmount(afterEach);
 
+// Vue ignores an event older than its listener: the clock must not go back during a test (e.g. WSL2 syncing its clock)
+const now = Date.now.bind(Date);
+let lastNow = 0;
+Date.now = () => (lastNow = Math.max(lastNow, now()));
+
 // The downloaded files (not in jsdom)
 URL.createObjectURL = vi.fn(() => 'blob:translations');
 URL.revokeObjectURL = vi.fn();

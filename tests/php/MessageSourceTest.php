@@ -345,8 +345,7 @@ it('shows the page when a missing message can’t be saved, without adding it', 
     'invalid UTF-8' => ["Tri : \xE9"],
     // E.g. `%00`: PostgreSQL would cut it
     'a NUL character' => ["Search\0term"],
-    // Too long for MySQL and MariaDB: added on PostgreSQL
-])->skip(fn () => false);
+]);
 
 it('adds a missing message too long for MySQL and MariaDB only on PostgreSQL', function () {
     messageSourceAddMissing();

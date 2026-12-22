@@ -1,9 +1,15 @@
 <?php
 
+use CraftCms\Cms\Ai\Ai as CraftAi;
+use CraftCms\Cms\Ai\Settings as AiSettings;
+use CraftCms\Cms\Queue\Enums\JobStatus;
+use CraftCms\Cms\Queue\JobProgress;
 use CraftCms\Cms\Support\Facades\Ai;
-use Illuminate\Queue\Events\JobQueued;
-use Illuminate\Support\Facades\Event;
+use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\Support\Facades\Queue;
+use Laravel\Ai\AiServiceProvider;
+use Laravel\Ai\Prompts\AgentPrompt;
+use mutation\translate\ai\TranslationAgent;
 use mutation\translate\jobs\TranslateWithAiJob;
 use mutation\translate\services\AiTranslationService;
 use mutation\translate\Translate;
@@ -151,6 +157,25 @@ it('fails with the error of the AI provider when nothing is saved, rather than b
     expect(translation(Translate::getInstance()->sourceMessage->getSourceMessageId('site', 'Message 2'), 'fr'))->toBe('FR Message 2');
 });
 
+it('follows the jobs of a worker from the ID of the first one', function () {
+    config()->set('queue.default', 'database');
+    addEmptyMessages(AiTranslationService::BATCH_SIZE * 2 + 5);
+    $job = new TranslateWithAiJob('site', null, '', ['fr']);
+    // One batch for each job
+    $job->timeout = AiTranslationService::TIMEOUT;
+    $first = TranslateWithAiJob::dispatchTracked($job);
+
+    $this->artisan('queue:work --once');
+    $second = TranslateWithAiJob::currentUid($first);
+    $this->artisan('queue:work --once');
+    $third = TranslateWithAiJob::currentUid($first);
+
+    expect($this->ai->calls)->toBe(2)
+        ->and(array_unique([$first, $second, $third]))->toHaveCount(3)
+        // Waiting for the worker
+        ->and(app(JobProgress::class)->getProgress($third)?->status)->toBe(JobStatus::Pending);
+});
+
 it('follows the jobs from the ID of the first one', function () {
     cache()->put('translations-admin:ai-job-next:a', 'b');
     cache()->put('translations-admin:ai-job-next:b', 'c');
@@ -283,15 +308,26 @@ it('only translates the selected messages', function () {
         ->and(translation($other, 'fr'))->toBeNull();
 });
 
-it('listens once to the queued jobs, however many jobs it tracks', function () {
-    Queue::fake();
-    $job = fn () => new TranslateWithAiJob('site', null, '', ['fr']);
+it('translates with the AI of Craft, from the source language to the target language', function () {
+    // Craft's own service, with a provider that isn't called: the responses are faked by laravel/ai (its service provider
+    // isn't discovered in the tests)
+    $this->app->register(AiServiceProvider::class);
+    $this->app->forgetInstance(CraftAi::class);
+    Ai::clearResolvedInstance(CraftAi::class);
+    expect(AiTranslationService::isAvailable())->toBeFalse();
+    config()->set('ai.providers', ['test' => ['driver' => 'openai', 'key' => 'test']]);
+    app(AiSettings::class)->defaults = ['text' => ['provider' => 'test', 'model' => 'test-model']];
+    expect(AiTranslationService::isAvailable())->toBeTrue();
+    $id = addMessage('Home', ['fr' => 'Accueil']);
+    TranslationAgent::fake([['translations' => [['id' => $id, 'translation' => 'Home page']]]]);
 
-    TranslateWithAiJob::dispatchTracked($job());
-    $listeners = count(Event::getListeners(JobQueued::class));
-    TranslateWithAiJob::dispatchTracked($job());
-    TranslateWithAiJob::dispatchTracked($job());
+    $result = app(AiTranslationService::class)->translate('site', null, 'fr', ['en-US']);
 
-    expect(Event::getListeners(JobQueued::class))->toHaveCount($listeners);
-    Queue::assertPushed(TranslateWithAiJob::class, 3);
+    expect($result)->toMatchArray(['translated' => 1, 'failed' => 0, 'error' => null])
+        ->and(translation($id, 'en-US'))->toBe('Home page');
+    TranslationAgent::assertPrompted(fn (AgentPrompt $prompt) => str_contains($prompt->prompt, 'Accueil')
+        && $prompt->timeout === AiTranslationService::TIMEOUT
+        && str_contains($prompt->agent->instructions(), 'from French (fr) to English (United States) (en-US)')
+        // The response read by the service
+        && array_keys($prompt->agent->schema(new JsonSchemaTypeFactory)) === ['translations']);
 });

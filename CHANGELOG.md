@@ -6,7 +6,7 @@
 > This is a beta release for Craft 6 (currently in beta): it requires Craft 6.0.0-beta.3 or later, and PHP 8.5.
 >
 > - Updating from 4.3.0 or earlier: read the Important notes of 4.4.0 too, the update makes the same permission and GraphQL changes. When updating from 4.4.0, the users and groups keep the category and language permissions they have
-> - Move the config file from `config/translations-admin.php` to `config/craft/translations-admin.php`: the old file isn't read anymore
+> - Move the config file from `config/translations-admin.php` to `config/craft/translations-admin.php` before running the migrations: the old file isn't read anymore, and the update gives the users and groups access to the categories of the settings
 > - Modules using the plugin's PHP API need to be updated: its events, models and services changed (see Removed)
 > - Check the messages without a translation: instead of showing the message, they now fall back to the PHP translation files of the `site` category, to the parent language (e.g. `fr-CA` to `fr`), then to the base language of `APP_FALLBACK_LOCALE` (e.g. `en`), see Changed
 
@@ -19,7 +19,7 @@
   - The translations run in the queue, and only fill the empty translations unless the existing ones are replaced
   - Their progress is shown on the page that queued them, and the messages page shows the new translations once they're done (the unsaved changes are kept)
   - Add the "Translate with AI" permission
-  - A translation whose HTML differs from the text's isn't saved: without the "Save HTML in translations" permission it keeps the same tags exactly, with it the same kinds of tags without new scripts
+  - A translation whose HTML differs from the text's isn't saved: without the "Save HTML in translations" permission it keeps the same tags exactly, with it the same tags and attributes, where only the texts of some attributes can be translated (e.g. `alt` and `title`)
 - Craft's AI assistant can also use the MCP tools of 4.4.0 (`translations_overview`, `translations_search` and `translations_save`), and saving translations with them needs the user's approval
 - The "Parse templates" utility and the "Add missing translations from templates only" setting also find the translations of the Blade templates (e.g. `{{ t('Home', category: 'site') }}`)
 - Add a `templatePaths` setting (in the config file), for the additional folders of templates the "Parse templates" utility parses
@@ -92,6 +92,7 @@
 - Remove the "Delete all database translations" utility: delete the messages of a category on the messages page, or all of them with `php craft translations-admin/utilities/delete`
 
 ### Fixed
+- Fix the CSV import ignoring the chosen category after a first import, and importing the file in the category of the previous one
 - Fix Shift-click on the messages page replacing the selection with the range: it now adds the range to the selection, or removes it when unchecking
 - Fix the queue jobs of a long-running worker (e.g. `php craft queue/listen`) translating with the database translations of when the worker read them: each job reads them again
 

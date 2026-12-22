@@ -143,7 +143,9 @@ it('only adds the messages of the categories the user can access with the utilit
     Translate::getInstance()->getSettings()->templatePaths = [__DIR__.'/fixtures/parse'];
     $user = userWith([Translate::PARSE_TEMPLATES_PERMISSION, Translate::PHP_TRANSLATION_FILES_PERMISSION, ONLY_SOME_CATEGORIES, PermissionHelper::categoryPermission('other')]);
 
-    $this->actingAs($user)->postJson(actionUrl('utilities/missing'))->assertSuccessful();
+    $this->actingAs($user)->postJson(actionUrl('utilities/missing'))
+        ->assertOk()
+        ->assertJson(['message' => '2 translation(s) imported.']);
 
     expect(templateParserMessages('site'))->toBe([])
         ->and(templateParserMessages('other'))->toBe(['Parse named', 'Parse positional']);

@@ -58,9 +58,13 @@ it('only imports the languages the user can save', function () {
         PermissionHelper::languagePermission('fr'),
     ]));
 
-    importCsv("Key,fr,en-US\nHome,Maison,House\n")->assertSessionHasNoErrors();
+    importCsv("Key,fr,en-US\nHome,Maison,House\nContact,Nous joindre,Contact us\n")->assertSessionHasNoErrors();
     expect(translation($id, 'fr'))->toBe('Maison')
         ->and(translation($id, 'en-US'))->toBe('Home');
+    // Also in a new message
+    $newId = Translate::getInstance()->sourceMessage->getSourceMessageId('site', 'Contact');
+    expect(translation($newId, 'fr'))->toBe('Nous joindre')
+        ->and(translation($newId, 'en-US'))->toBeNull();
 
     importCsv("Key,en-US\nHome,House\n")->assertSessionHasErrors('file');
 });

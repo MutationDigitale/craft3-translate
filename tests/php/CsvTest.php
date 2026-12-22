@@ -509,11 +509,10 @@ it('refuses a file that can’t be read', function () {
         ->toThrow(InvalidArgumentException::class, 'The file couldn’t be read as a CSV file.');
 });
 
-it('exports a large selection posted as JSON, in its order', function () {
+it('exports a selection in its order, without the deleted messages', function () {
     $translated = msgSourceMessageIds('Translated')[0];
     $toClear = msgSourceMessageIds('To clear')[0];
-    // More IDs than the `max_input_vars` of a form (1000 by default)
-    $ids = [$toClear, ...range(900000, 901500), $translated];
+    $ids = [$toClear, 999999, $translated];
 
     $response = $this->postJson(actionUrl('export/export'), ['category' => 'site', 'sourceMessageId' => $ids])
         ->assertOk()

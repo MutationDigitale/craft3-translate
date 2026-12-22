@@ -208,7 +208,7 @@ describe('the export button', () => {
 });
 
 describe('the New message dialog', () => {
-  it('adds with Ctrl/Cmd + Enter, not with an empty message, and closes with Cancel', async () => {
+  it('adds with Ctrl/Cmd + Enter, not with an empty message, and closes with Cancel or Escape', async () => {
     store.commit('setCategory', 'site');
     sendActionRequest.mockResolvedValue({ data: { success: true, sourceMessage: sourceMessage(1, 'Hello') } });
     const { wrapper } = mountComponent(TranslationsToolbar, { addPermission: true });
@@ -221,13 +221,20 @@ describe('the New message dialog', () => {
     await wrapper.find('.new-message-input').trigger('keydown', { key: 'Enter', ctrlKey: true });
     expect(sendActionRequest).not.toHaveBeenCalled();
 
-    await wrapper.find('.new-message-input').setValue('Hello');
-    await wrapper.find('.new-message-input').trigger('keydown', { key: 'Enter', metaKey: true });
-    await flushPromises();
-    expect(sendActionRequest).toHaveBeenCalledTimes(1);
+    for (const modifier of ['ctrlKey', 'metaKey']) {
+      sendActionRequest.mockClear();
+      await openDialog(wrapper);
+      await wrapper.find('.new-message-input').setValue('Hello');
+      await wrapper.find('.new-message-input').trigger('keydown', { key: 'Enter', [modifier]: true });
+      await flushPromises();
+      expect(sendActionRequest, modifier).toHaveBeenCalledTimes(1);
+    }
 
     await openDialog(wrapper);
     await wrapper.find('.new-message-cancel').trigger('click');
+    expect(wrapper.find('.new-message-modal').exists()).toBe(false);
+    await openDialog(wrapper);
+    await wrapper.findComponent({ name: 'Modal' }).vm.$emit('close');
     expect(wrapper.find('.new-message-modal').exists()).toBe(false);
   });
 
@@ -243,9 +250,11 @@ describe('the New message dialog', () => {
     await wrapper.find('.new-message-input').setValue('Hello {name}');
     expect(wrapper.find('.new-message-modal__warning').exists()).toBe(false);
   });
+});
 
-  it('is not shown without the permission to add', () => {
-    const { wrapper } = mountComponent(TranslationsToolbar, { savePermission: true });
-    expect(wrapper.find('.new-message-btn').exists()).toBe(false);
+describe('the buttons', () => {
+  it.each([['addPermission', '.new-message-btn'], ['savePermission', '.save-button'], ['exportPermission', '.export-btn']])('are only shown with their permission: %s', (permission, button) => {
+    const { wrapper } = mountComponent(TranslationsToolbar, { [permission]: true });
+    expect(['.new-message-btn', '.save-button', '.export-btn'].filter(selector => wrapper.find(selector).exists())).toEqual([button]);
   });
 });

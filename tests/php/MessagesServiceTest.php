@@ -103,6 +103,16 @@ it('saves translations, blank ones as null, and returns whether all of them were
         ->and(msgStoredTranslation('Without rows', 'en-US'))->toBeFalse();
 });
 
+it('updates the date of the translations it saves', function () {
+    $id = msgInsertRaw('site', 'Home', ['fr' => 'Accueil', 'fr-CA' => 'Accueil'], '2020-01-01 00:00:00');
+
+    Translate::getInstance()->messages->saveTranslations(['fr' => [$id => 'Maison']]);
+
+    $dates = DB::table(Message::TABLE)->where('id', $id)->pluck('dateUpdated', 'language');
+    expect($dates['fr'])->toBeGreaterThan('2020-01-01 00:00:00')
+        ->and($dates['fr-CA'])->toBe('2020-01-01 00:00:00');
+});
+
 it('saves translations that the database message source reads at once', function () {
     $id = addMessage('Home', ['fr' => 'Accueil']);
     $reader = app(DbMessageReader::class);

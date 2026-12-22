@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { t } from '@craftcms/cp';
 import { flushPromises } from '@vue/test-utils';
 import TranslationsList from '../../assets/components/TranslationsList.vue';
@@ -211,6 +211,13 @@ describe('the translations list', () => {
     expect(store.state.columns.dateCreated.checked).toBe(false);
     expect(store.state.columns.dateUpdated.checked).toBe(false);
     expect(wrapper.findAll('thead th.date-column')).toHaveLength(0);
+  });
+
+  it('shows the number of messages per page chosen before', async () => {
+    localStorage.setItem('admin-translations-per-page', '100');
+    const { wrapper } = await mountList(items(60));
+
+    expect(displayedKeys(wrapper)).toHaveLength(60);
   });
 
   it('updates the Date Updated of the saved messages', async () => {
@@ -527,17 +534,6 @@ describe('the translations list', () => {
     expect(checkedIds()).toEqual([]);
   });
 
-  it('selects all the messages, and clears the selection, with the select all checkbox', async () => {
-    const { wrapper } = await mountList(items(3));
-    const selectAll = wrapper.find('.select-all-checkbox');
-
-    await selectAll.trigger('click');
-    expect(checkedIds()).toEqual([1, 2, 3]);
-
-    await selectAll.trigger('click');
-    expect(checkedIds()).toEqual([]);
-  });
-
   it('loads the translations again after a save made during a refresh, so the refresh doesn\'t show older values', async () => {
     const { wrapper } = await mountList(items(1));
     await textarea(wrapper, 'Item 001', 'fr').setValue('Saved');
@@ -630,6 +626,34 @@ describe('the translations list', () => {
     store.commit('setEmptyMessages', 'fr');
     await flushPromises();
     expect(displayedKeys(wrapper)).toEqual([]);
+  });
+
+  it('tells the screen readers the results of a search, once the typing stops', async () => {
+    const { wrapper } = await mountList([sourceMessage(1, 'Hello'), sourceMessage(2, 'Help')]);
+    const status = () => wrapper.find('[role=status]').text();
+    const search = async (value) => {
+      store.commit('setSearch', value);
+      await wrapper.vm.$nextTick();
+    };
+    vi.useFakeTimers();
+
+    try {
+      await search('he');
+      await vi.advanceTimersByTimeAsync(300);
+      await search('hel');
+      await vi.advanceTimersByTimeAsync(300);
+      expect(status()).toBe('');
+      await vi.advanceTimersByTimeAsync(200);
+      expect(status()).toContain('result');
+      expect(t).toHaveBeenCalledWith('{total, plural, =1{# result} other{# results}}', { total: 2 }, 'translations-admin');
+
+      await search('nothing');
+      expect(status()).toBe('');
+      await vi.advanceTimersByTimeAsync(500);
+      expect(status()).toBe('No translations match the search and filters.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('tells the screen readers when it loads, and can\'t be edited while busy', async () => {

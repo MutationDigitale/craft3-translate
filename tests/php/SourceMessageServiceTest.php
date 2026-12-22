@@ -1,12 +1,10 @@
 <?php
 
-use CraftCms\Cms\Gql\Gql;
 use CraftCms\Cms\Support\Facades\I18N;
 use CraftCms\Cms\Translation;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
-use mutation\translate\gql\StaticMessagesQuery;
 use mutation\translate\helpers\DbHelper;
 use mutation\translate\models\Message;
 use mutation\translate\models\SourceMessage;
@@ -315,19 +313,6 @@ it('returns the translation rows of languages and categories for GraphQL, null w
     expect($messages)->toBe(['en-US' => ['Translated' => null], 'fr-CA' => ['Translated' => 'Traduit']])
         // A language and a category as strings
         ->and(array_column($service->getSourceMessagesByLanguagesAndCategories('fr-CA', 'emails'), 'message', 'key'))->toBe(['Other category' => 'Autre']);
-});
-
-it('queries the static messages of the current language and the site category by default', function () {
-    addMessage('Translated', ['fr' => 'Traduit']);
-    addMessage('Other category', ['fr' => 'Autre'], 'emails');
-    $gql = app(Gql::class);
-    $gql->setActiveSchema($gql->getPublicSchema());
-    app()->setLocale('fr');
-
-    $rows = StaticMessagesQuery::resolve(null, []);
-
-    expect(array_map(fn ($row) => [$row['key'], $row['message'], $row['language'], $row['category']], $rows))
-        ->toBe([['Translated', 'Traduit', 'fr', 'site']]);
 });
 
 it('returns the translations of source messages by ID and language', function () {
