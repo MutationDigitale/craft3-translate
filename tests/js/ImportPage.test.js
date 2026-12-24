@@ -36,7 +36,7 @@ describe('the import page', () => {
     expect(router.post).toHaveBeenCalledWith(expect.stringContaining('translations-admin/import/import'), { category: 'site', file }, expect.anything());
   });
 
-  it('imports the file chosen with the button in the chosen category, and keeps it after an error', async () => {
+  it('imports the file chosen with the button in the chosen category, and clears it once sent', async () => {
     const categories = [...props.categories, { label: 'emails', value: 'emails' }];
     const wrapper = mount(ImportPage, { props: { ...props, categories }, attachTo: document.getElementById('main') });
     const [chooseButton, importButton] = wrapper.findAll('craft-button');
@@ -55,19 +55,24 @@ describe('the import page', () => {
     expect(router.post).toHaveBeenCalledWith(expect.stringContaining('translations-admin/import/import'), { category: 'emails', file }, expect.anything());
 
     // Not twice
-    const { onStart, onSuccess, onFinish } = router.post.mock.lastCall[2];
+    const { onStart, onFinish } = router.post.mock.lastCall[2];
     onStart();
     await importButton.trigger('click');
     expect(importButton.attributes('disabled')).toBeDefined();
     expect(router.post).toHaveBeenCalledTimes(1);
 
-    // An error only finishes the request: the file is kept to try again
+    // Also after an error: the file has to be chosen again, the browsers can't send it once it's changed
     onFinish();
     await wrapper.vm.$nextTick();
-    expect(importButton.attributes('disabled')).toBeUndefined();
-    onSuccess();
-    await wrapper.vm.$nextTick();
     expect(wrapper.find('.file-name').text()).toBe('No file chosen');
+    expect(wrapper.find('select').element.value).toBe('emails');
+
+    // The fixed file, chosen again
+    const fixedFile = new File(['Key,fr\nHome,Accueil!'], 'translations.csv', { type: 'text/csv' });
+    drop(wrapper.find('.file-input').element, fixedFile);
+    await wrapper.vm.$nextTick();
+    await importButton.trigger('click');
+    expect(router.post.mock.lastCall[1]).toEqual({ category: 'emails', file: fixedFile });
   });
 
   it('refuses a dropped file that is not a CSV file', async () => {

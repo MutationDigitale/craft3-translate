@@ -10,6 +10,8 @@ it('detects HTML, also a tag made by the ICU syntax', function (string $text, bo
     ['<b>Hello</b>', true],
     ['<!-- comment -->', true],
     ['{count, plural, other{<}}img src=x>', true],
+    ['{count,choice,0#a<|9999#b}img src=x>', true],
+    ['1 <| 2', false],
     ['<{tag}>', true],
 ]);
 
@@ -41,6 +43,7 @@ it('needs the same tags exactly in exact mode', function () use ($text) {
 });
 
 it('compares comments and ICU tags as written', function () {
+    expect(HtmlHelper::hasSameTags('{n,choice,0#a<|9#b}b>', '{n,choice,0#a<|9#b}img src=/x>'))->toBeFalse();
     expect(HtmlHelper::hasSameTags('x <!-- a --> <{tag}>', 'y <!-- a --> <{tag}>', exact: false))->toBeTrue()
         ->and(HtmlHelper::hasSameTags('x <!-- a -->', 'y <!-- b -->', exact: false))->toBeFalse();
 });

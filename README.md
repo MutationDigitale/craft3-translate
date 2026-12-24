@@ -30,6 +30,8 @@ This plugin adds a control panel interface for your clients to edit your static 
 
 This plugin requires Craft CMS 6.0.0-beta.3 or later and PHP 8.5 or later. For Craft CMS 5, use the 4.x versions.
 
+On a MySQL server, the backups need MySQL's own `mysqldump`, not MariaDB's (check it with `mysqldump --version`): MySQL can't restore a backup made with MariaDB's, because it includes the values of a column that the database generates.
+
 ## Installation
 
 Install the plugin by command line (the Craft 6 versions are in beta):
@@ -122,7 +124,7 @@ The plugin adds a **Translate static messages** task to the AI settings of Craft
 - In the messages page, select messages (or all the results of the category), then **Actions → Translate with AI…**. Choose the language to translate from (or the messages themselves, their keys), and the languages to translate to. Only the empty translations are filled, unless **Replace the existing translations** is checked.
 - In the utilities, **Translate empty messages with AI** translates the messages without a translation in the chosen categories and languages (all the categories by default).
 
-The translations run in the queue, in batches of 20 messages, and are saved as they're translated (the queue needs to run, e.g. with `php artisan queue:work`). Like Craft's batched jobs, a job queues another one for the remaining messages after a few minutes. The placeholders (e.g. `{name}`) and the ICU syntax are kept: a translation whose placeholders differ from the text's isn't saved. Neither is a translation whose HTML differs from the text's: without the **Save HTML in translations** permission, it must keep the same tags exactly; with it, the same tags and attributes, where only the texts of the `alt`, `title`, `aria-label` and `placeholder` attributes can be translated. Users need the **Translate with AI** permission (and the permissions of the categories and languages); the AI provider can cost money.
+The translations run in the queue, in batches of 20 messages, and are saved as they're translated (the queue needs to run, e.g. with `php artisan queue:work`). Like Craft's batched jobs, a job queues another one for the remaining messages after a few minutes. The placeholders (e.g. `{name}`) and the ICU syntax are kept: a translation whose placeholders differ from the text's, or whose ICU syntax is invalid, isn't saved. Neither is a translation whose HTML differs from the text's: without the **Save HTML in translations** permission, it must keep the same tags exactly; with it, the same tags and attributes, where only the texts of the `alt`, `title`, `aria-label` and `placeholder` attributes can be translated. Users need the **Translate with AI** permission (and the permissions of the categories and languages); the AI provider can cost money.
 
 ## AI assistant and MCP
 

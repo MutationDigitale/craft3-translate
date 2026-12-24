@@ -88,8 +88,7 @@ class ImportController extends Controller
     }
 
     /**
-     * The error of an import, also as an error of the file: the page keeps the chosen file to try again (without an error,
-     * the redirect back would be a success for the page)
+     * The error of an import, also as an error of the file (without an error, the redirect back would be a success for the page)
      */
     private function importFailure(string $message): Response
     {

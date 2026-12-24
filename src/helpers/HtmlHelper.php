@@ -26,8 +26,8 @@ class HtmlHelper
     /**
      * Returns whether a translation contains HTML markup (a tag, a comment or a processing instruction).
      *
-     * With the ICU syntax, a `<` followed by an argument, the end of a branch or a quote can also become a tag once
-     * formatted (e.g. `{count, plural, other{<}}img …>` or `<{tag}>`), so these count as HTML too.
+     * With the ICU syntax, a `<` followed by an argument, the end of a branch (also the `|` of a choice) or a quote can also
+     * become a tag once formatted (e.g. `{count, plural, other{<}}img …>` or `<{tag}>`), so these count as HTML too.
      */
     public static function containsHtml(?string $translation): bool
     {
@@ -35,7 +35,7 @@ class HtmlHelper
             return false;
         }
 
-        $pattern = str_contains($translation, '{') ? '/<[a-zA-Z\/!?{}\']/' : '/<[a-zA-Z\/!?]/';
+        $pattern = str_contains($translation, '{') ? '/<[a-zA-Z\/!?{}|\']/' : '/<[a-zA-Z\/!?]/';
 
         return preg_match($pattern, $translation) === 1;
     }
@@ -70,7 +70,7 @@ class HtmlHelper
         // An element, until the ">" that isn't in a quoted attribute (e.g. `<a title="1>2" href="/">`), or like containsHtml(),
         // a comment or a "<" followed by an ICU argument, the end of a branch or a quote (e.g. `<{tag}>`), until the next ">"
         preg_match_all(
-            '/<\s*(\/?)\s*(?:([a-zA-Z][\w:-]*)((?:"[^"]*"|\'[^\']*\'|[^>"\'])*)|(!--|!|\?|[{}\'])([^>]*))>?/',
+            '/<\s*(\/?)\s*(?:([a-zA-Z][\w:-]*)((?:"[^"]*"|\'[^\']*\'|[^>"\'])*)|(!--|!|\?|[{}|\'])([^>]*))>?/',
             $text,
             $matches,
             PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL,

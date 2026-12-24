@@ -7,6 +7,8 @@ use CraftCms\Cms\Ai\Exceptions\AiUnavailableException;
 use CraftCms\Cms\Support\Facades\Ai;
 use CraftCms\Cms\Translation\Locale;
 use Illuminate\Support\Facades\Log;
+use IntlException;
+use MessageFormatter;
 use mutation\translate\ai\TranslateMessagesTask;
 use mutation\translate\ai\TranslationAgent;
 use mutation\translate\helpers\HtmlHelper;
@@ -124,7 +126,7 @@ class AiTranslationService
                 if ($canContinue !== null && $done > 0 && ! $canContinue()) {
                     return ['translated' => $translated, 'failed' => $failed, 'remaining' => $remaining, 'error' => $this->lastError];
                 }
-                $translations = $this->translateBatch($agent, $batch, $allowHtml);
+                $translations = $this->translateBatch($agent, $batch, $targetLanguage, $allowHtml);
                 // Without overwrite, not the translations someone filled while the AI was translating them (neither translated nor
                 // failed)
                 $translated += count($this->messages->saveLanguageTranslations($targetLanguage, $translations, $overwrite));
@@ -183,7 +185,7 @@ class AiTranslationService
      *
      * @throws AiUnavailableException
      */
-    private function translateBatch(TranslationAgent $agent, array $texts, bool $allowHtml): array
+    private function translateBatch(TranslationAgent $agent, array $texts, string $targetLanguage, bool $allowHtml): array
     {
         $prompt = json_encode(
             array_map(fn ($id, $text) => ['id' => $id, 'text' => $text], array_keys($texts), $texts),
@@ -219,10 +221,17 @@ class AiTranslationService
 
                 continue;
             }
-            // Not HTML the text doesn't have: the other texts of the batch could ask the AI to add some (e.g. an <img> with
+            // Not an ICU syntax that lost a brace or a plural branch: the site would show it as it is
+            if ($placeholders !== [] && self::isValidIcu($texts[$id], $targetLanguage) && ! self::isValidIcu($translation, $targetLanguage)) {
+                Log::info("The AI translation of the \"{$texts[$id]}\" message wasn't saved, its ICU syntax is invalid: {$translation}");
+
+                continue;
+            }
+            // Not HTML the text doesn't have, or without the text's HTML: the other texts of the batch could ask the AI to add some (e.g. an <img> with
             // an onerror). Without the HTML permission, exactly the tags of the text; with it, the same tags and attributes,
             // where only the texts of some attributes can be translated (e.g. an alt).
-            if (HtmlHelper::containsHtml($translation) && (! HtmlHelper::containsHtml($texts[$id]) || ! HtmlHelper::hasSameTags($texts[$id], $translation, exact: ! $allowHtml))) {
+            $hasHtml = HtmlHelper::containsHtml($texts[$id]);
+            if (HtmlHelper::containsHtml($translation) !== $hasHtml || ($hasHtml && ! HtmlHelper::hasSameTags($texts[$id], $translation, exact: ! $allowHtml))) {
                 Log::info("The AI translation of the \"{$texts[$id]}\" message wasn't saved, its HTML differs: {$translation}");
 
                 continue;
@@ -231,6 +240,15 @@ class AiTranslationService
         }
 
         return $translations;
+    }
+
+    private static function isValidIcu(string $text, string $language): bool
+    {
+        try {
+            return MessageFormatter::create($language, $text) !== null;
+        } catch (IntlException) {
+            return false;
+        }
     }
 
     /**

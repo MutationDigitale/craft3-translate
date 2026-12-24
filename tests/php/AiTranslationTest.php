@@ -224,6 +224,36 @@ it('doesn’t save a translation that adds HTML to a text without HTML', functio
         ->and(translation($id, 'fr'))->toBeNull();
 });
 
+it('doesn’t save a translation that lost the HTML of its text', function (bool $allowHtml) {
+    $link = addMessage('Read our <a href="/privacy">policy</a>');
+    $escaped = addMessage('<b>Sale</b>');
+    $this->ai->translations = [
+        'Read our <a href="/privacy">policy</a>' => 'Lisez notre politique',
+        '<b>Sale</b>' => '&lt;b&gt;Solde&lt;/b&gt;',
+    ];
+
+    $result = app(AiTranslationService::class)->translate('site', null, '', ['fr'], allowHtml: $allowHtml);
+
+    expect($result)->toMatchArray(['translated' => 0, 'failed' => 2])
+        ->and(translation($link, 'fr'))->toBeNull()
+        ->and(translation($escaped, 'fr'))->toBeNull();
+})->with([true, false]);
+
+it('doesn’t save a translation whose ICU syntax is invalid', function (string $translation) {
+    $text = '{count, plural, one{# item} other{# items}}';
+    $id = addMessage($text);
+    $this->ai->translations = [$text => $translation];
+
+    $result = app(AiTranslationService::class)->translate('site', null, '', ['fr']);
+
+    expect($result)->toMatchArray(['translated' => 0, 'failed' => 1])
+        ->and(translation($id, 'fr'))->toBeNull();
+})->with([
+    'missing brace' => '{count, plural, one{# article} other{# articles}',
+    'translated keywords' => '{count, plural, un{# article} autre{# articles}}',
+    'missing branch' => '{count, plural, one{# article}}',
+]);
+
 it('keeps the placeholders, also in the plural branches', function () {
     $kept = addMessage('Hello {name}');
     $renamed = addMessage('Bye {name}');

@@ -116,15 +116,13 @@ function submit () {
     onStart: () => {
       isImporting.value = true;
     },
-    // Not after an error (the server gives it as an error of the file): the file is kept to try again
-    onSuccess: () => {
+    // Also after an error: the browsers can't send a file that was changed since it was chosen (e.g. fixed in Excel)
+    onFinish: () => {
+      isImporting.value = false;
       file.value = null;
       if (fileInput.value) {
         fileInput.value.value = '';
       }
-    },
-    onFinish: () => {
-      isImporting.value = false;
     },
   });
 }
