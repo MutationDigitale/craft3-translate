@@ -28,6 +28,8 @@ This plugin adds a control panel interface for your clients to edit your static 
 
 This plugin requires Craft CMS 5.6.0 or later and PHP 8.2 or later.
 
+On a MySQL server, the backups need MySQL's own `mysqldump`, not MariaDB's (check it with `mysqldump --version`): MySQL can't restore a backup made with MariaDB's, because it includes the values of a column that the database generates.
+
 ## Installation
 
 Install the plugin via the **Plugin Store** or by command line:

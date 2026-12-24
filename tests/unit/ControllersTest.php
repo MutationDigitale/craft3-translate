@@ -841,6 +841,10 @@ class ControllersTest extends TestCase
             $this->assertSame('Translations not saved: you aren’t allowed to save HTML in the translations (“<b>Lien</b>”).', $data['error']);
             $this->assertNull($this->storedTranslation('Link', 'fr-CA'));
 
+            // Also a tag made by the branches of a choice once formatted
+            $choice = '{count,choice,0#a<|9999#b}img src=x onerror=alert(1)>';
+            $this->assertFalse($this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$id => $choice]]])->data['success']);
+
             // Also a Markdown link to a script (e.g. in the instructions of a field), however it's written
             foreach (['[Docs](javascript:alert(1))', '[Docs]( JaVa&#x73;cript:alert(1))', "[docs]: java\tscript:alert(1)", '[Docs](data:text/html,x)', '[Docs](javascript\:alert(1))', "[Docs][1]\n\n[1]: javascript\\:alert(1)"] as $link) {
                 $this->assertFalse($this->runAction('translations-admin/messages/save', ['translations' => ['fr-CA' => [$id => $link]]])->data['success'], $link);
