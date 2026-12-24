@@ -35,8 +35,10 @@
              v-model="search">
     </div>
     <div>
-      <button type="button" class="btn menubtn" data-icon="sliders" :aria-label="t('Columns')">{{ t('Columns') }}</button>
-      <div class="menu translations-menu">
+      <!-- A disclosure menu of Craft: the other menus only have options, their checkboxes can't be reached with the keyboard -->
+      <button type="button" class="btn menubtn" data-icon="sliders" data-disclosure-trigger aria-controls="translations-columns-menu"
+              :aria-label="t('Columns')">{{ t('Columns') }}</button>
+      <div id="translations-columns-menu" class="menu menu--disclosure translations-menu">
         <ul class="padded checkbox-menu">
           <li v-for="language in languages" :key="language.id" class="checkbox-menu-item">
             <input :id="`language-checkbox-${language.id}`"

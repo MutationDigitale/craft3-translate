@@ -40,6 +40,8 @@
 ### Fixed
 - Fix the CSV import ignoring the chosen category after a first import, and importing the file in the category of the previous one
 - Fix Shift-click on the messages page replacing the selection with the range: it now adds the range to the selection, or removes it when unchecking
+- Fix the checkboxes of the Columns menu on the messages page, which couldn't be reached with the keyboard
+- Fix the `staticMessages` GraphQL query without a `language` using the user's language in GraphiQL, which could then be cached for the site: it's now the language of the current site
 - Fix the queue jobs of a long-running worker (e.g. `php craft queue/listen`) translating with the database translations of when the worker read them: each job reads them again
 
 ## 4.3.0 - 2026-12-01

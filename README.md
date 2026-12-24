@@ -147,7 +147,7 @@ Query static messages this way:
 }
 ```
 
-The languages default to the current language, and the categories to `site`. Only the categories of the settings and the site languages are returned, and only the existing translations, `message` is `null` when a translation is empty.
+The languages default to the language of the current site, and the categories to `site`. Only the categories of the settings and the site languages are returned, and only the existing translations, `message` is `null` when a translation is empty.
 
 When the translations change, every cached GraphQL result is cleared by default. Set **GraphQL cache invalidation** to `staticMessages` to clear only the cached results with a `staticMessages` query (they're tagged `translations-admin:staticMessages`). The missing translations added when the pages are visited, or by the "Parse templates" utility, only clear the cached `staticMessages` results, whatever the setting: they have no translation yet, so the other results don't change.
 

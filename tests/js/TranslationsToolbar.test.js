@@ -10,6 +10,14 @@ async function add (wrapper, message) {
   await flushPromises();
 }
 
+it('has the checkboxes of the Columns in a disclosure menu of Craft, reachable with the keyboard', () => {
+  const { wrapper } = mountComponent(TranslationsToolbar);
+  const button = wrapper.find('[data-disclosure-trigger]');
+
+  expect(button.text()).toBe('Columns');
+  expect(wrapper.find(`#${button.attributes('aria-controls')}.menu--disclosure input[type=checkbox]`).exists()).toBe(true);
+});
+
 describe('adding a message', () => {
   it('sends the message as JSON and adds it to the list', async () => {
     store.commit('setCategory', 'site');

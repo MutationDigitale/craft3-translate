@@ -12,7 +12,7 @@ class StaticMessageArguments
             'language' => [
                 'name' => 'language',
                 'type' => Type::listOf(Type::string()),
-                'description' => 'Determines which language(s) the static messages should be queried in. Defaults to the current (requested) language.',
+                'description' => 'Determines which language(s) the static messages should be queried in. Defaults to the language of the current (requested) site.',
             ],
             'category' => [
                 'name' => 'category',

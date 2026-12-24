@@ -294,8 +294,8 @@ class SourceMessageServiceTest extends TestCase
     public function testGraphqlDefaultArguments(): void
     {
         $this->staticMessagesSchema();
-        $this->plugin()->messages->addMessage('Translated', 'site', ['fr-CA' => 'Traduit']);
-        $this->plugin()->messages->addMessage('Other category', 'other', ['fr-CA' => 'Autre']);
+        $this->plugin()->messages->addMessage('Translated', 'site', ['fr-CA' => 'Traduit', 'en-US' => 'English']);
+        $this->plugin()->messages->addMessage('Other category', 'other', ['en-US' => 'Other']);
         $language = Craft::$app->language;
         Craft::$app->language = 'fr-CA';
 
@@ -305,8 +305,9 @@ class SourceMessageServiceTest extends TestCase
             Craft::$app->language = $language;
         }
 
-        // The current language and the site category
-        $this->assertSame([['Translated', 'Traduit', 'fr-CA', 'site']], array_map(fn($row) => [$row['key'], $row['message'], $row['language'], $row['category']], $rows));
+        // The site category, in the language of the site: not the one of the user of the control panel (e.g. in GraphiQL),
+        // whose results would be cached for the site
+        $this->assertSame([['Translated', 'English', 'en-US', 'site']], array_map(fn($row) => [$row['key'], $row['message'], $row['language'], $row['category']], $rows));
     }
 
     public function testGraphqlQuery(): void

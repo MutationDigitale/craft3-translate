@@ -43,7 +43,8 @@ class StaticMessageResolver
         // Only the categories of the settings and the site languages, before they're queried: the lists can be of any length.
         // In any case, like MySQL compared them before (e.g. `fr-ca` for `fr-CA`).
         $categories = self::matching(Translate::getInstance()->settings->getCategories(), (array)($args['category'] ?? 'site'));
-        $languages = self::matching(LocaleHelper::getSiteLocaleIds(), (array)($args['language'] ?? Craft::$app->language));
+        // The language of the site by default, not the user's (in GraphiQL): Craft caches the results by site
+        $languages = self::matching(LocaleHelper::getSiteLocaleIds(), (array)($args['language'] ?? Craft::$app->getSites()->getCurrentSite()->language));
 
         // A schema of a user (Craft 5.12 and later): only the categories they can access (see the category permissions),
         // when they can still access the control panel
