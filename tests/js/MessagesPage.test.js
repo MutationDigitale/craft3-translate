@@ -135,6 +135,40 @@ describe('the messages page', () => {
     expect(remembered).toMatchObject({ search: 'home', sortProperty: 'message', sortDirection: 'desc' });
   });
 
+  it('keeps the search and the sort when choosing another category, not when coming back from another page', async () => {
+    const main = document.getElementById('main');
+    const wrapper = mount(MessagesPage, { props, attachTo: main });
+    store.commit('setSearch', 'home');
+    store.commit('setSort', { property: 'dateCreated', direction: 'desc' });
+    await flushPromises();
+    // The page of the other category is created right after this one is removed
+    wrapper.unmount();
+    const emails = mount(MessagesPage, { props: { ...props, category: 'emails' }, attachTo: main });
+    expect(store.state).toMatchObject({ category: 'emails', search: 'home', sortProperty: 'dateCreated', sortDirection: 'desc' });
+
+    emails.unmount();
+    await flushPromises();
+    mount(MessagesPage, { props, attachTo: main });
+    expect(store.state).toMatchObject({ search: '', sortProperty: 'message', sortDirection: 'asc' });
+  });
+
+  it('keeps the search and the sort when choosing another category, not when coming back from another page', async () => {
+    const main = document.getElementById('main');
+    const wrapper = mount(MessagesPage, { props, attachTo: main });
+    store.commit('setSearch', 'home');
+    store.commit('setSort', { property: 'dateCreated', direction: 'desc' });
+    await flushPromises();
+    // The page of the other category is created right after this one is removed
+    wrapper.unmount();
+    const emails = mount(MessagesPage, { props: { ...props, category: 'emails' }, attachTo: main });
+    expect(store.state).toMatchObject({ category: 'emails', search: 'home', sortProperty: 'dateCreated', sortDirection: 'desc' });
+
+    emails.unmount();
+    await flushPromises();
+    mount(MessagesPage, { props, attachTo: main });
+    expect(store.state).toMatchObject({ search: '', sortProperty: 'message', sortDirection: 'asc' });
+  });
+
   it('stops listening to the visits once left', () => {
     const removeListener = vi.fn();
     router.on.mockReturnValueOnce(removeListener);

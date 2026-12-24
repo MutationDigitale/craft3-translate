@@ -10,7 +10,7 @@
       </craft-checkbox>
       <div class="ai-modal__buttons">
         <craft-button type="button" class="ai-cancel" @click="emit('close')">{{ t('Cancel') }}</craft-button>
-        <craft-button type="submit" variant="primary" class="ai-submit" :disabled="targets.length === 0 || busy || null"
+        <craft-button type="submit" variant="primary" class="ai-submit" :disabled="targetLanguages.length === 0 || busy || null"
                       :loading="busy || null">{{ t('Translate') }}</craft-button>
       </div>
     </form>
@@ -36,6 +36,8 @@ const intro = computed(() => t('{count, plural, =1{The selected message is} othe
 
 const source = ref('');
 const targets = ref([]);
+// The source stays chosen as a target, for when another source is chosen
+const targetLanguages = computed(() => targets.value.filter(id => id !== source.value));
 // Only the empty translations are filled by default
 const overwrite = ref(false);
 
@@ -52,8 +54,8 @@ watch(() => props.open, (open) => {
 });
 
 function submit () {
-  if (targets.value.length > 0 && !props.busy) {
-    emit('submit', { sourceLanguage: source.value, targetLanguages: targets.value, overwrite: overwrite.value });
+  if (targetLanguages.value.length > 0 && !props.busy) {
+    emit('submit', { sourceLanguage: source.value, targetLanguages: targetLanguages.value, overwrite: overwrite.value });
   }
 }
 </script>

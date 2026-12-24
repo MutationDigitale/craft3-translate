@@ -13,6 +13,11 @@
   </CpContainer>
 </template>
 
+<script>
+// The search and the sort of the page being left, for the page of another category
+let leftPage = null;
+</script>
+
 <script setup>
 import { onBeforeUnmount, provide, reactive, ref, watch } from 'vue';
 import { router, useRemember } from '@inertiajs/vue3';
@@ -37,10 +42,18 @@ useAppLayout(() => ({ title: props.title }));
 // A new page: the store is kept by the control panel between its pages
 resetStore();
 
-// The search and the sort are kept in the history entry: Back and Forward create the page again, and restore them, like the
-// previous versions kept them when going back to a category
+// The search and the sort are kept in the history entry (Back and Forward create the page again, and restore them), and when
+// choosing another category
 // (a reactive object: Inertia returns a ref for a plain one)
-const remembered = useRemember(reactive({ search: '', sortProperty: DEFAULT_SORT.property, sortDirection: DEFAULT_SORT.direction }), 'translations-admin:messages');
+const { category: leftCategory, ...leftView } = leftPage ?? {};
+const remembered = useRemember(reactive({
+  search: '', sortProperty: DEFAULT_SORT.property, sortDirection: DEFAULT_SORT.direction, ...(leftCategory !== props.category && leftView),
+}), 'translations-admin:messages');
+onBeforeUnmount(() => {
+  leftPage = { ...remembered, category: props.category };
+  // The next page is created right away
+  Promise.resolve().then(() => { leftPage = null; });
+});
 store.commit('setSearch', remembered.search);
 store.commit('setSort', { property: remembered.sortProperty, direction: remembered.sortDirection });
 if (props.empty) {

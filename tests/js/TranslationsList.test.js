@@ -86,6 +86,16 @@ describe('the translations list', () => {
     expect(textarea(wrapper, 'hello', 'fr').attributes('placeholder')).toBeUndefined();
   });
 
+  it('loads the fallbacks of the messages added or pasted', async () => {
+    const { wrapper } = await mountList([sourceMessage(1, 'hello', { en: 'Hello' })]);
+    sendActionRequest.mockResolvedValue({ data: { fallbacks: { 2: { fr: { text: 'Bye', from: 'en' } } } } });
+
+    await store.dispatch('addSourceMessages', [sourceMessage(2, 'bye', { en: 'Bye' })]);
+    await flushPromises();
+
+    expect(textarea(wrapper, 'bye', 'fr').attributes('placeholder')).toBe('English: Bye');
+  });
+
   it('warns under a translation whose placeholders would not be replaced, while it is typed', async () => {
     const { wrapper } = await mountList([sourceMessage(1, 'Hello {name}', { en: 'Hello {name}', fr: 'Bonjour {name}' })]);
     expect(wrapper.find('.icu-warning').exists()).toBe(false);

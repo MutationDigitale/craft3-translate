@@ -76,7 +76,7 @@ class MissingTranslationsWidget extends Widget
 
         $html = '<style>'
             .'.ta-missing{width:100%;border-collapse:collapse;font-size:13px}'
-            .'.ta-missing th,.ta-missing td{padding:4px 6px;text-align:end;border-block-end:1px solid var(--c-border-subtle,#e5e7eb)}'
+            .'.ta-missing th,.ta-missing td{padding:4px 6px;text-align:end;border-block-end:1px solid var(--c-color-border-quiet,#e5e7eb)}'
             .'.ta-missing th:first-child,.ta-missing td:first-child{text-align:start}'
             .'.ta-missing thead th{font-weight:500;color:var(--c-text-quiet,#6b7280)}'
             .'.ta-missing tbody tr:last-child td,.ta-missing tbody tr:last-child th{border-block-end:0}'

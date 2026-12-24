@@ -49,7 +49,7 @@
           <AiLanguagesFields v-model:source="aiSource" v-model:targets="aiTargets" :languages="aiLanguages"></AiLanguagesFields>
           <div class="ai-utility__submit">
             <craft-button type="submit" variant="accent" class="ai-translate-btn" :loading="running === aiAction || null"
-                          :disabled="running !== null || aiCategories.length === 0 || aiTargets.length === 0 || null">{{ t('Translate') }}</craft-button>
+                          :disabled="running !== null || aiCategories.length === 0 || aiTargetLanguages.length === 0 || null">{{ t('Translate') }}</craft-button>
             <AiJobsStatus :jobs="aiJobs" :is-waiting-for-queue="isWaitingForQueue"></AiJobsStatus>
           </div>
         </form>
@@ -152,14 +152,16 @@ const aiCategories = ref(props.categories.map(option => option.value));
 // The messages themselves as the source, and the languages other than the primary site's as the targets
 const aiSource = ref('');
 const aiTargets = ref(defaultAiTargets(aiLanguages.value));
+// The source stays chosen as a target, for when another source is chosen
+const aiTargetLanguages = computed(() => aiTargets.value.filter(id => id !== aiSource.value));
 
 // Queued: the server answers right away, the translations are saved by the jobs
 function translateEmpty () {
-  if (running.value !== null || aiCategories.value.length === 0 || aiTargets.value.length === 0) {
+  if (running.value !== null || aiCategories.value.length === 0 || aiTargetLanguages.value.length === 0) {
     return;
   }
   running.value = aiAction;
-  postAction(aiAction, { categories: aiCategories.value, sourceLanguage: aiSource.value, targetLanguages: aiTargets.value })
+  postAction(aiAction, { categories: aiCategories.value, sourceLanguage: aiSource.value, targetLanguages: aiTargetLanguages.value })
     .then((response) => {
       if (response.data.success) {
         showNotice(response.data.message);

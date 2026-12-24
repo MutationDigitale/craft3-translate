@@ -373,6 +373,9 @@ function loadFallbacks () {
     });
 }
 
+// The messages added or pasted: their empty translations can have a fallback too
+onBeforeUnmount(store.subscribeAction(({ type }) => type === 'addSourceMessages' && loadFallbacks()));
+
 function loadColumns () {
   const localStorageColumns = readLocalStorage('admin-translations-columns');
   // Only the choices of the known columns: a column added since (e.g. Date Updated) has its default

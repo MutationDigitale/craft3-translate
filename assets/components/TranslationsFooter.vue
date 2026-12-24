@@ -307,4 +307,9 @@ function pasteMessages () {
   background-color: var(--c-surface-default);
   border-top: 1px solid var(--c-color-border-quiet);
 }
+
+/* Always visible: without the scroll padding, like the toolbar */
+#footer .translations-footer * {
+  scroll-margin-block-end: -200px;
+}
 </style>

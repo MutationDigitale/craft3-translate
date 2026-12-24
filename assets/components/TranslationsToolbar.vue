@@ -252,10 +252,20 @@ function addMessage () {
   background-color: var(--c-surface-default);
 }
 
+/* Always visible: without the scroll padding (see Messages.vue), or the list would scroll each time one of its buttons gets
+   the focus, e.g. back from a menu. Not the parts that scroll themselves. */
+.translations-toolbar :deep(:not(craft-option, .view-menu__body *)) {
+  scroll-margin-block-start: -200px;
+}
+
 /* Not on small screens: the toolbar wraps on several lines, it would take too much of the screen */
 @media (max-width: 767px) {
   .translations-toolbar {
     position: static;
+  }
+
+  .translations-toolbar :deep(*) {
+    scroll-margin-block-start: 0;
   }
 }
 

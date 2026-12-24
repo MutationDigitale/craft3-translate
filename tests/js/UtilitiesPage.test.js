@@ -27,6 +27,14 @@ describe('the utilities page', () => {
     // A language that isn't a target anymore once it's the source
     await wrapper.find('select.ai-source-select').setValue('fr');
     expect(wrapper.findAll('input.ai-target-checkbox').map(input => [input.element.value, input.element.checked])).toEqual([['en', false], ['de', true]]);
+    // Chosen again with another source
+    await wrapper.find('select.ai-source-select').setValue('');
+    expect(wrapper.findAll('input.ai-target-checkbox').map(input => [input.element.value, input.element.checked])).toEqual([['en', false], ['fr', true], ['de', true]]);
+    await wrapper.find('select.ai-source-select').setValue('fr');
+    // Chosen again with another source
+    await wrapper.find('select.ai-source-select').setValue('');
+    expect(wrapper.findAll('input.ai-target-checkbox').map(input => [input.element.value, input.element.checked])).toEqual([['en', false], ['fr', true], ['de', true]]);
+    await wrapper.find('select.ai-source-select').setValue('fr');
     await wrapper.find('input.ai-target-checkbox[value=en]').setValue(true);
 
     await wrapper.find('form.ai-utility__form').trigger('submit');

@@ -1,7 +1,7 @@
 <template>
   <div class="ai-languages">
     <craft-select :label="t('Translate from')">
-      <select slot="input" class="form-control ai-source-select" :value="source" @change="setSource($event.target.value)">
+      <select slot="input" class="form-control ai-source-select" :value="source" @change="source = $event.target.value">
         <option value="">{{ t('The message (its key)') }}</option>
         <option v-for="language in languages" :key="language.id" :value="language.id">{{ language.label }}</option>
       </select>
@@ -30,11 +30,6 @@ const targets = defineModel('targets', { type: Array, default: () => [] });
 
 // Not the source language, nor the languages the user can't save translations in (see the "Only some languages" permission)
 const targetLanguages = computed(() => props.languages.filter(language => language.id !== source.value && language.editable !== false));
-
-function setSource (value) {
-  source.value = value;
-  targets.value = targets.value.filter(id => id !== value);
-}
 
 function toggleTarget (id, checked) {
   targets.value = checked ? [...targets.value.filter(target => target !== id), id] : targets.value.filter(target => target !== id);
